@@ -13,3 +13,4 @@ build/
 *.keystore
 signing.properties
 .kotlin/
+.claude/launch.json
