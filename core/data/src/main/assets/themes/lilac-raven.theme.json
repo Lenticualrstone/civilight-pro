@@ -1,0 +1,607 @@
+{
+  "shape": {
+    "cornerSmall": {
+      "$type": "dimension",
+      "$value": "8dp"
+    },
+    "cornerMedium": {
+      "$type": "dimension",
+      "$value": "16dp"
+    },
+    "cornerLarge": {
+      "$type": "dimension",
+      "$value": "24dp"
+    },
+    "cornerFull": {
+      "$type": "dimension",
+      "$value": "999dp"
+    },
+    "blockScene": {
+      "$type": "dimension",
+      "$value": "0dp",
+      "$description": "장면 블록: 모서리 없음, 위아래 은색 선 (시안 A)"
+    },
+    "blockNote": {
+      "$type": "dimension",
+      "$value": "14dp",
+      "$description": "지침 블록: 점선 테두리 둥근 상자 (시안 A)"
+    }
+  },
+  "typography": {
+    "stacks": {
+      "pretendard": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "gothic": {
+        "$type": "fontFamily",
+        "$value": [
+          "Nanum Gothic",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "myeongjo": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      },
+      "myeongjoSoft": {
+        "$type": "fontFamily",
+        "$value": [
+          "Gowun Batang",
+          "Noto Serif KR",
+          "serif"
+        ]
+      },
+      "latinDisplay": {
+        "$type": "fontFamily",
+        "$value": [
+          "Google Sans Flex",
+          "Pretendard",
+          "sans-serif"
+        ]
+      }
+    },
+    "$description": "stacks = 글꼴 묶음(카탈로그: tokens/fonts/catalog.json). roles = 화면 역할별 글꼴. roles는 글꼴 프리셋(tokens/fonts/presets)이 채운다",
+    "roles": {
+      "ui": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "heading": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      },
+      "body": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "script": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "scene": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      }
+    }
+  },
+  "fontPreset": {
+    "id": "myeongjo-heading",
+    "name": "명조 제목 + 프리텐다드 본문"
+  },
+  "surfaceMap": {
+    "$description": "시안 가 확정(2026-12-07): 장면 블록과 navigation(사이드 패널. 독 없음)만 반대 색 띠. 라이트 = 흰 종이 위 검은 띠, 다크 = 먹색 위 흰 띠",
+    "light": {
+      "topBar": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "navigation": {
+        "$type": "surfaceRole",
+        "$value": "inverse"
+      },
+      "sceneBlock": {
+        "$type": "surfaceRole",
+        "$value": "inverse"
+      },
+      "infoboxHeader": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "card": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "composer": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      }
+    },
+    "dark": {
+      "topBar": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "navigation": {
+        "$type": "surfaceRole",
+        "$value": "inverse"
+      },
+      "sceneBlock": {
+        "$type": "surfaceRole",
+        "$value": "inverse"
+      },
+      "infoboxHeader": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "card": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "composer": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      }
+    }
+  },
+  "format": "civilight-theme/2",
+  "plugin": {
+    "id": "pro.civilight.theme.lilac-raven",
+    "type": "theme",
+    "name": {
+      "ko": "라일락 레이븐",
+      "en": "Lilac Raven"
+    },
+    "version": "1.0.0",
+    "minAppSchema": 1,
+    "author": "Civilight Pro",
+    "description": "앱 기본 테마. 탐정 캐릭터 일러스트에서: 먹 흑백 + 바이올렛(주)·금장(표식). 라이트 = 흰 종이 위 검은 띠, 다크 = 먹색 위 흰 띠 (장면 블록·사이드 패널)",
+    "default": true
+  },
+  "palette": {
+    "$description": "강조 층 — 캐릭터 색 2개(주 바이올렛 + 표식 금색)만. 바탕·선·글자는 mono-ink의 회색을 그대로 쓴다",
+    "gray": {
+      "light": {
+        "1": {
+          "$type": "color",
+          "$value": "#fcfcfc",
+          "$description": "앱 바탕"
+        },
+        "2": {
+          "$type": "color",
+          "$value": "#f9f9f9",
+          "$description": "은은한 바탕"
+        },
+        "3": {
+          "$type": "color",
+          "$value": "#f0f0f0",
+          "$description": "컴포넌트 바탕"
+        },
+        "4": {
+          "$type": "color",
+          "$value": "#e8e8e8",
+          "$description": "hover"
+        },
+        "5": {
+          "$type": "color",
+          "$value": "#e0e0e0",
+          "$description": "선택·눌림"
+        },
+        "6": {
+          "$type": "color",
+          "$value": "#d9d9d9",
+          "$description": "비대화형 선"
+        },
+        "7": {
+          "$type": "color",
+          "$value": "#cecece",
+          "$description": "대화형 선"
+        },
+        "8": {
+          "$type": "color",
+          "$value": "#bbbbbb",
+          "$description": "강한 선·포커스"
+        },
+        "9": {
+          "$type": "color",
+          "$value": "#8d8d8d",
+          "$description": "순색"
+        },
+        "10": {
+          "$type": "color",
+          "$value": "#838383",
+          "$description": "9의 hover"
+        },
+        "11": {
+          "$type": "color",
+          "$value": "#646464",
+          "$description": "낮은 대비 글자"
+        },
+        "12": {
+          "$type": "color",
+          "$value": "#202020",
+          "$description": "높은 대비 글자"
+        }
+      },
+      "dark": {
+        "1": {
+          "$type": "color",
+          "$value": "#111111",
+          "$description": "앱 바탕"
+        },
+        "2": {
+          "$type": "color",
+          "$value": "#191919",
+          "$description": "은은한 바탕"
+        },
+        "3": {
+          "$type": "color",
+          "$value": "#222222",
+          "$description": "컴포넌트 바탕"
+        },
+        "4": {
+          "$type": "color",
+          "$value": "#2a2a2a",
+          "$description": "hover"
+        },
+        "5": {
+          "$type": "color",
+          "$value": "#313131",
+          "$description": "선택·눌림"
+        },
+        "6": {
+          "$type": "color",
+          "$value": "#3a3a3a",
+          "$description": "비대화형 선"
+        },
+        "7": {
+          "$type": "color",
+          "$value": "#484848",
+          "$description": "대화형 선"
+        },
+        "8": {
+          "$type": "color",
+          "$value": "#606060",
+          "$description": "강한 선·포커스"
+        },
+        "9": {
+          "$type": "color",
+          "$value": "#6e6e6e",
+          "$description": "순색"
+        },
+        "10": {
+          "$type": "color",
+          "$value": "#7b7b7b",
+          "$description": "9의 hover"
+        },
+        "11": {
+          "$type": "color",
+          "$value": "#b4b4b4",
+          "$description": "낮은 대비 글자"
+        },
+        "12": {
+          "$type": "color",
+          "$value": "#eeeeee",
+          "$description": "높은 대비 글자"
+        }
+      }
+    },
+    "violet": {
+      "light": {
+        "3": {
+          "$type": "color",
+          "$value": "#F1EEFB",
+          "$description": "선택 표시 옅은 바탕"
+        },
+        "9": {
+          "$type": "color",
+          "$value": "#4B3AA6",
+          "$description": "조끼 안감·붓질의 바이올렛 — 주색"
+        },
+        "11": {
+          "$type": "color",
+          "$value": "#2E2075",
+          "$description": "옅은 바탕 위 바이올렛 글자"
+        }
+      },
+      "dark": {
+        "3": {
+          "$type": "color",
+          "$value": "#251F3D",
+          "$description": "선택 표시 옅은 바탕"
+        },
+        "9": {
+          "$type": "color",
+          "$value": "#C4B8F4",
+          "$description": "어두운 바탕 위 주색(라일락)"
+        },
+        "11": {
+          "$type": "color",
+          "$value": "#E6E0FF",
+          "$description": "옅은 바탕 위 글자"
+        },
+        "on": {
+          "$type": "color",
+          "$value": "#1E1A36",
+          "$description": "주색 위 글자"
+        }
+      },
+      "glow": {
+        "$type": "color",
+        "$value": "#6B64BE",
+        "$description": "빛나는 구슬 — 순간 발광에만"
+      }
+    },
+    "gold": {
+      "light": {
+        "$type": "color",
+        "$value": "#B38C5F",
+        "$description": "금장 액자 — 표식(북마크·별표) 전용"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#D8BC8E"
+      },
+      "onLight": {
+        "$type": "color",
+        "$value": "#1A1A1A"
+      },
+      "onDark": {
+        "$type": "color",
+        "$value": "#2B200E"
+      }
+    },
+    "reserve": {
+      "$description": "원본에서 뽑았지만 쓰지 않는 색 (강조 최대 2개 규칙)",
+      "indigoNight": {
+        "$type": "color",
+        "$value": "#293C86",
+        "$description": "배경 꽃잎의 남보라"
+      },
+      "hairLight": {
+        "$type": "color",
+        "$value": "#CDC3D8",
+        "$description": "라일락 머리칼"
+      },
+      "hairShade": {
+        "$type": "color",
+        "$value": "#9F98B3",
+        "$description": "머리칼 그늘"
+      }
+    }
+  },
+  "schemes": {
+    "light": {
+      "primary": {
+        "$type": "color",
+        "$value": "#4B3AA6",
+        "$description": "버튼·보내기·화자 링·켜진 상태·링크·각주 번호"
+      },
+      "onPrimary": {
+        "$type": "color",
+        "$value": "#fcfcfc"
+      },
+      "primaryContainer": {
+        "$type": "color",
+        "$value": "#F1EEFB",
+        "$description": "선택 표시(모드 칩·사이드 패널 선택)"
+      },
+      "onPrimaryContainer": {
+        "$type": "color",
+        "$value": "#2E2075"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "#202020",
+        "$description": "제목·장면 글자 — 중립"
+      },
+      "onSecondary": {
+        "$type": "color",
+        "$value": "#fcfcfc"
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": "#B38C5F",
+        "$description": "표식 전용: 북마크·별표·고정"
+      },
+      "onTertiary": {
+        "$type": "color",
+        "$value": "#1A1A1A"
+      },
+      "background": {
+        "$type": "color",
+        "$value": "#f9f9f9",
+        "$description": "라이트: 은은한 바탕 / 다크: 순검정 아닌 #111111"
+      },
+      "onBackground": {
+        "$type": "color",
+        "$value": "#202020"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "#fcfcfc",
+        "$description": "카드·시트. 다크는 올라갈수록 한 단계 밝게"
+      },
+      "surfaceContainer": {
+        "$type": "color",
+        "$value": "#f0f0f0"
+      },
+      "onSurface": {
+        "$type": "color",
+        "$value": "#202020"
+      },
+      "onSurfaceVariant": {
+        "$type": "color",
+        "$value": "#646464"
+      },
+      "outline": {
+        "$type": "color",
+        "$value": "#bbbbbb"
+      },
+      "outlineVariant": {
+        "$type": "color",
+        "$value": "#d9d9d9",
+        "$description": "머리카락 선"
+      },
+      "inverseSurface": {
+        "$type": "color",
+        "$value": "#202020",
+        "$description": "스낵바처럼 작고 일시적인 것에만. 반전 블록 금지"
+      },
+      "inverseOnSurface": {
+        "$type": "color",
+        "$value": "#fcfcfc"
+      },
+      "inversePrimary": {
+        "$type": "color",
+        "$value": "#C4B8F4"
+      }
+    },
+    "dark": {
+      "primary": {
+        "$type": "color",
+        "$value": "#C4B8F4",
+        "$description": "버튼·보내기·화자 링·켜진 상태·링크·각주 번호"
+      },
+      "onPrimary": {
+        "$type": "color",
+        "$value": "#1E1A36"
+      },
+      "primaryContainer": {
+        "$type": "color",
+        "$value": "#251F3D",
+        "$description": "선택 표시(모드 칩·사이드 패널 선택)"
+      },
+      "onPrimaryContainer": {
+        "$type": "color",
+        "$value": "#E6E0FF"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "#eeeeee",
+        "$description": "제목·장면 글자 — 중립"
+      },
+      "onSecondary": {
+        "$type": "color",
+        "$value": "#111111"
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": "#D8BC8E",
+        "$description": "표식 전용: 북마크·별표·고정"
+      },
+      "onTertiary": {
+        "$type": "color",
+        "$value": "#2B200E"
+      },
+      "background": {
+        "$type": "color",
+        "$value": "#111111",
+        "$description": "라이트: 은은한 바탕 / 다크: 순검정 아닌 #111111"
+      },
+      "onBackground": {
+        "$type": "color",
+        "$value": "#eeeeee"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "#191919",
+        "$description": "카드·시트. 다크는 올라갈수록 한 단계 밝게"
+      },
+      "surfaceContainer": {
+        "$type": "color",
+        "$value": "#222222"
+      },
+      "onSurface": {
+        "$type": "color",
+        "$value": "#eeeeee"
+      },
+      "onSurfaceVariant": {
+        "$type": "color",
+        "$value": "#b4b4b4"
+      },
+      "outline": {
+        "$type": "color",
+        "$value": "#606060"
+      },
+      "outlineVariant": {
+        "$type": "color",
+        "$value": "#3a3a3a",
+        "$description": "머리카락 선"
+      },
+      "inverseSurface": {
+        "$type": "color",
+        "$value": "#eeeeee",
+        "$description": "스낵바처럼 작고 일시적인 것에만. 반전 블록 금지"
+      },
+      "inverseOnSurface": {
+        "$type": "color",
+        "$value": "#111111"
+      },
+      "inversePrimary": {
+        "$type": "color",
+        "$value": "#4B3AA6"
+      }
+    }
+  },
+  "effects": {
+    "moment": {
+      "duration": {
+        "$type": "duration",
+        "$value": "900ms",
+        "$description": "화자 전환·저장 두 순간에만. reduced-motion이면 끔"
+      }
+    },
+    "light": {
+      "glow": {
+        "$type": "gradient",
+        "$value": [
+          "#4B3AA6",
+          "#6B64BE",
+          "#f9f9f9"
+        ],
+        "$description": "화자 전환·저장 순간(0.9초)에만"
+      }
+    },
+    "dark": {
+      "glow": {
+        "$type": "gradient",
+        "$value": [
+          "#E6E0FF",
+          "#6B64BE",
+          "#111111"
+        ]
+      }
+    }
+  },
+  "$description": "mono-ink 위에 덮어쓰는 역할은 이 7개뿐. secondary(제목·장면 글자)·면·선은 회색 그대로"
+}

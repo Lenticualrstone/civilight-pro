@@ -1,0 +1,303 @@
+package app.civilight.pro.core.data
+
+import app.civilight.pro.core.format.ProjectFolder
+import app.civilight.pro.core.model.Block
+import app.civilight.pro.core.model.BlockType
+import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.Chapter
+import app.civilight.pro.core.model.Ids
+import app.civilight.pro.core.model.NodeMap
+import app.civilight.pro.core.model.ProjectMeta
+import app.civilight.pro.core.model.WikiPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 디스크 쓰기는 한 줄로 차례대로 (순서 보장). */
+internal val Io = Dispatchers.IO.limitedParallelism(1)
+
+enum class SaveState { Saved, Saving, Failed }
+
+/**
+ * 프로젝트 하나. 화면은 StateFlow를 구독하고, 바꾸는 함수를 부른다.
+ * 바꾸는 함수는 메모리를 먼저 바꾸고(화면 즉시 반영) 디스크에는 뒤에서 차례대로 쓴다.
+ */
+class ProjectStore internal constructor(
+    val projectId: String,
+    private val folder: ProjectFolder,
+    private val scope: CoroutineScope,
+    private val repo: ProjectRepository,
+) {
+    private val _meta = MutableStateFlow<ProjectMeta?>(null)
+    private val _pages = MutableStateFlow<List<WikiPage>>(emptyList())
+    private val _chapters = MutableStateFlow<List<Chapter>>(emptyList())
+    private val _map = MutableStateFlow<NodeMap?>(null)
+    private val _save = MutableStateFlow(SaveState.Saved)
+    private val _loaded = MutableStateFlow(false)
+    private val blockFlows = mutableMapOf<String, MutableStateFlow<List<Block>>>()
+
+    /** null = 아직 읽는 중. */
+    val meta: StateFlow<ProjectMeta?> = _meta.asStateFlow()
+    /** 보관한 문서 포함. 화면에서 [WikiPage.archived]로 거른다. */
+    val pages: StateFlow<List<WikiPage>> = _pages.asStateFlow()
+    /** 보관한 장 포함, [Chapter.index] 순. */
+    val chapters: StateFlow<List<Chapter>> = _chapters.asStateFlow()
+    /** 노드 맵(프로젝트마다 하나). */
+    val map: StateFlow<NodeMap?> = _map.asStateFlow()
+    val saveState: StateFlow<SaveState> = _save.asStateFlow()
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+    val readOnly: Boolean get() = repo.isReadOnly(projectId)
+
+    init {
+        scope.launch(Io) {
+            runCatching {
+                _meta.value = folder.readProject()
+                _pages.value = folder.readPages()
+                _chapters.value = folder.readChapters()
+                _map.value = folder.readMap()
+            }
+            _loaded.value = true
+        }
+    }
+
+    private fun persist(block: ProjectFolder.() -> Unit) {
+        if (readOnly) return
+        _save.value = SaveState.Saving
+        scope.launch(Io) {
+            _save.value = if (runCatching { folder.block() }.isSuccess) SaveState.Saved else SaveState.Failed
+        }
+    }
+
+    private fun touch(change: (ProjectMeta) -> ProjectMeta = { it }) {
+        val m = _meta.value ?: return
+        val next = change(m).copy(updatedAt = System.currentTimeMillis())
+        _meta.value = next
+        repo.onMetaChanged(next)
+        persist { writeProject(next) }
+    }
+
+    // ── 프로젝트 ─────────────────────────────────────────
+    suspend fun updateMeta(change: (ProjectMeta) -> ProjectMeta) {
+        awaitLoaded()
+        touch(change)
+    }
+
+    /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). */
+    fun markOpened() = touch { it.copy(openedAt = System.currentTimeMillis()) }
+
+    fun setLogline(title: String, logline: String) = touch { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline.trim()) }
+
+    fun addCategory(name: String, icon: String): Category {
+        val c = Category(Ids.category(), name.trim(), icon)
+        touch { it.copy(categories = it.categories + c) }
+        return c
+    }
+
+    fun updateCategory(category: Category) = touch { m -> m.copy(categories = m.categories.map { if (it.id == category.id) category else it }) }
+
+    /** 사용자가 만든 분류만 지울 수 있다. 문서가 있으면 지우지 않는다. */
+    fun removeCategory(id: String): Boolean {
+        val m = _meta.value ?: return false
+        val c = m.categories.firstOrNull { it.id == id } ?: return false
+        if (c.builtin || _pages.value.any { it.kind == id }) return false
+        touch { it.copy(categories = it.categories.filter { x -> x.id != id }) }
+        return true
+    }
+
+    // ── 위키 문서 ────────────────────────────────────────
+    fun page(id: String): WikiPage? = _pages.value.firstOrNull { it.id == id }
+
+    fun createPage(kind: String, title: String, affiliation: String? = null): WikiPage {
+        val p = WikiPage(
+            id = Ids.page(), kind = kind, title = title.trim().ifEmpty { "제목 없음" }, affiliation = affiliation,
+            sections = listOf(app.civilight.pro.core.model.Section("개요")), updatedAt = System.currentTimeMillis(),
+        )
+        _pages.update { it + p }
+        persist { writePage(p) }
+        touch()
+        return p
+    }
+
+    fun updatePage(page: WikiPage) {
+        val p = page.copy(updatedAt = System.currentTimeMillis())
+        _pages.update { list -> list.map { if (it.id == p.id) p else it } }
+        persist { writePage(p) }
+        touch()
+    }
+
+    fun setPageArchived(id: String, archived: Boolean) = page(id)?.let { updatePage(it.copy(archived = archived)) }
+
+    /** 영구 삭제. 다른 문서의 관계 · 소속에서 이 문서를 뺀다. */
+    fun deletePage(id: String) {
+        val p = page(id) ?: return
+        _pages.update { it.filter { x -> x.id != id } }
+        val touched = _pages.value.filter { o -> o.affiliation == id || o.relations.any { it.to == id } }
+            .map { o -> o.copy(affiliation = o.affiliation.takeIf { it != id }, relations = o.relations.filter { it.to != id }) }
+        _pages.update { list -> list.map { o -> touched.firstOrNull { it.id == o.id } ?: o } }
+        persist {
+            deletePage(p)
+            touched.forEach { writePage(it) }
+        }
+        touch()
+    }
+
+    // ── 원고 ────────────────────────────────────────────
+    fun chapter(id: String): Chapter? = _chapters.value.firstOrNull { it.id == id }
+
+    fun createChapter(title: String): Chapter {
+        val now = System.currentTimeMillis()
+        val idx = (_chapters.value.maxOfOrNull { it.index } ?: -1) + 1
+        val c = Chapter(Ids.chapter(), title.trim().ifEmpty { "${idx + 1}장" }, updatedAt = now, index = idx)
+        _chapters.update { it + c }
+        blockFlows[c.id] = MutableStateFlow(emptyList())
+        persist { writeChapter(c); writeBlocks(c.id, emptyList()) }
+        touch { it.copy(lastChapterId = c.id) }
+        return c
+    }
+
+    fun updateChapter(chapter: Chapter) {
+        val c = chapter.copy(updatedAt = System.currentTimeMillis())
+        _chapters.update { list -> list.map { if (it.id == c.id) c else it }.sortedBy { it.index } }
+        persist { writeChapter(c) }
+        touch()
+    }
+
+    fun renameChapter(id: String, title: String) = chapter(id)?.let { updateChapter(it.copy(title = title.trim().ifEmpty { it.title })) }
+
+    fun setChapterArchived(id: String, archived: Boolean) = chapter(id)?.let { updateChapter(it.copy(archived = archived)) }
+
+    /** 장 순서 바꾸기: [ids] 순서대로 index를 다시 매긴다. */
+    fun reorderChapters(ids: List<String>) {
+        val byId = _chapters.value.associateBy { it.id }
+        val next = ids.mapIndexedNotNull { i, id -> byId[id]?.copy(index = i) }
+        val rest = _chapters.value.filter { it.id !in ids }.mapIndexed { i, c -> c.copy(index = next.size + i) }
+        val all = next + rest
+        _chapters.value = all
+        persist { all.forEach { writeChapter(it) } }
+        touch()
+    }
+
+    fun deleteChapter(id: String) {
+        _chapters.update { it.filter { c -> c.id != id } }
+        blockFlows.remove(id)
+        persist { deleteChapter(id) }
+        touch { m -> m.copy(lastChapterId = m.lastChapterId.takeIf { it != id } ?: _chapters.value.firstOrNull { !it.archived }?.id) }
+    }
+
+    /** 장의 블록. 처음 부를 때 디스크에서 읽는다. */
+    fun blocks(chapterId: String): StateFlow<List<Block>> = synchronized(blockFlows) {
+        blockFlows.getOrPut(chapterId) {
+            MutableStateFlow<List<Block>>(emptyList()).also { flow ->
+                scope.launch(Io) {
+                    awaitLoadedBlocking()
+                    chapter(chapterId)?.let { flow.value = folder.readBlocks(it) }
+                }
+            }
+        }
+    }.asStateFlow()
+
+    private fun writeBlocks(chapterId: String, blocks: List<Block>) {
+        val flow = synchronized(blockFlows) { blockFlows.getOrPut(chapterId) { MutableStateFlow(emptyList()) } }
+        flow.value = blocks
+        val c = chapter(chapterId) ?: return
+        val updated = c.copy(order = blocks.map { it.id }, updatedAt = System.currentTimeMillis())
+        _chapters.update { list -> list.map { if (it.id == c.id) updated else it } }
+        persist { writeBlocks(chapterId, blocks); writeChapter(updated) }
+        touch { it.copy(lastChapterId = chapterId) }
+    }
+
+    /** 끝에 블록 추가. 대사면 화자를 이 장의 화자 목록 앞에 둔다. */
+    fun addBlock(chapterId: String, type: BlockType, text: String, speaker: String? = null, afterId: String? = null): Block {
+        val b = Block(Ids.block(), type, if (type == BlockType.Dialogue) speaker else null, text, System.currentTimeMillis())
+        val list = blocks(chapterId).value
+        val idx = afterId?.let { id -> list.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(1) } ?: list.size
+        writeBlocks(chapterId, list.toMutableList().apply { add(idx, b) })
+        if (speaker != null && type == BlockType.Dialogue) chapter(chapterId)?.let { c ->
+            if (c.speakers.firstOrNull() != speaker) {
+                val updated = c.copy(speakers = listOf(speaker) + c.speakers.filter { it != speaker })
+                _chapters.update { l -> l.map { if (it.id == c.id) updated else it } }
+                persist { writeChapter(updated) }
+            }
+        }
+        return b
+    }
+
+    fun updateBlock(chapterId: String, block: Block) {
+        writeBlocks(chapterId, blocks(chapterId).value.map { if (it.id == block.id) block else it })
+    }
+
+    fun deleteBlock(chapterId: String, blockId: String) {
+        writeBlocks(chapterId, blocks(chapterId).value.filter { it.id != blockId })
+    }
+
+    fun moveBlock(chapterId: String, blockId: String, toIndex: Int) {
+        val list = blocks(chapterId).value.toMutableList()
+        val i = list.indexOfFirst { it.id == blockId }
+        if (i < 0) return
+        val b = list.removeAt(i)
+        list.add(toIndex.coerceIn(0, list.size), b)
+        writeBlocks(chapterId, list)
+    }
+
+    // ── 노드 맵 ─────────────────────────────────────────
+    fun updateMap(map: NodeMap) {
+        _map.value = map
+        persist { writeMap(map) }
+        touch()
+    }
+
+    // ── 찾기 ────────────────────────────────────────────
+    data class SearchHit(val kind: Kind, val id: String, val title: String, val snippet: String, val chapterId: String? = null) {
+        enum class Kind { Page, Chapter, Block }
+    }
+
+    /** 이름 · 본문 찾기 (위키 문서 · 장 제목 · 원고 블록). 보관한 것은 뺀다. */
+    suspend fun search(query: String, limit: Int = 50): List<SearchHit> = withContext(Dispatchers.Default) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        val hits = mutableListOf<SearchHit>()
+        for (p in _pages.value) {
+            if (p.archived) continue
+            val body = buildString {
+                append(p.subtitle).append(' ')
+                p.infobox.forEach { append(it.value).append(' ') }
+                p.sections.forEach { append(it.heading).append(' ').append(it.body).append(' ') }
+            }
+            when {
+                p.title.contains(q, true) -> hits += SearchHit(SearchHit.Kind.Page, p.id, p.title, p.subtitle)
+                body.contains(q, true) -> hits += SearchHit(SearchHit.Kind.Page, p.id, p.title, snippet(body, q))
+            }
+        }
+        for (c in _chapters.value) {
+            if (c.archived) continue
+            if (c.title.contains(q, true)) hits += SearchHit(SearchHit.Kind.Chapter, c.id, c.title, "", c.id)
+            val blocks = withContext(Io) { folder.readBlocks(c) }
+            for (b in blocks) if (b.text.contains(q, true)) {
+                hits += SearchHit(SearchHit.Kind.Block, b.id, c.title, snippet(b.text, q), c.id)
+                if (hits.size >= limit) break
+            }
+            if (hits.size >= limit) break
+        }
+        hits.take(limit)
+    }
+
+    private fun snippet(text: String, q: String): String {
+        val i = text.indexOf(q, ignoreCase = true).coerceAtLeast(0)
+        val start = (i - 20).coerceAtLeast(0)
+        val s = text.substring(start, (i + q.length + 40).coerceAtMost(text.length)).replace('\n', ' ').trim()
+        return (if (start > 0) "…" else "") + s
+    }
+
+    suspend fun awaitLoaded() {
+        while (!_loaded.value) kotlinx.coroutines.delay(10)
+    }
+
+    private fun awaitLoadedBlocking() {
+        while (!_loaded.value) Thread.sleep(5)
+    }
+}

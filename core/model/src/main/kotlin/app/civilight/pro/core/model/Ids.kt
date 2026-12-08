@@ -1,0 +1,25 @@
+package app.civilight.pro.core.model
+
+import kotlin.random.Random
+
+/** 정렬 가능한 짧은 id: 접두어 + 시각(36진) + 무작위. 파일 경로에 그대로 쓴다(소문자 영숫자 · `_`). */
+object Ids {
+    private const val ALPHA = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+    fun new(prefix: String, now: Long = System.currentTimeMillis()): String {
+        val time = now.toString(36)
+        val rand = buildString { repeat(6) { append(ALPHA[Random.nextInt(ALPHA.length)]) } }
+        return "${prefix}_$time$rand"
+    }
+
+    fun project() = new("prj")
+    fun page() = new("pg")
+    fun chapter() = new("ch")
+    fun block() = new("b")
+    fun node() = new("n")
+    fun edge() = new("e")
+    fun category() = new("cat")
+
+    /** 경로로 써도 안전한지. */
+    fun isSafe(id: String) = id.isNotEmpty() && id.length <= 64 && id.all { it in ALPHA || it == '_' || it == '-' }
+}

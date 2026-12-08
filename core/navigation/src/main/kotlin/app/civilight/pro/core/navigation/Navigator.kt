@@ -1,0 +1,44 @@
+package app.civilight.pro.core.navigation
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation3.runtime.NavKey
+
+/** 프로젝트 안 목적지 4개 (사이드 패널). 독은 없다. */
+enum class Destination(val label: String) {
+    Overview("개요"),
+    Manuscript("원고"),
+    Nodes("노드"),
+    Wiki("위키"),
+}
+
+/** 프로젝트 안 화면의 키. 앱 껍데기가 이것을 보고 사이드 패널을 두른다. */
+interface ProjectKey : NavKey {
+    val projectId: String
+    val destination: Destination
+}
+
+/** 화면 이동. 앱 모듈이 구현하고, 기능 모듈은 이 인터페이스만 쓴다. */
+interface Navigator {
+    /** 새 화면을 위에 쌓는다. */
+    fun go(key: NavKey)
+
+    /** 뒤로. 맨 아래(서재)면 아무것도 안 한다. */
+    fun back()
+
+    /** 맨 위 화면을 바꾼다(쌓지 않음). */
+    fun replace(key: NavKey)
+
+    /**
+     * 사이드 패널 목적지 전환: 프로젝트 안 쌓인 화면을 비우고 [key] 하나로.
+     * 서재 → 프로젝트 → (목적지) 깊이가 늘 얕게 유지된다.
+     */
+    fun switchTo(key: ProjectKey)
+
+    /** 서재로 돌아간다. */
+    fun toLibrary()
+
+    /** 지금 맨 위 화면. */
+    val current: NavKey
+}
+
+val LocalNavigator = staticCompositionLocalOf<Navigator> { error("Navigator 없음") }

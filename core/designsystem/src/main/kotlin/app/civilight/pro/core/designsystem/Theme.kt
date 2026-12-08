@@ -1,0 +1,194 @@
+package app.civilight.pro.core.designsystem
+
+import android.provider.Settings
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.model.ColorRoles
+import app.civilight.pro.core.model.DarkMode
+import app.civilight.pro.core.model.ThemeTokens
+
+/**
+ * Material 3 색 역할 밖의 Civilight 역할.
+ * - [mark] 금색 = 표식(북마크 · 별표 · 고정)만. 동작에는 쓰지 않는다.
+ * - [band]/[onBand] 반대 색 띠 = 장면 블록 · 사이드 패널 두 곳만.
+ * - [hairline] 머리카락 선.
+ */
+@Immutable
+data class CvColors(
+    val mark: Color,
+    val onMark: Color,
+    val band: Color,
+    val onBand: Color,
+    val onBandVariant: Color,
+    val hairline: Color,
+    val dark: Boolean,
+)
+
+/** 부분별 면: "surface" | "container" | "inverse" (테마 surfaceMap). */
+@Immutable
+data class CvSurfaces(private val map: Map<String, String>) {
+    fun role(part: String): String = map[part] ?: "surface"
+    val topBar get() = role("topBar")
+    val navigation get() = role("navigation")
+    val sceneBlock get() = role("sceneBlock")
+    val card get() = role("card")
+    val composer get() = role("composer")
+    val infoboxHeader get() = role("infoboxHeader")
+}
+
+@Immutable
+data class CvShapes(
+    val small: Dp,
+    val medium: Dp,
+    val large: Dp,
+    val blockScene: Dp,
+    val blockNote: Dp,
+)
+
+val LocalCvColors = staticCompositionLocalOf<CvColors> { error("CivilightTheme 밖") }
+val LocalCvSurfaces = staticCompositionLocalOf { CvSurfaces(emptyMap()) }
+val LocalCvShapes = staticCompositionLocalOf { CvShapes(8.dp, 16.dp, 24.dp, 0.dp, 14.dp) }
+/** 시스템 「애니메이션 삭제」(동작 줄이기)면 true. 모든 모션은 이것을 따른다. */
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
+object Cv {
+    val colors: CvColors @Composable get() = LocalCvColors.current
+    val surfaces: CvSurfaces @Composable get() = LocalCvSurfaces.current
+    val shapes: CvShapes @Composable get() = LocalCvShapes.current
+    val reducedMotion: Boolean @Composable get() = LocalReducedMotion.current
+
+    /** 부분 이름 → 배경색과 글자색. */
+    @Composable
+    fun surfaceColors(part: String): Pair<Color, Color> {
+        val cs = MaterialTheme.colorScheme
+        return when (surfaces.role(part)) {
+            "inverse" -> colors.band to colors.onBand
+            "container" -> cs.surfaceContainer to cs.onSurface
+            else -> cs.surface to cs.onSurface
+        }
+    }
+}
+
+
+private fun ColorRoles.scheme(dark: Boolean): ColorScheme {
+    val c = { v: Long -> Color(v.toInt()) }
+    return if (dark) darkColorScheme(
+        primary = c(primary), onPrimary = c(onPrimary), primaryContainer = c(primaryContainer), onPrimaryContainer = c(onPrimaryContainer),
+        secondary = c(secondary), onSecondary = c(onSecondary), tertiary = c(tertiary), onTertiary = c(onTertiary),
+        background = c(background), onBackground = c(onBackground), surface = c(surface), onSurface = c(onSurface),
+        surfaceVariant = c(surfaceContainer), onSurfaceVariant = c(onSurfaceVariant),
+        surfaceContainer = c(surfaceContainer), surfaceContainerLow = c(surface), surfaceContainerLowest = c(surface),
+        surfaceContainerHigh = c(surfaceContainer), surfaceContainerHighest = c(surfaceContainer),
+        outline = c(outline), outlineVariant = c(outlineVariant),
+        inverseSurface = c(inverseSurface), inverseOnSurface = c(inverseOnSurface), inversePrimary = c(inversePrimary),
+        secondaryContainer = c(primaryContainer), onSecondaryContainer = c(onPrimaryContainer),
+        surfaceTint = c(primary),
+    ) else lightColorScheme(
+        primary = c(primary), onPrimary = c(onPrimary), primaryContainer = c(primaryContainer), onPrimaryContainer = c(onPrimaryContainer),
+        secondary = c(secondary), onSecondary = c(onSecondary), tertiary = c(tertiary), onTertiary = c(onTertiary),
+        background = c(background), onBackground = c(onBackground), surface = c(surface), onSurface = c(onSurface),
+        surfaceVariant = c(surfaceContainer), onSurfaceVariant = c(onSurfaceVariant),
+        surfaceContainer = c(surfaceContainer), surfaceContainerLow = c(surface), surfaceContainerLowest = c(surface),
+        surfaceContainerHigh = c(surfaceContainer), surfaceContainerHighest = c(surfaceContainer),
+        outline = c(outline), outlineVariant = c(outlineVariant),
+        inverseSurface = c(inverseSurface), inverseOnSurface = c(inverseOnSurface), inversePrimary = c(inversePrimary),
+        secondaryContainer = c(primaryContainer), onSecondaryContainer = c(onPrimaryContainer),
+        surfaceTint = c(primary),
+    )
+}
+
+/** 제목 = 명조(시스템 Serif, 한글은 Noto Serif CJK), 본문 · UI = 고딕(시스템 Sans). */
+val SerifFamily = FontFamily.Serif
+val SansFamily = FontFamily.SansSerif
+
+private val CvTypography = Typography().let { t ->
+    t.copy(
+        displaySmall = t.displaySmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
+        headlineLarge = t.headlineLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
+        headlineMedium = t.headlineMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp),
+        headlineSmall = t.headlineSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp),
+        titleLarge = t.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+        titleMedium = t.titleMedium.copy(fontFamily = SansFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+        titleSmall = t.titleSmall.copy(fontFamily = SansFamily, fontWeight = FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge.copy(fontFamily = SansFamily, fontSize = 16.sp, lineHeight = 25.sp),
+        bodyMedium = t.bodyMedium.copy(fontFamily = SansFamily, fontSize = 14.sp, lineHeight = 21.sp),
+        bodySmall = t.bodySmall.copy(fontFamily = SansFamily),
+        labelLarge = t.labelLarge.copy(fontFamily = SansFamily, fontWeight = FontWeight.SemiBold),
+    )
+}
+
+/** 원고 본문(대사 · 지침 · 장면) 글자. */
+object ScriptText {
+    val dialogue = TextStyle(fontFamily = SansFamily, fontSize = 16.sp, lineHeight = 25.sp)
+    val direction = TextStyle(fontFamily = SansFamily, fontSize = 14.sp, lineHeight = 21.sp)
+    val scene = TextStyle(fontFamily = SerifFamily, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+fun isDark(mode: DarkMode): Boolean = when (mode) {
+    DarkMode.System -> isSystemInDarkTheme()
+    DarkMode.Light -> false
+    DarkMode.Dark -> true
+}
+
+@Composable
+fun rememberSystemReducedMotion(): Boolean {
+    val ctx = LocalContext.current
+    return remember(ctx) {
+        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+}
+
+/** 앱 테마. 테마 토큰을 바꾸면 재시작 없이 바로 바뀐다. */
+@Composable
+fun CivilightTheme(tokens: ThemeTokens, dark: Boolean, content: @Composable () -> Unit) {
+    val roles = if (dark) tokens.dark else tokens.light
+    val scheme = remember(tokens.id, dark) { roles.scheme(dark) }
+    val cv = remember(tokens.id, dark) {
+        val c = { v: Long -> Color(v.toInt()) }
+        CvColors(
+            mark = c(roles.tertiary), onMark = c(roles.onTertiary),
+            band = c(roles.inverseSurface), onBand = c(roles.inverseOnSurface),
+            onBandVariant = c(roles.inverseOnSurface).copy(alpha = 0.68f),
+            hairline = c(roles.outlineVariant), dark = dark,
+        )
+    }
+    val s = tokens.shape
+    val shapes = remember(tokens.id) {
+        Shapes(
+            extraSmall = RoundedCornerShape((s.small / 2).dp),
+            small = RoundedCornerShape(s.small.dp),
+            medium = RoundedCornerShape(s.medium.dp),
+            large = RoundedCornerShape(s.large.dp),
+            extraLarge = RoundedCornerShape((s.large + 4).dp),
+        )
+    }
+    val reduced = rememberSystemReducedMotion()
+    CompositionLocalProvider(
+        LocalCvColors provides cv,
+        LocalCvSurfaces provides CvSurfaces(if (dark) tokens.surfaceDark else tokens.surfaceLight),
+        LocalCvShapes provides CvShapes(s.small.dp, s.medium.dp, s.large.dp, s.blockScene.dp, s.blockNote.dp),
+        LocalReducedMotion provides reduced,
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = CvTypography, shapes = shapes, content = content)
+    }
+}

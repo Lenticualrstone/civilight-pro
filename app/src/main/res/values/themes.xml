@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시스템 스플래시: 바탕만(아이콘 투명). 앱이 빈 화면부터 「먹 한 방울」을 그린다. -->
+    <style name="Theme.Civilight.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="postSplashScreenTheme">@style/Theme.Civilight</item>
+    </style>
+    <style name="Theme.Civilight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+    </style>
+    <color name="splash_bg">#FFF9F9F9</color>
+</resources>

@@ -1,0 +1,453 @@
+{
+  "shape": {
+    "cornerSmall": {
+      "$type": "dimension",
+      "$value": "8dp"
+    },
+    "cornerMedium": {
+      "$type": "dimension",
+      "$value": "16dp"
+    },
+    "cornerLarge": {
+      "$type": "dimension",
+      "$value": "24dp"
+    },
+    "cornerFull": {
+      "$type": "dimension",
+      "$value": "999dp"
+    },
+    "blockScene": {
+      "$type": "dimension",
+      "$value": "0dp",
+      "$description": "장면 블록: 모서리 없음, 위아래 은색 선 (시안 A)"
+    },
+    "blockNote": {
+      "$type": "dimension",
+      "$value": "14dp",
+      "$description": "지침 블록: 점선 테두리 둥근 상자 (시안 A)"
+    }
+  },
+  "typography": {
+    "stacks": {
+      "pretendard": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "gothic": {
+        "$type": "fontFamily",
+        "$value": [
+          "Nanum Gothic",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "myeongjo": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      },
+      "myeongjoSoft": {
+        "$type": "fontFamily",
+        "$value": [
+          "Gowun Batang",
+          "Noto Serif KR",
+          "serif"
+        ]
+      },
+      "latinDisplay": {
+        "$type": "fontFamily",
+        "$value": [
+          "Google Sans Flex",
+          "Pretendard",
+          "sans-serif"
+        ]
+      }
+    },
+    "$description": "stacks = 글꼴 묶음(카탈로그: tokens/fonts/catalog.json). roles = 화면 역할별 글꼴. roles는 글꼴 프리셋(tokens/fonts/presets)이 채운다",
+    "roles": {
+      "ui": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "heading": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "body": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      },
+      "script": {
+        "$type": "fontFamily",
+        "$value": [
+          "Pretendard",
+          "Noto Sans KR",
+          "sans-serif"
+        ]
+      },
+      "scene": {
+        "$type": "fontFamily",
+        "$value": [
+          "Noto Serif KR",
+          "Nanum Myeongjo",
+          "serif"
+        ]
+      }
+    }
+  },
+  "fontPreset": {
+    "id": "reading-myeongjo",
+    "name": "읽기 명조 (기본)"
+  },
+  "surfaceMap": {
+    "$description": "화면 부분별 면: surface(일반) | container(옅은 면) | inverse(반전) | glass(흰 서리유리) | glassInverse(검은 서리유리). glass류는 effects.<mode>.backdrop 필요",
+    "light": {
+      "topBar": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "navigation": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "sceneBlock": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "infoboxHeader": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "card": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "composer": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      }
+    },
+    "dark": {
+      "topBar": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "navigation": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "sceneBlock": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "infoboxHeader": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "card": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      },
+      "composer": {
+        "$type": "surfaceRole",
+        "$value": "surface"
+      }
+    }
+  },
+  "format": "civilight-theme/2",
+  "plugin": {
+    "id": "pro.civilight.theme.navy",
+    "type": "theme",
+    "name": {
+      "ko": "시빌라이트 네이비",
+      "en": "Civilight Navy"
+    },
+    "version": "0.4.0",
+    "minAppSchema": 1,
+    "author": "Civilight Pro",
+    "status": "시안 A(조용한 잉크) 색. 2026-12-07까지 기본 테마였고, 기본은 라일락 레이븐으로 바뀜. 사용자 지정값: #031C35·흰색·검은색"
+  },
+  "palette": {
+    "lavenderWhite": {
+      "$type": "color",
+      "$value": "#F4F2FA",
+      "$description": "보랏빛 종이 (시안 A 확정값). 긴 원고에서 눈부심이 덜하도록 덜 붉게"
+    },
+    "navyBlue": {
+      "$type": "color",
+      "$value": "#1C3A94",
+      "$description": "채도 높은 남색. 버튼·선택 등 동작에만"
+    },
+    "deepNavy": {
+      "$type": "color",
+      "$value": "#031C35",
+      "$description": "짙은 남색 (사용자 지정). 제목·장면 블록·인포박스 머리 = 잉크"
+    },
+    "white": {
+      "$type": "color",
+      "$value": "#FFFFFF"
+    },
+    "black": {
+      "$type": "color",
+      "$value": "#000000"
+    },
+    "ink": {
+      "$type": "color",
+      "$value": "#0B0D12",
+      "$description": "본문 글자"
+    },
+    "silver": {
+      "$type": "color",
+      "$value": "#C3C8D2",
+      "$description": "은색 — 장면 블록 위아래 선, 입력란 테두리. 선으로만 쓴다"
+    },
+    "silverHairline": {
+      "$type": "color",
+      "$value": "#DDE0E8",
+      "$description": "머리카락 선 — 카드·목록 구분선"
+    },
+    "slate": {
+      "$type": "color",
+      "$value": "#5E6678",
+      "$description": "제3색(보조 동작)"
+    },
+    "violet": {
+      "$type": "color",
+      "$value": "#5B4FC7",
+      "$description": "글로우 꼬리. 0.9초 순간 효과에만"
+    },
+    "nightBase": {
+      "$type": "color",
+      "$value": "#020E1C"
+    },
+    "nightContainer": {
+      "$type": "color",
+      "$value": "#0A2747"
+    },
+    "nightHairline": {
+      "$type": "color",
+      "$value": "#16304F"
+    },
+    "litNavy": {
+      "$type": "color",
+      "$value": "#AFC0FF"
+    },
+    "nightInk": {
+      "$type": "color",
+      "$value": "#E4E9FF",
+      "$description": "다크에서의 '잉크' — 밝은 남백색"
+    },
+    "lilac": {
+      "$type": "color",
+      "$value": "#B1A6FF"
+    }
+  },
+  "schemes": {
+    "light": {
+      "primary": {
+        "$type": "color",
+        "$value": "#1C3A94"
+      },
+      "onPrimary": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "primaryContainer": {
+        "$type": "color",
+        "$value": "#DFE4F8"
+      },
+      "onPrimaryContainer": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "onSecondary": {
+        "$type": "color",
+        "$value": "#F4F2FA"
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": "#5E6678"
+      },
+      "onTertiary": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "background": {
+        "$type": "color",
+        "$value": "#F4F2FA"
+      },
+      "onBackground": {
+        "$type": "color",
+        "$value": "#0B0D12"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "surfaceContainer": {
+        "$type": "color",
+        "$value": "#ECE9F6"
+      },
+      "onSurface": {
+        "$type": "color",
+        "$value": "#0B0D12"
+      },
+      "onSurfaceVariant": {
+        "$type": "color",
+        "$value": "#4A5063"
+      },
+      "outline": {
+        "$type": "color",
+        "$value": "#C3C8D2"
+      },
+      "outlineVariant": {
+        "$type": "color",
+        "$value": "#DDE0E8"
+      },
+      "inverseSurface": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "inverseOnSurface": {
+        "$type": "color",
+        "$value": "#EEF0F6"
+      },
+      "inversePrimary": {
+        "$type": "color",
+        "$value": "#AFC0FF"
+      }
+    },
+    "dark": {
+      "primary": {
+        "$type": "color",
+        "$value": "#AFC0FF"
+      },
+      "onPrimary": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "primaryContainer": {
+        "$type": "color",
+        "$value": "#1C3A94"
+      },
+      "onPrimaryContainer": {
+        "$type": "color",
+        "$value": "#E6EAFF"
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "#E4E9FF"
+      },
+      "onSecondary": {
+        "$type": "color",
+        "$value": "#020E1C"
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": "#B1A6FF"
+      },
+      "onTertiary": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "background": {
+        "$type": "color",
+        "$value": "#020E1C"
+      },
+      "onBackground": {
+        "$type": "color",
+        "$value": "#EEF0F6"
+      },
+      "surface": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "surfaceContainer": {
+        "$type": "color",
+        "$value": "#0A2747"
+      },
+      "onSurface": {
+        "$type": "color",
+        "$value": "#EEF0F6"
+      },
+      "onSurfaceVariant": {
+        "$type": "color",
+        "$value": "#A9B1C4"
+      },
+      "outline": {
+        "$type": "color",
+        "$value": "#3A4A66"
+      },
+      "outlineVariant": {
+        "$type": "color",
+        "$value": "#16304F",
+        "$description": "OLED에서 약할 수 있음 — 실기기 확인 필요"
+      },
+      "inverseSurface": {
+        "$type": "color",
+        "$value": "#E4E9FF"
+      },
+      "inverseOnSurface": {
+        "$type": "color",
+        "$value": "#031C35"
+      },
+      "inversePrimary": {
+        "$type": "color",
+        "$value": "#1C3A94"
+      }
+    }
+  },
+  "effects": {
+    "moment": {
+      "duration": {
+        "$type": "duration",
+        "$value": "900ms",
+        "$description": "순간 효과 길이. 화자 전환(프로필 링)·저장(블록 위로 빛이 한 번 지나감) 두 순간에만. 상시 글로우·광택 없음. reduced-motion이면 끔"
+      }
+    },
+    "light": {
+      "glow": {
+        "$type": "gradient",
+        "$value": [
+          "#1C3A94",
+          "#5B4FC7",
+          "#F4F2FA"
+        ],
+        "$description": "앞은 선명, 꼬리는 부드럽게"
+      }
+    },
+    "dark": {
+      "glow": {
+        "$type": "gradient",
+        "$value": [
+          "#7F95FF",
+          "#B1A6FF",
+          "#020E1C"
+        ]
+      }
+    }
+  }
+}
