@@ -181,7 +181,7 @@
       "ko": "탐정",
       "en": "Detective"
     },
-    "version": "1.1.0",
+    "version": "1.1.1",
     "minAppSchema": 1,
     "author": "Civilight Pro",
     "description": "앱 기본 테마. 탐정 캐릭터 일러스트에서: 먹 흑백 + 강조 여섯(보라 · 남보라 · 회갈색 금 · 라일락 은빛 · 은 · 발광 보라)을 작은 표식으로. 라이트 = 흰 종이 위 검은 띠, 다크 = 먹색 위 흰 띠 (장면 블록·사이드 패널)",
@@ -384,7 +384,8 @@
       },
       "tintDark": {
         "$type": "color",
-        "$value": "#1E2333"
+        "$value": "#283152",
+        "$description": "다크 바탕(#191919)에서 보이도록 한 단계 진하게(시안 12, 사용자 2026-12-08)"
       }
     },
     "lilac": {
@@ -720,7 +721,7 @@
       },
       "linkContainer": {
         "$type": "color",
-        "$value": "#1E2333"
+        "$value": "#283152"
       },
       "subtle": {
         "$type": "color",
