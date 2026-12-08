@@ -5,8 +5,8 @@
         android:name=".CivilightApp"
         android:allowBackup="true"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_nib_flame_mono"
+        android:roundIcon="@mipmap/ic_nib_flame_mono"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Civilight">
@@ -32,12 +32,112 @@
             </intent-filter>
         </activity>
 
-        <!-- 앱 아이콘 별칭(activity-alias). 하나만 켜져 있다. 이름 = app.civilight.pro.Icon_<접미어> (core:brand AppIcons) -->
+        <!-- 앱 아이콘 별칭(activity-alias). 하나만 켜져 있다(처음엔 기본). 이름 = app.civilight.pro.Icon_<접미어> (core:brand AppIcons), 아이콘 = core:brand 리소스 -->
+        <!-- 한 색 펜촉 불꽃 -->
         <activity-alias
             android:name=".Icon_NibFlameMono"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_nib_flame_mono"
+            android:roundIcon="@mipmap/ic_nib_flame_mono"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 불꽃 펜촉 -->
+        <activity-alias
+            android:name=".Icon_Nib"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_nib"
+            android:roundIcon="@mipmap/ic_nib"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 펜촉 불꽃 -->
+        <activity-alias
+            android:name=".Icon_NibFlame"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_nib_flame"
+            android:roundIcon="@mipmap/ic_nib_flame"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 책에서 오르는 불 -->
+        <activity-alias
+            android:name=".Icon_Book"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_book"
+            android:roundIcon="@mipmap/ic_book"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 두 색 불꽃 -->
+        <activity-alias
+            android:name=".Icon_Flame2"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_flame2"
+            android:roundIcon="@mipmap/ic_flame2"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 먹 바탕 한 색 불꽃 -->
+        <activity-alias
+            android:name=".Icon_FlameInk"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_flame_ink"
+            android:roundIcon="@mipmap/ic_flame_ink"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 먹 바탕 불꽃 펜촉 -->
+        <activity-alias
+            android:name=".Icon_NibInk"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_nib_ink"
+            android:roundIcon="@mipmap/ic_nib_ink"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 먹 바탕 책 불꽃 -->
+        <activity-alias
+            android:name=".Icon_BookInk"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_book_ink"
+            android:roundIcon="@mipmap/ic_book_ink"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>

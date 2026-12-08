@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘 바탕색. 생성: core/brand/tools/gen_brand_icons.py -->
+<resources>
+    <color name="ic_nib_flame_mono_bg">#FFF1EEFB</color>
+    <color name="ic_nib_bg">#FF16151F</color>
+    <color name="ic_nib_flame_bg">#FFFCFCFC</color>
+    <color name="ic_book_bg">#FFFCFCFC</color>
+    <color name="ic_flame2_bg">#FFF1EEFB</color>
+    <color name="ic_flame_ink_bg">#FF202020</color>
+    <color name="ic_nib_ink_bg">#FF202020</color>
+    <color name="ic_book_ink_bg">#FF202020</color>
+</resources>
