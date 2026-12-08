@@ -150,7 +150,7 @@ private fun TagChip(tag: String) {
 
 /** 인포박스. 읽기 모드에서 값이 빈 행은 숨기고, 보일 행이 없으면 상자도 그리지 않는다. */
 @Composable
-internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier) {
+internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Boolean = true) {
     val p = env.page
     val visible = p.infobox.filter { it.value.isNotBlank() }
     if (!env.editing && visible.isEmpty()) return
@@ -165,7 +165,8 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
-            Surface(color = headBg, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
+            // 좁은 화면은 바로 위 머리글에 제목이 있으므로 머리 띠를 생략한다.
+            if (showHeader) Surface(color = headBg, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // 머리 띠 글자색(테마가 띠 면을 반대 색으로 바꿔도 읽히게).
                     val fg = LocalContentColor.current
@@ -177,7 +178,7 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Hairline()
+            if (showHeader) Hairline()
             if (!env.editing) {
                 visible.forEachIndexed { i, f ->
                     if (i > 0) Hairline(Modifier.padding(horizontal = 14.dp))

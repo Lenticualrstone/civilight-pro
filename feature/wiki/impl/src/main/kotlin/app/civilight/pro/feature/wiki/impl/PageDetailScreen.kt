@@ -319,7 +319,7 @@ private fun PageBody(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 top()
-                Infobox(env)
+                Infobox(env, showHeader = false)
                 emptyHint()
                 Sections(env, onNote)
                 Footnotes(env)

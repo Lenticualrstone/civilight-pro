@@ -133,12 +133,12 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-
     val chrome = remember(permanent, drawer) { ProjectChrome(permanent) { scope.launch { drawer.open() } } }
     val content: @Composable () -> Unit = {
         CompositionLocalProvider(LocalProjectChrome provides (if (projectKey != null) chrome else null)) {
             Screens(stack, navigator)
+            // NavDisplay보다 뒤에 등록해야 뒤로 가기가 패널 닫기를 먼저 한다.
+            BackHandler(enabled = !permanent && drawer.isOpen) { scope.launch { drawer.close() } }
         }
     }
 
@@ -164,12 +164,15 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
             drawerState = drawer,
             gesturesEnabled = projectKey != null,
             drawerContent = {
-                if (projectKey != null) ModalDrawerSheet(
+                // 서재에서도 패널 틀은 늘 둔다: 폭이 0이 되면 닫힘 위치를 잃어 프로젝트에 들어갈 때 패널이 열린 채 시작한다.
+                val last = remember { mutableStateOf<ProjectKey?>(null) }
+                if (projectKey != null) last.value = projectKey
+                ModalDrawerSheet(
                     drawerContainerColor = Cv.colors.band,
                     drawerContentColor = Cv.colors.onBand,
                     modifier = Modifier.width(300.dp),
                 ) {
-                    ProjectPanel(projectKey, navigator, onNavigated = { scope.launch { drawer.close() } })
+                    last.value?.let { k -> ProjectPanel(k, navigator, onNavigated = { scope.launch { drawer.close() } }) }
                 }
             },
             content = content,

@@ -321,8 +321,15 @@ internal fun boundsOf(boxes: List<Box>): Box? {
 /**
  * 「문서로 시작」: 보관하지 않은 장(첫 열)과 문서(분류마다 한 열)를 늘어놓고,
  * 이미 있는 관계로 선을 잇는다.
+ * [viewWidthDp]를 주면 열을 그 폭에 맞춰 여러 줄로 접는다(폰에서 「맞추기」가 글이 읽히는 배율로 다 보이게). 한 줄에 최소 2열.
  */
-internal fun startLayout(base: NodeMap, pages: List<WikiPage>, chapters: List<Chapter>, categories: List<Category>): NodeMap {
+internal fun startLayout(
+    base: NodeMap,
+    pages: List<WikiPage>,
+    chapters: List<Chapter>,
+    categories: List<Category>,
+    viewWidthDp: Float? = null,
+): NodeMap {
     val colW = DocW + 96
     val rowH = DocH + 24
     val columns = mutableListOf<List<Doc>>()
@@ -336,12 +343,18 @@ internal fun startLayout(base: NodeMap, pages: List<WikiPage>, chapters: List<Ch
     }
     val other = live.filter { it.kind !in known }.sortedBy { it.title }
     if (other.isNotEmpty()) columns += other.map { Doc.Page(it) }
+    val perBand = if (viewWidthDp == null) columns.size.coerceAtLeast(1)
+    else max(2, ((viewWidthDp - 64f) / colW).toInt())
     var m = base
-    columns.forEachIndexed { ci, col ->
-        col.forEachIndexed { ri, d ->
-            val (n, i) = docNode(d, ci * colW, ri * rowH)
-            m = m.withNode(n, i)
+    var bandTop = 0
+    columns.chunked(perBand).forEach { band ->
+        band.forEachIndexed { ci, col ->
+            col.forEachIndexed { ri, d ->
+                val (n, i) = docNode(d, ci * colW, bandTop + ri * rowH)
+                m = m.withNode(n, i)
+            }
         }
+        bandTop += band.maxOf { it.size } * rowH + 72
     }
     return syncRelations(m, pages)
 }

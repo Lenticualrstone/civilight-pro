@@ -308,7 +308,8 @@ internal fun NodesContent(key: NodesKey) {
     }
 
     fun startWithDocs() {
-        commit { startLayout(it, store.pages.value, store.chapters.value, categories) }
+        val widthDp = if (viewSize == IntSize.Zero) null else viewSize.width / density
+        commit { startLayout(it, store.pages.value, store.chapters.value, categories, widthDp) }
         selectedId = null
         fit()
     }

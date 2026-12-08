@@ -11,21 +11,18 @@ internal val RelationSuggestions = listOf("스승", "제자", "동료", "적", "
 
 /**
  * 분류별 기본 인포박스 행. 인포박스가 비어 있을 때 처음 편집에 들어가면 넣는다.
- * 인물의 소속 행은 [WikiPage.affiliation]이 있으면 그 문서로 채우고 연결한다.
+ * 소속은 머리글의 「소속」([WikiPage.affiliation])이 맡으므로 인포박스에 다시 넣지 않는다(두 곳이 어긋나지 않게).
  */
 internal fun defaultInfobox(page: WikiPage, pagesById: Map<String, WikiPage>): List<InfoField> {
     val labels = when (page.kind) {
-        Category.Character -> listOf("소속", "나이", "역할")
+        Category.Character -> listOf("나이", "역할")
         Category.Nation -> listOf("수도", "체제")
         Category.Faction -> listOf("근거지", "지도자")
         Category.Place -> listOf("위치")
         Category.Term -> listOf("분야")
         else -> listOf("구분")
     }
-    val aff = page.affiliation?.let { pagesById[it] }
-    return labels.map { label ->
-        if (label == "소속" && aff != null) InfoField(label, aff.title, aff.id) else InfoField(label, "")
-    }
+    return labels.map { InfoField(it, "") }
 }
 
 /** 찾기 대상 본문: 한 줄 설명 · 태그 · 인포박스 값 · 섹션 제목과 본문 · 각주. */
