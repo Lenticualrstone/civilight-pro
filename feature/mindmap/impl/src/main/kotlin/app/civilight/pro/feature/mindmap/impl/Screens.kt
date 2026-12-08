@@ -1,7 +1,7 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import app.civilight.pro.feature.mindmap.api.NodesKey
 
-@Composable fun NodesScreen(key: NodesKey) { Text("노드") }
+/** 노드(관계도) 화면. 본체는 [NodesContent] (`NodesScreen.kt`). */
+@Composable fun NodesScreen(key: NodesKey) { NodesContent(key) }
