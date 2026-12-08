@@ -92,9 +92,11 @@ internal class PageEnv(
     val inline: Boolean = false,
     /** 머리 · 인포박스 시트 열기(고칠 수 없으면 null). */
     val onEditHead: (() -> Unit)? = null,
+    /** 조사 노트의 메모(머리 · 인포박스 · 소속 · 관계 · 자물쇠 없음, `[[`로 만드는 새 문서 = 새 메모, 노드 블록 없음). */
+    val note: Boolean = false,
 ) {
     /** 머리 · 인포박스 시트 안: 입력칸 모양. */
-    fun forSheet() = PageEnv(page, pages, byId, categories, true, draft, open, store, onEditPortrait, inline, null)
+    fun forSheet() = PageEnv(page, pages, byId, categories, true, draft, open, store, onEditPortrait, inline, null, note)
 }
 
 // ─────────────────────────── 머리 ───────────────────────────

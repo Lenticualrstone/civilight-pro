@@ -1,0 +1,415 @@
+package app.civilight.pro.feature.home.impl
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.data.ProjectRepository
+import app.civilight.pro.core.data.ProjectStore
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvTopBar
+import app.civilight.pro.core.designsystem.EmptyState
+import app.civilight.pro.core.designsystem.SearchField
+import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.NodeMap
+import app.civilight.pro.core.model.PageBlock
+import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalDetailPane
+import app.civilight.pro.core.ui.LocalInPane
+import app.civilight.pro.core.ui.SendNoteSheet
+import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.core.ui.rememberSentLabel
+import app.civilight.pro.feature.mindmap.api.NoteMapKey
+import app.civilight.pro.feature.wiki.api.NoteKey
+import kotlinx.coroutines.launch
+
+/*
+ * 조사 노트(시안 17 1부): 어느 프로젝트에도 속하지 않는 메모 · 노드 노트 목록.
+ * 맨 위에 고정한 것 → 최근 고친 순. 메모와 노드 노트가 한 목록에 섞이고 작은 그림으로 가른다.
+ * 아래 「메모 적기…」 막대 하나로 바로 쓰기 시작(노드 그림을 누르면 새 노드 노트).
+ * 길게 누르면: 맨 위에 고정 · 프로젝트로 보내기(메모만) · 지우기.
+ * 넓으면(600dp부터) 왼쪽 목록 + 오른쪽 메모(앱이 넣어 준 칸). 노드 노트는 화면 전체로 연다.
+ */
+
+/** 목록 한 줄: 메모 또는 노드 노트. */
+private sealed interface NoteItem {
+    val id: String
+    val title: String
+    val pinned: Boolean
+    val updatedAt: Long
+
+    class Memo(val page: WikiPage, val preview: String) : NoteItem {
+        override val id get() = page.id
+        override val title get() = page.title
+        override val pinned get() = page.favorite
+        override val updatedAt get() = page.updatedAt
+    }
+
+    class Nodes(val map: NodeMap) : NoteItem {
+        override val id get() = map.id
+        override val title get() = map.sidecar.title?.ifBlank { null } ?: "제목 없는 노드"
+        override val pinned get() = map.sidecar.pinned == true
+        override val updatedAt get() = map.sidecar.updatedAt ?: 0L
+        val count get() = map.canvas.nodes.size
+    }
+}
+
+/** 메모의 두 번째 줄: 제목(첫 블록) 다음의 첫 글. */
+private fun memoPreview(p: WikiPage, store: ProjectStore): String =
+    p.blocks.drop(1).firstNotNullOfOrNull { b ->
+        when {
+            b.type == PageBlock.Link -> (b.text.ifBlank { b.target.orEmpty() }).takeIf { it.isNotBlank() }
+            b.type == PageBlock.Image -> "사진"
+            else -> store.plainText(b.text).lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+        }
+    }.orEmpty()
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun NotesContent() {
+    val store = rememberProjectStore(ProjectRepository.NOTES_ID)
+    val nav = LocalNavigator.current
+    val scope = rememberCoroutineScope()
+    val pages by store.pages.collectAsState()
+    val maps by store.maps.collectAsState()
+    val loaded by store.loaded.collectAsState()
+    val pane = LocalDetailPane.current
+
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var fresh by rememberSaveable { mutableStateOf<String?>(null) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var sending by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+
+    val all: List<NoteItem> = remember(pages, maps) {
+        val memos = pages.filter { it.kind == Category.Note && !it.archived }.map { NoteItem.Memo(it, memoPreview(it, store)) }
+        (memos + maps.values.map { NoteItem.Nodes(it) }).sortedByDescending { it.updatedAt }
+    }
+    val q = query.trim()
+    val shown = remember(all, q) {
+        if (q.isEmpty()) all else all.filter { it.title.contains(q, true) || (it as? NoteItem.Memo)?.preview?.contains(q, true) == true }
+    }
+    val pinned = shown.filter { it.pinned }
+    val rest = shown.filter { !it.pinned }
+
+    fun newMemo(split: Boolean) {
+        val p = store.createNote()
+        if (split) { fresh = p.id; selected = p.id } else nav.go(NoteKey(p.id, focusEnd = true))
+    }
+
+    fun newMap() {
+        val m = store.createMap("제목 없는 노드")
+        nav.go(NoteMapKey(m.id))
+    }
+
+    Scaffold(
+        topBar = {
+            CvTopBar(
+                title = "조사 노트",
+                subtitle = "프로젝트 밖 · 메모 · 자료",
+                navigation = panelButton(),
+                actions = {
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "찾기 닫기" else "조사 노트에서 찾기")
+                    }
+                },
+            )
+        },
+        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+        contentWindowInsets = WindowInsets(0),
+    ) { inner ->
+        PaneWidth(Modifier.padding(inner).fillMaxSize(), threshold = 600.dp) { wide ->
+            val split = wide && pane != null
+            // 넓을 때 고른 것이 없으면 맨 위 메모를 연다.
+            val sel = if (split) (selected?.takeIf { id -> all.any { it.id == id && it is NoteItem.Memo } }
+                ?: shown.firstOrNull { it is NoteItem.Memo }?.id) else null
+
+            val list: @Composable (Modifier) -> Unit = { m ->
+                Column(m) {
+                    if (searching) SearchField(
+                        value = query, onValueChange = { query = it },
+                        placeholder = "메모 · 노드 이름에서 찾기",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            !loaded -> Unit
+                            all.isEmpty() -> EmptyState(
+                                "아직 조사 노트가 비어 있어요",
+                                "어느 프로젝트에도 넣기 전의 자료를 적어 두는 곳이에요. 아래 「메모 적기」를 누르거나, 다른 앱에서 공유하기로 글 · 링크 · 사진을 보내세요.",
+                            )
+                            shown.isEmpty() -> EmptyState("「$q」에 맞는 메모가 없어요", "다른 낱말로 찾아보세요.")
+                            else -> LazyColumn(
+                                Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            ) {
+                                if (pinned.isNotEmpty()) {
+                                    item(key = "h-pin") { NotesHeading("맨 위에 고정") }
+                                    items(pinned, key = { it.id }) { item ->
+                                        NoteRow(item, selected = item.id == sel, menuOpen = menuFor == item.id,
+                                            onOpen = { openNote(item, split, nav) { selected = it } },
+                                            onLongPress = { menuFor = item.id },
+                                            onDismissMenu = { menuFor = null },
+                                            onPin = { togglePin(store, item); menuFor = null },
+                                            onSend = { menuFor = null; sending = item.id },
+                                            onDelete = { menuFor = null; confirmDelete = item.id },
+                                        )
+                                    }
+                                }
+                                if (rest.isNotEmpty()) {
+                                    item(key = "h-recent") { NotesHeading("최근 고친 순") }
+                                    items(rest, key = { it.id }) { item ->
+                                        NoteRow(item, selected = item.id == sel, menuOpen = menuFor == item.id,
+                                            onOpen = { openNote(item, split, nav) { selected = it } },
+                                            onLongPress = { menuFor = item.id },
+                                            onDismissMenu = { menuFor = null },
+                                            onPin = { togglePin(store, item); menuFor = null },
+                                            onSend = { menuFor = null; sending = item.id },
+                                            onDelete = { menuFor = null; confirmDelete = item.id },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    WriteBar(onMemo = { newMemo(split) }, onMap = { newMap() })
+                }
+            }
+
+            if (split && pane != null) {
+                Row(Modifier.fillMaxSize()) {
+                    list(Modifier.weight(0.42f).fillMaxHeight())
+                    VerticalDivider(color = Cv.colors.hairline)
+                    Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                        if (sel != null) key(sel) {
+                            CompositionLocalProvider(LocalInPane provides true) { pane(NoteKey(sel, focusEnd = sel == fresh)) }
+                        } else EmptyState("메모를 고르세요", "왼쪽 목록에서 메모를 누르면 여기에 열립니다.")
+                    }
+                }
+            } else list(Modifier.fillMaxSize())
+        }
+    }
+
+    sending?.let { id ->
+        val memo = pages.firstOrNull { it.id == id }
+        if (memo == null) { sending = null; return@let }
+        SendNoteSheet(
+            noteId = id, noteTitle = memo.title,
+            onDismiss = { sending = null },
+            onSent = { _, _ ->
+                sending = null
+                scope.launch { snackbar.showSnackbar("프로젝트로 보냈어요. 메모는 그대로 남아요.", duration = SnackbarDuration.Short) }
+            },
+        )
+    }
+
+    confirmDelete?.let { id ->
+        val item = all.firstOrNull { it.id == id }
+        if (item == null) { confirmDelete = null; return@let }
+        ConfirmDialog(
+            title = "「${item.title}」을(를) 지울까요?",
+            body = if (item is NoteItem.Nodes) "노드 노트와 그 안의 글 상자 · 선이 지워져요. 카드로 놓은 메모는 그대로 남아요. 되돌릴 수 없어요."
+            else "지우면 되돌릴 수 없어요. 프로젝트로 보낸 문서는 그대로 남아요.",
+            confirmLabel = "지우기",
+            onDismiss = { confirmDelete = null },
+            onConfirm = {
+                if (selected == id) selected = null
+                when (item) {
+                    is NoteItem.Nodes -> store.deleteMap(id)
+                    is NoteItem.Memo -> store.deletePage(id)
+                }
+            },
+        )
+    }
+}
+
+private fun openNote(item: NoteItem, split: Boolean, nav: app.civilight.pro.core.navigation.Navigator, select: (String) -> Unit) {
+    when (item) {
+        is NoteItem.Memo -> if (split) select(item.id) else nav.go(NoteKey(item.id))
+        is NoteItem.Nodes -> nav.go(NoteMapKey(item.id))
+    }
+}
+
+private fun togglePin(store: ProjectStore, item: NoteItem) {
+    when (item) {
+        is NoteItem.Memo -> store.updatePage(item.page.copy(favorite = !item.page.favorite))
+        is NoteItem.Nodes -> store.setMapMeta(item.id, pinned = !item.pinned)
+    }
+}
+
+@Composable
+private fun NotesHeading(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp, start = 4.dp).semantics { heading() },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NoteRow(
+    item: NoteItem,
+    selected: Boolean,
+    menuOpen: Boolean,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onDismissMenu: () -> Unit,
+    onPin: () -> Unit,
+    onSend: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val sent = rememberSentLabel((item as? NoteItem.Memo)?.page?.sentTo)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (selected) Modifier.background(Cv.colors.accentContainer, RoundedCornerShape(12.dp)) else Modifier)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = if (item is NoteItem.Nodes) "${item.title} 노드 열기" else "${item.title} 메모 열기",
+                    onLongClickLabel = "메뉴",
+                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                    onClick = onOpen,
+                )
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                if (item is NoteItem.Nodes) Icons.Outlined.Hub else Icons.Outlined.StickyNote2,
+                contentDescription = if (item is NoteItem.Nodes) "노드 노트" else "메모",
+                tint = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp).size(20.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val second = when (item) {
+                    is NoteItem.Memo -> item.preview
+                    is NoteItem.Nodes -> "노드 ${item.count}"
+                }
+                if (second.isNotBlank()) Text(second, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sent != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(sent.text, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (item.pinned) Icon(Icons.Filled.PushPin, "고정됨", tint = Cv.colors.mark, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(formatWhen(item.updatedAt), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
+            DropdownMenuItem(
+                text = { Text(if (item.pinned) "고정 풀기" else "맨 위에 고정") },
+                leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                onClick = onPin,
+            )
+            if (item is NoteItem.Memo) DropdownMenuItem(
+                text = { Text("프로젝트로 보내기") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) },
+                onClick = onSend,
+            )
+            DropdownMenuItem(
+                text = { Text("지우기", color = cs.error) },
+                leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = cs.error) },
+                onClick = onDelete,
+            )
+        }
+    }
+    HorizontalDivider(color = Cv.colors.hairline)
+}
+
+/** 아래 「메모 적기…」 막대: 누르면 새 메모(커서가 바로), 오른쪽 노드 그림 = 새 노드 노트. */
+@Composable
+private fun WriteBar(onMemo: () -> Unit, onMap: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(color = cs.surface, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = Cv.colors.hairline)
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .background(cs.surfaceContainer, RoundedCornerShape(24.dp))
+                        .combinedClickable(role = Role.Button, onClickLabel = "새 메모 적기", onClick = onMemo)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("메모 적기…", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                }
+                IconButton(onClick = onMap) { Icon(Icons.Outlined.Hub, "새 노드 노트") }
+            }
+        }
+    }
+}

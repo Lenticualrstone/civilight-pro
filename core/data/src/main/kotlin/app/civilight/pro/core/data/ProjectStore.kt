@@ -37,6 +37,7 @@ class ProjectStore internal constructor(
     private val _pages = MutableStateFlow<List<WikiPage>>(emptyList())
     private val _chapters = MutableStateFlow<List<Chapter>>(emptyList())
     private val _map = MutableStateFlow<NodeMap?>(null)
+    private val _maps = MutableStateFlow<Map<String, NodeMap>>(emptyMap())
     private val _save = MutableStateFlow(SaveState.Saved)
     private val _loaded = MutableStateFlow(false)
     private val blockFlows = mutableMapOf<String, MutableStateFlow<List<Block>>>()
@@ -50,6 +51,8 @@ class ProjectStore internal constructor(
     val chapters: StateFlow<List<Chapter>> = _chapters.asStateFlow()
     /** 노드 맵(프로젝트마다 하나). */
     val map: StateFlow<NodeMap?> = _map.asStateFlow()
+    /** 이름 붙은 노드 맵(`main` 밖): 조사 노트의 노드 노트. 프로젝트에서는 비어 있다. */
+    val maps: StateFlow<Map<String, NodeMap>> = _maps.asStateFlow()
     val saveState: StateFlow<SaveState> = _save.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val readOnly: Boolean get() = repo.isReadOnly(projectId)
@@ -65,6 +68,8 @@ class ProjectStore internal constructor(
                 _pages.update { cur -> pages.filter { p -> cur.none { it.id == p.id } } + cur }
                 _chapters.update { cur -> (chapters.filter { c -> cur.none { it.id == c.id } } + cur).sortedBy { it.index } }
                 _map.value = _map.value ?: folder.readMap()
+                val named = folder.listMapIds().filter { it != app.civilight.pro.core.format.Layout.MAIN_MAP }.associateWith { folder.readMap(it) }
+                _maps.update { cur -> named + cur }
             }
             _loaded.value = true
         }
@@ -151,7 +156,12 @@ class ProjectStore internal constructor(
     }
 
     fun updatePage(page: WikiPage) {
-        val p = page.copy(updatedAt = System.currentTimeMillis())
+        // 메모는 제목을 따로 적지 않는다 — 첫 줄을 제목으로 맞춰 둔다(찾기 · 링크 · 카드 이름).
+        val titled = if (page.kind == app.civilight.pro.core.model.Category.Note) page.copy(title = noteTitle(page.blocks)) else page
+        // 즐겨찾기 · 고정만 바꾼 것은 「고친 때」를 건드리지 않는다(조사 노트 · 목록 순서가 뒤섞이지 않게).
+        val old = page(page.id)
+        val onlyFavorite = old != null && old.favorite != titled.favorite && old.copy(favorite = titled.favorite, updatedAt = 0) == titled.copy(updatedAt = 0)
+        val p = titled.copy(updatedAt = if (onlyFavorite) old!!.updatedAt else System.currentTimeMillis())
         _pages.update { list -> list.map { if (it.id == p.id) p else it } }
         persist { writePage(p) }
         touch()
@@ -210,6 +220,7 @@ class ProjectStore internal constructor(
             touched.forEach { writePage(it) }
             chs.forEach { writeChapter(it) }
         }
+        removeCardsOf(id)
         touch()
     }
 
@@ -347,10 +358,101 @@ class ProjectStore internal constructor(
 
     // ── 노드 맵 ─────────────────────────────────────────
     fun updateMap(map: NodeMap) {
-        _map.value = map
-        persist { writeMap(map) }
+        if (map.id == app.civilight.pro.core.format.Layout.MAIN_MAP) {
+            _map.value = map
+            persist { writeMap(map) }
+        } else {
+            // 노드 노트: 고친 때를 사이드카에(조사 노트 목록 정렬).
+            val m = map.copy(sidecar = map.sidecar.copy(updatedAt = System.currentTimeMillis()))
+            _maps.update { it + (m.id to m) }
+            persist { writeMap(m) }
+        }
         touch()
     }
+
+    /** 이름 붙은 노드 맵 하나(조사 노트의 노드 노트). [main]은 [map]. */
+    fun namedMap(id: String): NodeMap? = _maps.value[id]
+
+    /** 새 노드 노트(빈 캔버스). */
+    fun createMap(title: String): NodeMap {
+        val m = NodeMap(Ids.map(), app.civilight.pro.core.model.CanvasDoc(), app.civilight.pro.core.model.MapSidecar(title = title.trim(), updatedAt = System.currentTimeMillis()))
+        _maps.update { it + (m.id to m) }
+        persist { writeMap(m) }
+        touch()
+        return m
+    }
+
+    /** 노드 노트 이름 · 고정(고친 때는 바꾸지 않는다 — 고정만으로 순서가 뒤섞이지 않게). */
+    fun setMapMeta(id: String, title: String? = null, pinned: Boolean? = null) {
+        val m = _maps.value[id] ?: return
+        val next = m.copy(sidecar = m.sidecar.copy(title = title?.trim() ?: m.sidecar.title, pinned = pinned ?: m.sidecar.pinned))
+        _maps.update { it + (id to next) }
+        persist { writeMap(next) }
+        touch(bumpUpdated = false)
+    }
+
+    fun deleteMap(id: String) {
+        if (id == app.civilight.pro.core.format.Layout.MAIN_MAP || _maps.value[id] == null) return
+        _maps.update { it - id }
+        persist { deleteMap(id) }
+        touch()
+    }
+
+    // ── 조사 노트의 메모 ──────────────────────────────────
+    /**
+     * 새 메모: 제목 칸 없이 첫 줄(첫 블록)이 제목. [first] = 첫 줄 글, [rest] = 그 아래 블록(받은 링크 · 사진 등).
+     * 맨 끝에 빈 문단을 하나 두어 바로 이어 쓸 수 있게 한다.
+     */
+    fun createNote(first: String = "", rest: List<app.civilight.pro.core.model.PageBlock> = emptyList()): WikiPage {
+        val P = app.civilight.pro.core.model.PageBlock
+        val blocks = buildList {
+            add(app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), P.Paragraph, first))
+            addAll(rest)
+            if (rest.isNotEmpty()) add(app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), P.Paragraph, ""))
+        }
+        val p = WikiPage(
+            id = Ids.note(), kind = app.civilight.pro.core.model.Category.Note,
+            title = noteTitle(blocks), blocks = blocks, updatedAt = System.currentTimeMillis(),
+        )
+        _pages.update { it + p }
+        persist { writePage(p) }
+        touch()
+        return p
+    }
+
+    /** 메모가 비었는지(글 · 그림 · 링크가 하나도 없음). 비운 채 나가면 남기지 않는다. */
+    fun isBlankNote(id: String): Boolean {
+        val p = page(id) ?: return false
+        return p.footnotes.all { it.body.isBlank() } && p.blocks.all { b ->
+            b.text.isBlank() && b.image == null && b.target == null
+        }
+    }
+
+    /** 이 메모를 가리키는 노드 노트의 카드를 모두 뺀다(메모를 지울 때). */
+    private fun removeCardsOf(pageId: String) {
+        val changed = _maps.value.values.mapNotNull { m ->
+            val ids = m.sidecar.nodes.filterValues { it.pageId == pageId }.keys
+            if (ids.isEmpty()) null
+            else m.copy(
+                canvas = m.canvas.copy(
+                    nodes = m.canvas.nodes.filter { it.id !in ids },
+                    edges = m.canvas.edges.filter { it.fromNode !in ids && it.toNode !in ids },
+                ),
+                sidecar = m.sidecar.copy(nodes = m.sidecar.nodes - ids),
+            )
+        }
+        if (changed.isEmpty()) return
+        _maps.update { cur -> cur + changed.associateBy { it.id } }
+        persist { changed.forEach { writeMap(it) } }
+    }
+
+    /** 다른 저장소의 그림 파일을 이 프로젝트 `media/`에 같은 이름으로 복사(이미 있으면 그대로). */
+    internal fun importMedia(path: String, src: java.io.File) {
+        if (readOnly || !MediaFiles.isSafePath(path) || !src.isFile) return
+        val f = java.io.File(folder.root, path)
+        if (!f.isFile || f.length() != src.length()) MediaFiles.atomicWrite(f, src.readBytes())
+    }
+
 
     // ── 찾기 ────────────────────────────────────────────
     data class SearchHit(val kind: Kind, val id: String, val title: String, val snippet: String, val chapterId: String? = null) {
@@ -445,3 +547,13 @@ class ProjectStore internal constructor(
         while (!_loaded.value) Thread.sleep(5)
     }
 }
+
+/** 메모 제목 = 첫 블록 글의 첫 줄(기호를 뺀 것). 비어 있으면 「제목 없는 메모」. */
+fun noteTitle(blocks: List<app.civilight.pro.core.model.PageBlock>): String {
+    val first = blocks.firstOrNull { it.text.isNotBlank() || it.target != null } ?: return NOTE_UNTITLED
+    val line = if (first.type == app.civilight.pro.core.model.PageBlock.Link) first.text.ifBlank { first.target.orEmpty() }
+    else app.civilight.pro.core.format.WikiText.plain(first.text).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    return line.trim().take(120).ifEmpty { NOTE_UNTITLED }
+}
+
+const val NOTE_UNTITLED = "제목 없는 메모"

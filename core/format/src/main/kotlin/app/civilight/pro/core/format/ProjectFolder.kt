@@ -102,6 +102,17 @@ class ProjectFolder(val root: File) {
         return NodeMap(id, canvas ?: CanvasDoc(), side ?: MapSidecar())
     }
 
+    /** 맵 파일 id 전부(`maps/<id>.canvas`). */
+    fun listMapIds(): List<String> =
+        File(root, Layout.MAPS).listFiles()?.filter { it.isFile && it.name.endsWith(".canvas") }
+            ?.map { it.name.removeSuffix(".canvas") }?.filter { Ids.isSafe(it) }.orEmpty()
+
+    fun deleteMap(id: String) {
+        require(Ids.isSafe(id))
+        File(root, Layout.canvas(id)).delete()
+        File(root, Layout.sidecar(id)).delete()
+    }
+
     fun writeMap(map: NodeMap) {
         require(Ids.isSafe(map.id))
         atomicWrite(File(root, Layout.canvas(map.id)), CvltJson.encodeToString(CanvasDoc.serializer(), map.canvas))

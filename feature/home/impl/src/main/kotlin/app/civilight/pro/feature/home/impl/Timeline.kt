@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +85,8 @@ internal fun Timeline(
     val haptic = LocalHapticFeedback.current
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragDy by remember { mutableFloatStateOf(0f) }
+    // 꾹 눌러 끈 뒤 손을 뗄 때 문서가 열리지 않게: 끌기가 끝난 때를 기억한다.
+    var dragEndedAt by remember { mutableLongStateOf(0L) }
     val tops = remember { mutableStateMapOf<String, Float>() }
     val heights = remember { mutableStateMapOf<String, Int>() }
     val groupsRef = rememberUpdatedState(groups)
@@ -93,6 +96,7 @@ internal fun Timeline(
     fun drop() {
         val id = dragId ?: return
         val dy = dragDy
+        dragEndedAt = android.os.SystemClock.uptimeMillis()
         dragId = null
         dragDy = 0f
         val g = groupsRef.value.firstOrNull { gr -> gr.items.any { it.id == id } } ?: return
@@ -134,11 +138,11 @@ internal fun Timeline(
                                     },
                                     onDrag = { change, amount -> change.consume(); dragDy += amount.y },
                                     onDragEnd = { drop() },
-                                    onDragCancel = { dragId = null; dragDy = 0f },
+                                    onDragCancel = { dragId = null; dragDy = 0f; dragEndedAt = android.os.SystemClock.uptimeMillis() },
                                 )
                             } else Modifier,
                         ),
-                    onClick = { onOpen(e) },
+                    onClick = { if (dragId == null && android.os.SystemClock.uptimeMillis() - dragEndedAt > 300) onOpen(e) },
                 )
             }
         }

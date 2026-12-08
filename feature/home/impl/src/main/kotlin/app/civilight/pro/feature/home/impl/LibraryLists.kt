@@ -78,7 +78,7 @@ import kotlinx.coroutines.launch
 
 /** 서재 쪽 화면의 위 막대 왼쪽: ☰(서재 패널). */
 @Composable
-private fun panelButton(): (@Composable () -> Unit)? {
+internal fun panelButton(): (@Composable () -> Unit)? {
     val chrome = LocalProjectChrome.current ?: return null
     return { MenuButton { chrome.openPanel() } }
 }

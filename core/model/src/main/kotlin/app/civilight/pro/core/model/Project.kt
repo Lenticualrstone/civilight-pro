@@ -71,6 +71,9 @@ data class Category(
         /** 사건: 「때」([WikiPage.time])가 있고, 분류 페이지가 곧 연표. 소속 칸은 「속한 사건」(두 단까지). */
         const val Event = "event"
 
+        /** 조사 노트의 메모(프로젝트 밖 노트 저장소에서만 쓴다). */
+        const val Note = "note"
+
         val Defaults = listOf(
             Category(Character, "인물", CategoryIcon.Person, builtin = true),
             Category(Nation, "국가", CategoryIcon.Flag, builtin = true),
@@ -156,7 +159,7 @@ data class SentTo(
 @Serializable
 data class PageBlock(
     val id: String,
-    /** [Paragraph] · [Section] · [Subsection] · [Quote] · [Callout] · [Image] · [Node]. 모르는 값은 문단으로 본다. */
+    /** [Paragraph] · [Section] · [Subsection] · [Quote] · [Callout] · [Image] · [Node] · [Link]. 모르는 값은 문단으로 본다. */
     val type: String = Paragraph,
     val text: String = "",
     /** 섹션 제목 · 콜아웃: 읽을 때 접어 둠. */
@@ -171,7 +174,7 @@ data class PageBlock(
     val image: String? = null,
     /** 노드 창 범위: [ScopePage] · [ScopeNode] · [ScopeView]. */
     val scope: String? = null,
-    /** 노드 창: [ScopeNode]면 노드 id, [ScopeView]면 `x,y,zoom`. */
+    /** 노드 창: [ScopeNode]면 노드 id, [ScopeView]면 `x,y,zoom`. 링크 줄: 주소. */
     val target: String? = null,
 ) {
     companion object {
@@ -182,7 +185,9 @@ data class PageBlock(
         const val Callout = "callout"
         const val Image = "image"
         const val Node = "node"
-        val Types = listOf(Paragraph, Section, Subsection, Quote, Callout, Image, Node)
+        /** 링크 줄(조사 노트 메모만): [target] = 주소, [text] = 보일 이름(없으면 주소). 붙여 넣은 주소 · 공유로 받은 링크. */
+        const val Link = "link"
+        val Types = listOf(Paragraph, Section, Subsection, Quote, Callout, Image, Node, Link)
         /** 글을 쓰는 블록(바꾸기로 서로 바꿀 수 있는 것). */
         val TextTypes = listOf(Paragraph, Section, Subsection, Quote, Callout)
 

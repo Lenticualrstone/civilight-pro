@@ -344,7 +344,7 @@ private fun subtitlePlaceholder(kind: String) = when (kind) {
  * 기본 분류(인물 · 국가 · 세력 · 장소 · 용어 · 사건) 앞에 「장」, 사용자 분류는 끝의 「그 밖 ▾」 한 칸에.
  */
 @Composable
-private fun KindCapsule(
+internal fun KindCapsule(
     categories: List<Category>,
     allowChapter: Boolean,
     selected: String,

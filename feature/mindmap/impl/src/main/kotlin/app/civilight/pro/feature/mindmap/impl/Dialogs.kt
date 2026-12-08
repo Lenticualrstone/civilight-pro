@@ -158,15 +158,44 @@ internal fun LabelSheet(
     }
 }
 
+/** 노드 노트(조사 노트) 이름 바꾸기. */
+@Composable
+internal fun RenameMapDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("노드 이름") },
+        text = {
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            OutlinedTextField(
+                colors = accentFieldColors(),
+                value = value, onValueChange = { value = it },
+                label = { Text("이름") }, placeholder = { Text("예: 북쪽 항구 조사") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(value.text.trim()) }),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(value.text.trim()) }) { Text("저장") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
 /** 떠 있는 + : 무엇을 놓을지. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AddSheet(available: Int, onDismiss: () -> Unit, onDocs: () -> Unit, onNote: () -> Unit, onBranch: () -> Unit) {
+internal fun AddSheet(available: Int, onDismiss: () -> Unit, onDocs: () -> Unit, onNote: () -> Unit, onBranch: () -> Unit, noteMode: Boolean = false) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("노드 추가", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            ListRow(
+            if (noteMode) ListRow(
+                "메모 카드",
+                supporting = if (available > 0) "조사 노트의 메모를 카드로 놓아요 (놓을 수 있는 메모 $available)" else "노드에 없는 메모가 없어요",
+                icon = Icons.Outlined.Description, onClick = if (available > 0) onDocs else null,
+            ) else ListRow(
                 "문서 노드",
                 supporting = if (available > 0) "위키 문서 · 장을 노드로 놓아요 (놓을 수 있는 문서 $available)" else "지도에 없는 문서가 없어요",
                 icon = Icons.Outlined.Description, onClick = if (available > 0) onDocs else null,
@@ -185,6 +214,7 @@ internal fun DocPickerSheet(
     chapters: List<Chapter>,
     categories: List<Category>,
     onDismiss: () -> Unit,
+    title: String = "문서 노드",
     onAdd: (List<Doc>) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -202,7 +232,7 @@ internal fun DocPickerSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding()) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("문서 노드", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (allIds.isNotEmpty()) TextButton(onClick = {
                     if (allIds.all { it in picked }) picked.removeAll(allIds.toSet()) else allIds.forEach { if (it !in picked) picked += it }
                 }) { Text(if (allIds.all { it in picked }) "모두 풀기" else "모두 고르기") }

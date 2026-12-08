@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.FitScreen
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.Hub
@@ -44,6 +45,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -92,6 +95,7 @@ import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
+import app.civilight.pro.feature.wiki.api.NoteKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
 import kotlin.math.max
@@ -118,19 +122,29 @@ private val DashedRoles = setOf(NodeRole.Footnote, NodeRole.Branch)
  * 문서 노드 사이 선 = 위키 관계(양쪽이 같은 데이터).
  */
 @Composable
-internal fun NodesContent(key: NodesKey) {
-    val store = rememberProjectStore(key.projectId)
+internal fun NodesContent(key: NodesKey) = NodesContent(key.projectId, key.focusPageId, mapId = null)
+
+/**
+ * [mapId]가 있으면 조사 노트의 노드 노트(시안 17): 같은 캔버스, 그러나
+ * 위키 관계와 맞추지 않고(선 = 그냥 선), 문서 노드 = 메모 카드(누르면 메모), 장 노드 없음, 위 막대에 이름 · 이름 바꾸기.
+ */
+@Composable
+internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String?) {
+    val noteMode = mapId != null
+    val store = rememberProjectStore(projectId)
     val nav = LocalNavigator.current
     val density = LocalDensity.current.density
     val loaded by store.loaded.collectAsState()
-    val mapState by store.map.collectAsState()
+    val mainMap by store.map.collectAsState()
+    val namedMaps by store.maps.collectAsState()
+    val mapState = if (mapId != null) namedMaps[mapId] else mainMap
     val pages by store.pages.collectAsState()
     val chapters by store.chapters.collectAsState()
     val meta by store.meta.collectAsState()
     val save by store.saveState.collectAsState()
     val readOnly = store.readOnly
     val editable = !readOnly
-    val fallback = remember { blankMap() }
+    val fallback = remember(mapId) { blankMap().let { b -> if (mapId != null) b.copy(id = mapId) else b } }
     val map = mapState ?: fallback
     val categories = meta?.categories ?: Category.Defaults
 
@@ -163,14 +177,18 @@ internal fun NodesContent(key: NodesKey) {
     var adding by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var cleanup by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var topMenu by remember { mutableStateOf(false) }
 
     val selected = selectedId?.let { nodeById[it] }
     val linkNode = linkFrom?.let { nodeById[it] }
 
     // ── 바꾸기: 늘 저장소의 지금 값에서 시작하고, 바뀐 것이 없으면 쓰지 않는다 ──
-    fun current(): NodeMap = store.map.value ?: blankMap()
+    fun current(): NodeMap = (if (mapId != null) store.maps.value[mapId] else store.map.value) ?: fallback
     fun commit(change: (NodeMap) -> NodeMap) {
         if (readOnly) return
+        // 노드 노트가 지워졌으면 되살리지 않는다.
+        if (mapId != null && store.maps.value[mapId] == null) return
         val cur = current()
         val next = change(cur)
         if (next != cur) store.updateMap(next)
@@ -207,7 +225,7 @@ internal fun NodesContent(key: NodesKey) {
             m = m.withNode(n, i)
             ids += n.id
         }
-        val next = syncRelations(m, store.pages.value)
+        val next = if (noteMode) m else syncRelations(m, store.pages.value)
         commit { next }
         return ids
     }
@@ -248,7 +266,8 @@ internal fun NodesContent(key: NodesKey) {
         val b = m.pageIdOf(to)
         if (a != null && a == b) return // 같은 문서의 두 노드: 관계가 될 수 없다.
         val e = CanvasEdge(Ids.edge(), from, to)
-        if (a != null && b != null && store.page(b) != null) {
+        // 노드 노트의 선은 그냥 선: 메모에 관계를 적지 않는다.
+        if (!noteMode && a != null && b != null && store.page(b) != null) {
             store.page(a)?.let { p -> store.updatePage(p.copy(relations = p.relations + Relation(b, ""))) }
         }
         commit { it.withEdge(e) }
@@ -261,7 +280,7 @@ internal fun NodesContent(key: NodesKey) {
         val e = m.canvas.edges.firstOrNull { it.id == edgeId } ?: return
         val a = m.pageIdOf(e.fromNode)
         val b = m.pageIdOf(e.toNode)
-        if (a != null && b != null) store.page(a)?.let { p ->
+        if (!noteMode && a != null && b != null) store.page(a)?.let { p ->
             val label = e.label.orEmpty().trim()
             val i = p.relations.indexOfFirst { it.to == b && it.label.trim() == label }
             if (i >= 0) store.updatePage(p.copy(relations = p.relations.filterIndexed { j, _ -> j != i }))
@@ -283,7 +302,7 @@ internal fun NodesContent(key: NodesKey) {
         }
         val a = m.pageIdOf(e.fromNode)
         val b = m.pageIdOf(e.toNode)
-        if (a != null && b != null && store.page(b) != null) store.page(a)?.let { p ->
+        if (!noteMode && a != null && b != null && store.page(b) != null) store.page(a)?.let { p ->
             val i = p.relations.indexOfFirst { it.to == b && it.label.trim() == old }
             val rel = if (i >= 0) p.relations.mapIndexed { j, r -> if (j == i) r.copy(label = new) else r } else p.relations + Relation(b, new)
             store.updatePage(p.copy(relations = rel))
@@ -301,8 +320,8 @@ internal fun NodesContent(key: NodesKey) {
     fun open(n: MapNode) {
         when {
             n.missing -> Unit
-            n.role == NodeRole.Page && n.pageId != null -> nav.go(PageKey(key.projectId, n.pageId))
-            n.role == NodeRole.Chapter && n.chapterId != null -> nav.go(ChapterKey(key.projectId, n.chapterId))
+            n.role == NodeRole.Page && n.pageId != null -> nav.go(if (noteMode) NoteKey(n.pageId) else PageKey(projectId, n.pageId))
+            n.role == NodeRole.Chapter && n.chapterId != null && !noteMode -> nav.go(ChapterKey(projectId, n.chapterId))
             n.isText && editable -> textEdit = TextEdit.Edit(n.id, n.role, n.title)
         }
     }
@@ -316,13 +335,13 @@ internal fun NodesContent(key: NodesKey) {
 
     // ── 위키 관계와 맞추기: 열 때 · 문서가 바뀔 때. 같으면 쓰지 않는다 ──
     LaunchedEffect(loaded, pages) {
-        if (loaded && !readOnly) commit { syncRelations(it, pages) }
+        if (loaded && !readOnly && !noteMode) commit { syncRelations(it, pages) }
     }
 
     // ── 처음 보기: focusPageId가 있으면 그 노드, 없으면 전체 맞추기(저장된 보기가 없을 때만) ──
     LaunchedEffect(loaded, viewSize) {
         if (!loaded || viewSize == IntSize.Zero) return@LaunchedEffect
-        val fid = key.focusPageId
+        val fid = focusPageId
         if (fid != null && !focusDone) {
             focusDone = true
             if (!initialized) fit()
@@ -347,7 +366,8 @@ internal fun NodesContent(key: NodesKey) {
 
     val stale = remember(nodes) { nodes.filter { it.missing }.map { it.id }.toSet() }
     val livePages = remember(pages) { pages.filter { !it.archived } }
-    val liveChapters = remember(chapters) { chapters.filter { !it.archived } }
+    // 노드 노트에는 장이 없다(조사 노트에는 원고가 없음).
+    val liveChapters = remember(chapters) { if (noteMode) emptyList() else chapters.filter { !it.archived } }
     val onMapPages = remember(nodes) { nodes.mapNotNullTo(HashSet()) { it.pageId } }
     val onMapChapters = remember(nodes) { nodes.mapNotNullTo(HashSet()) { it.chapterId } }
     val availPages = remember(livePages, onMapPages) { livePages.filter { it.id !in onMapPages } }
@@ -379,10 +399,21 @@ internal fun NodesContent(key: NodesKey) {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "노드",
-                navigation = ProjectNavButton(root = true),
+                title = if (noteMode) mapState?.sidecar?.title?.ifBlank { null } ?: "제목 없는 노드" else "노드",
+                subtitle = if (noteMode) "조사 노트 · 노드" else null,
+                navigation = ProjectNavButton(root = !noteMode),
                 actions = {
                     SaveStatus(save.name)
+                    if (noteMode && editable && mapState != null) Box {
+                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Outlined.MoreVert, "노드 노트 메뉴") }
+                        DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("이름 바꾸기") },
+                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                onClick = { topMenu = false; renaming = true },
+                            )
+                        }
+                    }
                     IconButton(onClick = { listMode = !listMode; linkFrom = null }) {
                         Icon(
                             if (listMode) Icons.Outlined.Hub else Icons.AutoMirrored.Outlined.ViewList,
@@ -407,7 +438,7 @@ internal fun NodesContent(key: NodesKey) {
                     nodes = nodes, edges = edges, nodeById = nodeById, categories = categories, editable = editable,
                     onOpen = ::open,
                     onEditEdge = { labelEdit = LabelEdit(it, false) },
-                    emptyHint = { EmptyHint(livePages.size + liveChapters.size, editable, onStart = ::startWithDocs, onWiki = { nav.switchTo(WikiKey(key.projectId)) }) },
+                    emptyHint = { EmptyHint(livePages.size + liveChapters.size, editable, onStart = ::startWithDocs, onWiki = { nav.switchTo(WikiKey(projectId)) }, noteMode = noteMode) },
                 )
                 else -> Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -459,7 +490,7 @@ internal fun NodesContent(key: NodesKey) {
                         }
                         if (nodes.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                EmptyHint(livePages.size + liveChapters.size, editable, onStart = ::startWithDocs, onWiki = { nav.switchTo(WikiKey(key.projectId)) })
+                                EmptyHint(livePages.size + liveChapters.size, editable, onStart = ::startWithDocs, onWiki = { nav.switchTo(WikiKey(projectId)) }, noteMode = noteMode)
                             }
                         }
                         if (!wide && selected != null && linkFrom == null) {
@@ -511,7 +542,7 @@ internal fun NodesContent(key: NodesKey) {
                 toTitle = b.title.ifBlank { roleName(b.role) },
                 initial = e.label.orEmpty(),
                 isNew = le.isNew,
-                isRelation = a.role == NodeRole.Page && b.role == NodeRole.Page && !a.missing && !b.missing,
+                isRelation = !noteMode && a.role == NodeRole.Page && b.role == NodeRole.Page && !a.missing && !b.missing,
                 onDismiss = { labelEdit = null },
                 onSave = { relabel(e.id, it); labelEdit = null },
                 onDelete = { labelEdit = null; confirmEdge = e.id },
@@ -523,7 +554,7 @@ internal fun NodesContent(key: NodesKey) {
         val e = map.canvas.edges.firstOrNull { it.id == id }
         val a = e?.let { nodeById[it.fromNode] }
         val b = e?.let { nodeById[it.toNode] }
-        val rel = a?.role == NodeRole.Page && b?.role == NodeRole.Page && a?.missing == false && b?.missing == false
+        val rel = !noteMode && a?.role == NodeRole.Page && b?.role == NodeRole.Page && a?.missing == false && b?.missing == false
         ConfirmDialog(
             title = "선을 지울까요?",
             body = if (rel) "「${a?.title}」 문서의 관계" + (e?.label?.takeIf { it.isNotBlank() }?.let { " 「$it」" } ?: "") + "도 함께 지워져요."
@@ -541,6 +572,7 @@ internal fun NodesContent(key: NodesKey) {
             body = when {
                 n.isText -> "적은 글과 붙은 선이 지워져요. 되돌릴 수 없어요."
                 n.missing -> "가리키던 문서가 이미 없어요. 노드와 붙은 선을 지워요."
+                noteMode -> "노드에서만 빠져요. 메모는 조사 노트에 그대로 남아요."
                 else -> "지도에서만 빠져요. 문서와 위키 관계는 그대로 남고, 다시 놓으면 관계 선도 돌아와요."
             },
             confirm = if (n.isText || n.missing) "지우기" else "빼기",
@@ -561,16 +593,23 @@ internal fun NodesContent(key: NodesKey) {
         onDocs = { adding = false; picking = true },
         onNote = { adding = false; textEdit = TextEdit.New(NodeRole.Note) },
         onBranch = { adding = false; textEdit = TextEdit.New(NodeRole.Branch) },
+        noteMode = noteMode,
     )
 
     if (picking) DocPickerSheet(
         pages = availPages, chapters = availChapters, categories = categories,
         onDismiss = { picking = false },
+        title = if (noteMode) "메모 카드" else "문서 노드",
     ) { docs ->
         picking = false
         val ids = addDocs(docs)
         if (ids.size == 1) selectedId = ids.first()
     }
+
+    if (renaming && mapId != null) RenameMapDialog(
+        initial = mapState?.sidecar?.title.orEmpty(),
+        onDismiss = { renaming = false },
+    ) { title -> renaming = false; store.setMapMeta(mapId, title = title.ifBlank { "제목 없는 노드" }) }
 }
 
 /** 고른 노드에 할 수 있는 일. */
@@ -584,8 +623,12 @@ private class NodeAction(
 
 /** 빈 지도 안내. 문서가 있으면 「문서로 시작」, 없으면 위키로 안내. */
 @Composable
-private fun EmptyHint(docCount: Int, editable: Boolean, onStart: () -> Unit, onWiki: () -> Unit) {
+private fun EmptyHint(docCount: Int, editable: Boolean, onStart: () -> Unit, onWiki: () -> Unit, noteMode: Boolean = false) {
     when {
+        noteMode -> EmptyState(
+            title = "빈 노드예요",
+            body = "빈 곳을 길게 누르면 메모를 놓을 수 있어요. 오른쪽 아래 + 로 조사 노트의 메모를 카드로 놓고 선으로 이어 보세요.",
+        )
         docCount > 0 && editable -> EmptyState(
             title = "노드가 아직 없어요",
             body = "문서 ${docCount}개를 분류별로 늘어놓고, 위키에 적어 둔 관계를 선으로 이어 드려요. 빈 곳을 길게 누르면 메모를 놓을 수 있어요.",

@@ -20,6 +20,8 @@ object Ids {
     fun node() = new("n")
     fun edge() = new("e")
     fun category() = new("cat")
+    fun note() = new("nt")
+    fun map() = new("map")
 
     /** 경로로 써도 안전한지. */
     fun isSafe(id: String) = id.isNotEmpty() && id.length <= 64 && id.all { it in ALPHA || it == '_' || it == '-' }

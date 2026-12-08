@@ -36,6 +36,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Category
@@ -88,6 +91,7 @@ import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.designsystem.EmptyState
 import app.civilight.pro.core.designsystem.SaveStatus
 import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.EventTime
 import app.civilight.pro.core.model.Ids
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -95,9 +99,14 @@ import app.civilight.pro.core.ui.ImageCropDialog
 import app.civilight.pro.core.ui.PortraitEditorSheet
 import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.SendNoteSheet
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
+import app.civilight.pro.feature.wiki.api.NoteKey
 import app.civilight.pro.feature.wiki.api.PageKey
+import app.civilight.pro.core.data.ProjectRepository
+import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -118,8 +127,22 @@ private sealed interface CropReq {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageDetailScreen(key: PageKey) {
-    val store = rememberProjectStore(key.projectId)
+internal fun PageDetailScreen(key: PageKey) = PageEditor(key.projectId, key.pageId, self = key, note = false)
+
+/** 조사 노트의 메모(시안 17): 같은 편집기, 메모 모드. */
+@Composable
+internal fun NoteDetailScreen(key: NoteKey) = PageEditor(ProjectRepository.NOTES_ID, key.noteId, self = key, note = true, focusEnd = key.focusEnd)
+
+/**
+ * 위키 문서 · 메모 편집기 하나. [note]면 메모 모드:
+ * 머리 · 인포박스 · 소속 · 관계 · 자물쇠 · 즐겨찾기 · 분류 · 보관이 없고, 첫 줄이 제목, 한 칸 본문.
+ * 위 막대에는 고정(핀)과 ⋮(프로젝트로 보내기 · 지우기)만. 빈 메모는 떠날 때 버린다.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Boolean, focusEnd: Boolean = false) {
+    val store = rememberProjectStore(projectId)
+    val app = LocalAppContainer.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val meta by store.meta.collectAsState()
@@ -129,16 +152,23 @@ internal fun PageDetailScreen(key: PageKey) {
     val map by store.map.collectAsState()
     val categories = meta?.categories ?: Category.Defaults
 
-    val storePage = allPages.firstOrNull { it.id == key.pageId }
-    val draft = remember(key.pageId) { PageDraft(store.page(key.pageId), store, scope) }
+    val storePage = allPages.firstOrNull { it.id == pageId }
+    val draft = remember(pageId) { PageDraft(store.page(pageId), store, scope) }
     LaunchedEffect(storePage) { storePage?.let(draft::adopt) }
-    DisposableEffect(draft) { onDispose { draft.finish() } }
 
-    val editor = remember(key.pageId) { EditorState() }
+    val editor = remember(pageId) { EditorState() }
     var leaving by remember { mutableStateOf(false) }
+    DisposableEffect(draft) {
+        onDispose {
+            draft.finish()
+            // 아무것도 적지 않은 메모는 떠날 때 버린다(「메모 적기」만 누르고 나온 경우).
+            if (note && !leaving && store.isBlankNote(pageId)) { draft.kill(); store.deletePage(pageId) }
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var changingKind by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var sending by rememberSaveable { mutableStateOf(false) }
     var noteShown by rememberSaveable { mutableStateOf<String?>(null) }
     var editingPortrait by rememberSaveable { mutableStateOf(false) }
     var headSheet by rememberSaveable { mutableStateOf(false) }
@@ -156,9 +186,21 @@ internal fun PageDetailScreen(key: PageKey) {
     val page = draft.page
     val missing = loaded && storePage == null && !leaving
     val byId = remember(allPages) { allPages.associateBy { it.id } }
-    val open: (String) -> Unit = { id -> if (id != key.pageId) { draft.finish(); nav.go(PageKey(key.projectId, id)) } }
-    val locked = page?.locked == true
+    val open: (String) -> Unit = { id ->
+        if (id != pageId) { draft.finish(); nav.go(if (note) NoteKey(id) else PageKey(projectId, id)) }
+    }
+    // 메모에는 자물쇠가 없다(늘 바로 고침).
+    val locked = !note && page?.locked == true
     val canEdit = !readOnly
+    // 「메모 적기」 · 공유로 받기: 열자마자 마지막 글 블록 끝에 커서(한 번만).
+    var focusedEnd by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(page != null) {
+        val p = page ?: return@LaunchedEffect
+        if (!focusEnd || focusedEnd || !canEdit) return@LaunchedEffect
+        focusedEnd = true
+        val last = p.blocks.lastOrNull { it.shownType == PageBlock.Paragraph } ?: return@LaunchedEffect
+        editor.focus(last.id, last.text.length)
+    }
 
     // ── 글쇠판 · 막대 ─────────────────────────────────
     // 글쇠판 여백은 이 화면 맨 바깥 한 곳에서만 준다(아래 windowInsetsPadding). adjustPan은 쓰지 않는다.
@@ -234,7 +276,7 @@ internal fun PageDetailScreen(key: PageKey) {
         scope.launch {
             val r = snackbar.showSnackbar("「${p.title}」을(를) 보관했습니다", actionLabel = "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) draft.edit { it.copy(archived = false) }
-            else if (draft.page?.archived == true && nav.current == key) nav.back()
+            else if (draft.page?.archived == true && nav.current == self) nav.back()
         }
     }
 
@@ -244,7 +286,35 @@ internal fun PageDetailScreen(key: PageKey) {
 
     Scaffold(
         topBar = {
-            CvTopBar(
+            if (note) CvTopBar(
+                // 메모: 제목은 본문 첫 줄에 있으므로 위 막대에는 쓰지 않는다.
+                title = "",
+                navigation = ProjectNavButton(root = false),
+                actions = {
+                    SaveStatus(save.name)
+                    if (page != null && !missing) {
+                        IconButton(onClick = { draft.edit { it.copy(favorite = !it.favorite) } }) {
+                            if (page.favorite) Icon(Icons.Filled.PushPin, "고정 풀기", tint = Cv.colors.mark)
+                            else Icon(Icons.Outlined.PushPin, "맨 위에 고정")
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "메모 메뉴") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("프로젝트로 보내기") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) },
+                                    onClick = { menu = false; hideKeyboard(); draft.finish(); sending = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; confirmDelete = true },
+                                )
+                            }
+                        }
+                    }
+                },
+            ) else CvTopBar(
                 title = page?.title?.ifBlank { "제목 없음" } ?: "문서",
                 subtitle = page?.let { "위키 · ${categories.nameOf(it.kind)}" },
                 navigation = ProjectNavButton(root = false),
@@ -269,7 +339,7 @@ internal fun PageDetailScreen(key: PageKey) {
                                 DropdownMenuItem(
                                     text = { Text("노드에서 보기") },
                                     leadingIcon = { Icon(Icons.Outlined.Hub, null) },
-                                    onClick = { menu = false; draft.finish(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) },
+                                    onClick = { menu = false; draft.finish(); nav.switchTo(NodesKey(projectId, focusPageId = pageId)) },
                                 )
                                 if (!readOnly) {
                                     DropdownMenuItem(
@@ -320,21 +390,22 @@ internal fun PageDetailScreen(key: PageKey) {
                         EmptyState(
                             "문서를 찾을 수 없습니다",
                             "지워졌거나 없는 문서입니다. 잠시 뒤 앞 화면으로 돌아갑니다.",
-                            action = { TextButton(onClick = { if (nav.current == key) nav.back() }) { Text("돌아가기") } },
+                            action = { TextButton(onClick = { if (nav.current == self) nav.back() }) { Text("돌아가기") } },
                         )
                         LaunchedEffect(Unit) {
                             draft.kill()
                             delay(1500)
-                            if (nav.current == key) nav.back()
+                            if (nav.current == self) nav.back()
                         }
                     }
                     page == null -> Unit // 아직 읽는 중
                     else -> {
                         val env = PageEnv(
                             page, allPages, byId, categories, false, draft, open,
-                            store = store, onEditPortrait = if (readOnly) null else ({ editingPortrait = true }),
+                            store = store, onEditPortrait = if (readOnly || note) null else ({ editingPortrait = true }),
                             inline = canEdit && !locked,
-                            onEditHead = if (canEdit && !locked) ({ hideKeyboard(); headSheet = true }) else null,
+                            onEditHead = if (canEdit && !locked && !note) ({ hideKeyboard(); headSheet = true }) else null,
+                            note = note,
                         )
                         val cs = MaterialTheme.colorScheme
                         val rich = RichCtx(
@@ -351,17 +422,30 @@ internal fun PageDetailScreen(key: PageKey) {
                             revealed = revealed, onReveal = { revealed = revealed + it },
                             onNote = { noteShown = it },
                             onEnlarge = { enlarge = it },
-                            onOpenNodes = { draft.finish(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) },
+                            onOpenNodes = { draft.finish(); nav.switchTo(NodesKey(projectId, focusPageId = pageId)) },
                             map = map,
                             hasContent = { i -> i >= 0 && headingRange(all, i).let { it.last > it.first } },
                             indexOf = { id -> all.indexOfFirst { it.id == id } },
                             hidden = remember(all, locked, page.kind) { emptyEventSections(page, locked) },
                             hints = remember(all, page.kind) { templateHintsFor(page, store.templateHints(page.kind)) },
+                            noteMode = note,
                         )
-                        PageBody(
+                        if (note) NoteBody(
+                            env = env, ctx = ctx, canEdit = canEdit,
+                            onOpenSent = { s -> draft.finish(); nav.go(PageKey(s.projectId, s.pageId)) },
+                            onCommand = { cmd ->
+                                when (cmd) {
+                                    is BlockCommand.InsertBelow -> openSheet(cmd.blockId)
+                                    is BlockCommand.ReplacePhoto -> crop = CropReq.Replace(cmd.blockId)
+                                    is BlockCommand.Recrop -> crop = CropReq.Recrop(cmd.blockId)
+                                    is BlockCommand.ChangeScope -> scopeFor = cmd.blockId
+                                    is BlockCommand.Delete -> deleteBlock = cmd.blockId
+                                }
+                            },
+                        ) else PageBody(
                             env = env, ctx = ctx, canEdit = canEdit, locked = locked,
-                            incoming = remember(allPages, key.pageId) { incomingRelations(key.pageId, allPages) },
-                            appearsIn = remember(allPages, key.pageId) { eventsMentioning(key.pageId, allPages) },
+                            incoming = remember(allPages, pageId) { incomingRelations(pageId, allPages) },
+                            appearsIn = remember(allPages, pageId) { eventsMentioning(pageId, allPages) },
                             readOnly = readOnly,
                             onUnarchive = { draft.edit { it.copy(archived = false) } },
                             onCommand = { cmd ->
@@ -378,7 +462,7 @@ internal fun PageDetailScreen(key: PageKey) {
                 }
             }
             if (chrome && page != null) {
-                val env = PageEnv(page, allPages, byId, categories, false, draft, open, store, null, inline = !locked)
+                val env = PageEnv(page, allPages, byId, categories, false, draft, open, store, null, inline = !locked, note = note)
                 val cs = MaterialTheme.colorScheme
                 val rich = RichCtx(byId, allPages, page.footnotes.map { it.id }.toSet(), Cv.colors.link, Cv.colors.linkContainer, cs.onSurfaceVariant, cs.onSurface, Cv.colors.subtleContainer)
                 if (!editor.sheet) EditorPopup(editor, env, rich)
@@ -479,7 +563,7 @@ internal fun PageDetailScreen(key: PageKey) {
             text = {
                 page?.let { p ->
                     NodeScopePicker(
-                        env = PageEnv(p, allPages, byId, categories, false, draft, open, store, null),
+                        env = PageEnv(p, allPages, byId, categories, false, draft, open, store, null, note = note),
                         current = b.scope,
                         onPick = { s, t -> scopeFor = null; draft.editBlock(id) { it.copy(scope = s, target = t) } },
                     )
@@ -515,25 +599,38 @@ internal fun PageDetailScreen(key: PageKey) {
                 it.copy(
                     kind = kind,
                     affiliation = if (affiliationAllowed(kind) && sameFamily) it.affiliation else null,
-                    time = if (toEvent) it.time ?: app.civilight.pro.core.model.EventTime() else null,
+                    time = if (toEvent) it.time ?: EventTime() else null,
                     order = if (toEvent) it.order else null,
                 )
             }
         })
     }
 
+    if (sending && note) page?.let { p ->
+        SendNoteSheet(
+            noteId = p.id, noteTitle = p.title,
+            onDismiss = { sending = false },
+            onSent = { pid, _ ->
+                sending = false
+                val name = app.projects.projects.value.firstOrNull { it.id == pid }?.title ?: "프로젝트"
+                scope.launch { snackbar.showSnackbar("「$name」(으)로 보냈어요. 메모는 그대로 남아요.", duration = SnackbarDuration.Short) }
+            },
+        )
+    }
+
     if (confirmDelete) page?.let { p ->
         ConfirmDialog(
             title = "「${p.title}」을(를) 지울까요?",
-            body = "지우면 되돌릴 수 없습니다. 다른 문서의 관계와 소속에서도 빠집니다. 목록에서 숨기기만 하려면 「보관」을 쓰세요.",
+            body = if (note) "지우면 되돌릴 수 없습니다. 프로젝트로 보낸 문서는 그대로 남습니다."
+            else "지우면 되돌릴 수 없습니다. 다른 문서의 관계와 소속에서도 빠집니다. 목록에서 숨기기만 하려면 「보관」을 쓰세요.",
             confirm = "지우기",
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
                 leaving = true
                 draft.kill()
-                if (nav.current == key) nav.back()
-                store.deletePage(key.pageId)
+                if (nav.current == self) nav.back()
+                store.deletePage(pageId)
             },
         )
     }

@@ -61,6 +61,8 @@ class ProjectRepository internal constructor(
     }
 
     internal fun onMetaChanged(meta: ProjectMeta) {
+        // 조사 노트 저장소는 프로젝트가 아니다 — 서재 목록에 넣지 않는다.
+        if (meta.id == NOTES_ID) return
         _projects.value = (_projects.value.filter { it.id != meta.id } + meta)
             .sortedByDescending { maxOf(it.openedAt, it.updatedAt) }
     }
@@ -79,12 +81,38 @@ class ProjectRepository internal constructor(
         meta
     }
 
-    /** 프로젝트 하나의 저장소. 같은 id면 같은 객체. */
+    /**
+     * 프로젝트 하나의 저장소. 같은 id면 같은 객체.
+     * [NOTES_ID]는 조사 노트 저장소(프로젝트 밖 `files/notes/`, 서재 목록에 없음)를 준다.
+     */
     fun open(projectId: String): ProjectStore = synchronized(stores) {
         stores.getOrPut(projectId) {
             require(Ids.isSafe(projectId))
-            ProjectStore(projectId, ProjectFolder(File(root, projectId)), scope, this)
+            if (projectId == NOTES_ID) notesStore()
+            else ProjectStore(projectId, ProjectFolder(File(root, projectId)), scope, this)
         }
+    }
+
+    /** 조사 노트 저장소. */
+    val notes: ProjectStore get() = open(NOTES_ID)
+
+    /**
+     * 조사 노트: 어느 프로젝트에도 속하지 않는 앱 안 폴더 하나(`files/notes/`). 프로젝트 폴더와 같은 계층을 써서
+     * 메모 = `pages/note/<id>.json`(위키 문서와 같은 블록 형식), 노드 노트 = `maps/<id>.canvas` + 사이드카, 그림 = `media/`.
+     * 처음 열 때 `project.json`(이름표 「조사 노트」, 분류 「메모」 하나)을 만든다.
+     */
+    private fun notesStore(): ProjectStore {
+        val folder = ProjectFolder(File(context.filesDir, "notes"))
+        if (!folder.exists()) {
+            val now = System.currentTimeMillis()
+            folder.writeProject(
+                ProjectMeta(
+                    NOTES_ID, "조사 노트", createdAt = now, updatedAt = now,
+                    categories = listOf(app.civilight.pro.core.model.Category(app.civilight.pro.core.model.Category.Note, "메모", "label", builtin = true)),
+                ),
+            )
+        }
+        return ProjectStore(NOTES_ID, folder, scope, this)
     }
 
     suspend fun setArchived(projectId: String, archived: Boolean) {
@@ -115,7 +143,7 @@ class ProjectRepository internal constructor(
         val unpacked = input.use { CvltArchive.unpack(it, tmp) }
         try {
             var meta = ProjectFolder(tmp).readProject()
-            if (!Ids.isSafe(meta.id) || File(root, meta.id).exists()) {
+            if (!Ids.isSafe(meta.id) || meta.id == NOTES_ID || File(root, meta.id).exists()) {
                 meta = meta.copy(id = Ids.project(), title = if (File(root, meta.id).exists()) "${meta.title} (가져옴)" else meta.title)
             }
             meta = meta.copy(openedAt = System.currentTimeMillis(), archived = false)
@@ -140,6 +168,56 @@ class ProjectRepository internal constructor(
         out.use { CvltArchive.pack(File(root, projectId), it) }
     }
 
+    /**
+     * 조사 노트의 메모를 프로젝트로 보낸다 — 복사(시안 17 4부). 메모는 그대로 남고 [WikiPage.sentTo] 한 줄만 붙는다.
+     * - 첫 줄 = 새 문서 이름(본문에서는 뺀다), 나머지 블록은 그대로. 링크 줄 · 메모 사이 링크는 글로, 그림은 파일째 복사.
+     * - [kind] = 넣을 분류(인물 · 국가 · … · 사건). 읽기 전용 프로젝트에는 보내지 않는다.
+     * 돌려주는 것: 새 문서 id(보내지 못하면 null).
+     */
+    suspend fun sendNote(noteId: String, projectId: String, kind: String): String? = withContext(Io) {
+        if (projectId == NOTES_ID || isReadOnly(projectId)) return@withContext null
+        val notes = open(NOTES_ID)
+        notes.awaitLoaded()
+        val memo = notes.page(noteId) ?: return@withContext null
+        val target = open(projectId)
+        target.awaitLoaded()
+        if (target.meta.value?.categories?.none { it.id == kind } != false) return@withContext null
+
+        val P = app.civilight.pro.core.model.PageBlock
+        val linkRe = Regex("""\[\[page:([^\]|]+)(?:\|([^\]]*))?]]""")
+        fun unlink(t: String) = linkRe.replace(t) { m -> m.groupValues[2].ifBlank { notes.page(m.groupValues[1].trim())?.title.orEmpty() } }
+        val blocks = memo.blocks.toMutableList()
+        // 첫 줄은 문서 이름으로 — 본문 첫 블록에서는 그 줄을 뺀다.
+        val title = memo.title.ifBlank { NOTE_UNTITLED }
+        // 제목이 된 블록은 noteTitle과 같은 조건(글이 있는 첫 블록)으로 찾는다. 그 앞의 빈 블록도 뺀다.
+        val ti = blocks.indexOfFirst { it.text.isNotBlank() || it.target != null }
+        if (ti >= 0 && blocks[ti].type == P.Paragraph) {
+            val first = blocks[ti]
+            val lines = first.text.lines()
+            val at = lines.indexOfFirst { it.isNotBlank() }
+            val rest = lines.drop(at + 1).joinToString("\n").trim('\n')
+            if (rest.isBlank()) blocks.removeAt(ti) else blocks[ti] = first.copy(text = rest)
+            repeat(ti) { blocks.removeAt(0) }
+        }
+        val body = blocks.map { b ->
+            when (b.type) {
+                P.Link -> b.copy(type = P.Paragraph, text = listOf(b.text, b.target.orEmpty()).filter { it.isNotBlank() }.joinToString(" "), target = null)
+                else -> b.copy(text = unlink(b.text))
+            }
+        }
+        body.mapNotNull { it.image }.forEach { path -> notes.imageFile(path)?.let { target.importMedia(path, it) } }
+        val created = withContext(kotlinx.coroutines.Dispatchers.Main) { target.createPage(kind, title) }
+        val copied = created.copy(
+            blocks = body.ifEmpty { created.blocks },
+            footnotes = memo.footnotes.map { it.copy(body = unlink(it.body)) },
+        )
+        withContext(kotlinx.coroutines.Dispatchers.Main) {
+            target.updatePage(copied)
+            notes.updatePage(memo.copy(sentTo = app.civilight.pro.core.model.SentTo(projectId, created.id, System.currentTimeMillis())))
+        }
+        created.id
+    }
+
     /** 앱보다 새 형식에서 가져온 프로젝트인지 (읽기 전용 안내용). */
     fun isReadOnly(projectId: String): Boolean = File(File(root, projectId), READ_ONLY_MARK).exists()
 
@@ -147,5 +225,7 @@ class ProjectRepository internal constructor(
         private const val READ_ONLY_MARK = ".readonly"
         const val FILE_MIME = CvltArchive.MIME
         const val FILE_EXTENSION = "cvlt"
+        /** 조사 노트 저장소 id(프로젝트 id는 늘 `prj_`로 시작해 겹치지 않는다). */
+        const val NOTES_ID = "notes"
     }
 }

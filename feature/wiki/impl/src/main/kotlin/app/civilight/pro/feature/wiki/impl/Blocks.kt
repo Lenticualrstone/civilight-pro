@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -59,6 +60,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -97,6 +100,8 @@ internal class BlockCtx(
     val hidden: Set<String> = emptySet(),
     /** 빈 문단에 흐리게 보일 템플릿 도움말(블록 id → 글). */
     val hints: Map<String, String> = emptyMap(),
+    /** 조사 노트의 메모: 첫 블록이 제목(굵은 명조), 붙여 넣은 주소는 링크 줄로. */
+    val noteMode: Boolean = false,
 )
 
 internal fun PageDraft.editBlock(id: String, typing: Boolean = false, change: (PageBlock) -> PageBlock) =
@@ -123,7 +128,58 @@ internal fun BlockView(b: PageBlock, c: BlockCtx, actions: BlockActions, modifie
         PageBlock.Callout -> CalloutBlock(b, c, editable, actions, modifier)
         PageBlock.Image -> ImageBlock(b, c, editable, actions, modifier)
         PageBlock.Node -> NodeBlock(b, c, actions, modifier)
+        PageBlock.Link -> LinkBlock(b, actions, modifier)
         else -> ParagraphBlock(b, c, editable, actions, modifier)
+    }
+}
+
+/** 주소만 있는 글인지(붙여 넣은 주소 → 링크 줄). */
+private val UrlOnly = Regex("""^https?://\S+$""")
+
+/**
+ * 링크 줄(조사 노트 메모, 시안 17 2부): 지구 표시 · 이름 · 주소. 누르면 브라우저로, 꾹 = 블록 메뉴.
+ * 이름이 없으면 주소만.
+ */
+@Composable
+private fun LinkBlock(b: PageBlock, actions: BlockActions, modifier: Modifier) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val url = b.target.orEmpty()
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Cv.colors.hairline),
+        color = cs.surface,
+        // 누름 · 꾹 · 끌기를 한 곳에서 가른다(안쪽 clickable을 따로 두면 꾹 뒤 손을 뗄 때 브라우저도 열림).
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(actions, url) {
+                blockGestures(
+                    onTap = { runCatching { uri.openUri(url) } },
+                    onLong = actions.onLong, onDragStart = actions.onDragStart, onDrag = actions.onDrag, onRelease = actions.onRelease,
+                )
+            }
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.Button
+                onClick(label = "링크 열기") { runCatching { uri.openUri(url) }; true }
+            },
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.Public, null, tint = cs.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                if (b.text.isNotBlank()) Text(b.text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    url.removePrefix("https://").removePrefix("http://"),
+                    style = MaterialTheme.typography.bodySmall, color = Cv.colors.link,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -164,12 +220,30 @@ private fun removeEmpty(b: PageBlock, c: BlockCtx) {
 
 @Composable
 private fun ParagraphBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions: BlockActions, modifier: Modifier) {
-    val style = MaterialTheme.typography.bodyLarge
+    // 메모의 첫 블록 = 제목(제목 칸 없음, 시안 17).
+    val isTitle = c.noteMode && c.indexOf(b.id) == 0
+    val style = if (isTitle) MaterialTheme.typography.headlineSmall.copy(fontFamily = app.civilight.pro.core.designsystem.SerifFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    else MaterialTheme.typography.bodyLarge
     if (editable) BlockField(
         field = b.id, blockId = b.id, value = b.text,
-        onValue = { v -> c.env.draft.editBlock(b.id, typing = true) { it.copy(text = v) } },
+        onValue = { v ->
+            // 메모: 빈 문단에 주소만 붙여 넣으면 링크 줄로 바꾸고 아래 빈 문단에 커서(제목 줄은 그대로).
+            if (c.noteMode && !isTitle && b.text.isEmpty() && UrlOnly.matches(v.trim())) {
+                val nb = PageBlock(app.civilight.pro.core.model.Ids.pageBlock(), PageBlock.Paragraph)
+                c.env.draft.editBlocks { l ->
+                    val i = l.indexOfFirst { it.id == b.id }
+                    l.toMutableList().apply {
+                        if (i >= 0) { set(i, PageBlock(b.id, PageBlock.Link, target = v.trim())); add(i + 1, nb) }
+                    }
+                }
+                c.editor.focus(nb.id, 0)
+            } else c.env.draft.editBlock(b.id, typing = true) { it.copy(text = v) }
+        },
         ctx = c.rich, editor = c.editor, style = style,
-        placeholder = c.hints[b.id] ?: if (c.env.page.blocks.size <= 2) "여기에 쓰기 · [[로 링크" else null,
+        placeholder = when {
+            isTitle -> "첫 줄이 제목"
+            else -> c.hints[b.id] ?: if (c.env.page.blocks.size <= 2) (if (c.noteMode) "여기에 쓰기" else "여기에 쓰기 · [[로 링크") else null
+        },
         onEmptyBackspace = { removeEmpty(b, c) },
         actions = actions,
         modifier = modifier.fillMaxWidth().heightIn(min = 28.dp),
@@ -456,6 +530,7 @@ internal fun blockTypeIcon(type: String): ImageVector = when (type) {
     PageBlock.Callout -> Icons.Outlined.Info
     PageBlock.Image -> Icons.Outlined.Image
     PageBlock.Node -> Icons.Outlined.Hub
+    PageBlock.Link -> Icons.Outlined.Public
     PageBlock.Section -> Icons.Outlined.Title
     PageBlock.Subsection -> Icons.Outlined.TextFields
     else -> Icons.AutoMirrored.Outlined.Notes
@@ -468,5 +543,6 @@ internal fun blockTypeName(type: String): String = when (type) {
     PageBlock.Callout -> "콜아웃"
     PageBlock.Image -> "이미지"
     PageBlock.Node -> "노드"
+    PageBlock.Link -> "링크 줄"
     else -> "문단"
 }

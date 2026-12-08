@@ -34,6 +34,18 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+
+            <!-- 조사 노트(시안 17): 다른 앱의 「공유하기」로 글 · 링크 · 사진 한 장을 받아 새 메모로. 새 권한 없음. -->
+            <intent-filter android:label="@string/share_to_notes">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_to_notes">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
 
         <!-- 앱 아이콘 별칭(activity-alias). 하나만 켜져 있다(처음엔 기본). 이름 = app.civilight.pro.Icon_<접미어> (core:brand AppIcons), 아이콘 = core:brand 리소스 -->

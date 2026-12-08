@@ -46,3 +46,7 @@ data class ProjectSettingsKey(override val projectId: String) : ProjectKey {
 data class ProjectFavoritesKey(override val projectId: String) : ProjectKey {
     override val destination get() = Destination.Favorites
 }
+
+/** 서재 패널 › 조사 노트: 프로젝트 밖 메모 · 노드 노트 목록(고정 + 최근 고친 순), 아래 「메모 적기」 막대(시안 17). */
+@Serializable
+data object NotesKey : NavKey

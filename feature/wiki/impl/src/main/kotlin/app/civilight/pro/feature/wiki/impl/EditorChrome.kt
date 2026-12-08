@@ -207,8 +207,8 @@ private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
         if (showCreate) Row(
             Modifier.fillMaxWidth().height(RowH)
                 .clickable(role = Role.Button) {
-                    // 새 문서는 「용어」로 만든다(분류는 그 문서의 ⋮ › 분류 바꾸기).
-                    val created = env.store.createPage(Category.Term, q)
+                    // 새 문서는 「용어」로 만든다(분류는 그 문서의 ⋮ › 분류 바꾸기). 메모에서는 그 이름이 첫 줄인 새 메모.
+                    val created = if (env.note) env.store.createNote(q) else env.store.createPage(Category.Term, q)
                     applyLink(editor, p, created)
                 }
                 .padding(horizontal = 12.dp),
@@ -216,7 +216,7 @@ private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
         ) {
             Icon(CvIcons.Add, null, Modifier.size(18.dp), tint = Cv.colors.accent)
             Spacer(Modifier.width(10.dp))
-            Text("「$q」 새 문서로 만들기", style = MaterialTheme.typography.bodyMedium, color = Cv.colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (env.note) "「$q」 새 메모로 만들기" else "「$q」 새 문서로 만들기", style = MaterialTheme.typography.bodyMedium, color = Cv.colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (rows.isEmpty() && !showCreate) Text(
             "링크할 문서가 아직 없어요. 이름을 치면 새 문서로 만들 수 있어요.",
@@ -370,7 +370,7 @@ internal fun BlockSheet(
                     PageBlock.Paragraph to "본문 글", PageBlock.Section to "1. 2.", PageBlock.Subsection to "2.1",
                     PageBlock.Quote to "출처 한 줄", PageBlock.Callout to "메모 · 주의 · 미정", PageBlock.Image to "자르고 캡션",
                     PageBlock.Node to "읽기 전용 창",
-                )
+                ).filter { (t, _) -> !(env.note && t == PageBlock.Node) } // 메모에는 노드 블록이 없다(이을 프로젝트 노드가 없음).
                 Column(Modifier.padding(horizontal = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     tiles.chunked(4).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

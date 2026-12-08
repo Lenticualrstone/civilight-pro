@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Civilight Pro</string>
+    <!-- 공유 시트에 보일 이름(조사 노트로 받기) -->
+    <string name="share_to_notes">조사 노트에 담기</string>
 </resources>

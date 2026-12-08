@@ -186,7 +186,7 @@ private fun BlockMenuItems(
         }
         return
     }
-    if (locked && t != PageBlock.Node) DropdownMenuItem(
+    if (locked && t != PageBlock.Node && t != PageBlock.Link) DropdownMenuItem(
         text = { Text("이 블록 고치기") },
         leadingIcon = { Icon(Icons.Outlined.Edit, null) },
         onClick = {
@@ -201,6 +201,8 @@ private fun BlockMenuItems(
             DropdownMenuItem(text = { Text("다시 자르기") }, leadingIcon = { Icon(Icons.Outlined.Crop, null) }, onClick = { close(); onCommand(BlockCommand.Recrop(b.id)) })
         }
         PageBlock.Node -> DropdownMenuItem(text = { Text("범위 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Hub, null) }, onClick = { close(); onCommand(BlockCommand.ChangeScope(b.id)) })
+        // 링크 줄은 글 블록으로 바꾸지 않는다(주소를 잃지 않게).
+        PageBlock.Link -> Unit
         else -> DropdownMenuItem(text = { Text("바꾸기") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = onChange)
     }
     val up = if (i >= 0) moveStep(all, i, up = true) else null

@@ -30,3 +30,6 @@ import app.civilight.pro.feature.home.api.OverviewKey
 
 /** 프로젝트 즐겨찾기: 별을 붙인 위키 문서(분류별). */
 @Composable fun ProjectFavoritesScreen(key: app.civilight.pro.feature.home.api.ProjectFavoritesKey) = ProjectFavoritesContent(key)
+
+/** 서재 패널 › 조사 노트(시안 17): 프로젝트 밖 메모 · 노드 노트. */
+@Composable fun NotesScreen() = NotesContent()

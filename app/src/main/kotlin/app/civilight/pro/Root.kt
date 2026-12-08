@@ -12,6 +12,12 @@ import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.HiddenKey
+import app.civilight.pro.feature.home.api.NotesKey
+import app.civilight.pro.feature.home.impl.NotesScreen
+import app.civilight.pro.feature.mindmap.api.NoteMapKey
+import app.civilight.pro.feature.mindmap.impl.NoteMapScreen
+import app.civilight.pro.feature.wiki.api.NoteKey
+import app.civilight.pro.feature.wiki.impl.NoteScreen
 import app.civilight.pro.feature.home.api.ProjectFavoritesKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.home.impl.FavoritesScreen
@@ -109,7 +115,14 @@ private class StackNavigator(private val stack: MutableList<NavKey>) : Navigator
 }
 
 @Composable
-fun CivilightRoot(container: AppContainer, playIntro: Boolean, pendingOpen: Uri?, onOpenHandled: () -> Unit) {
+fun CivilightRoot(
+    container: AppContainer,
+    playIntro: Boolean,
+    pendingOpen: Uri?,
+    onOpenHandled: () -> Unit,
+    pendingNote: String? = null,
+    onNoteHandled: () -> Unit = {},
+) {
     val settings by container.settings.settings.collectAsState()
     val themes by container.themes.themes.collectAsState()
     val tokens = remember(settings.themeId, themes) { container.themes.byId(settings.themeId) }
@@ -129,6 +142,15 @@ fun CivilightRoot(container: AppContainer, playIntro: Boolean, pendingOpen: Uri?
                     .onSuccess { navigator.toLibrary(); navigator.go(OverviewKey(it.id)) }
                     .onFailure { Toast.makeText(ctx, it.message ?: "파일을 열 수 없습니다", Toast.LENGTH_LONG).show() }
                 onOpenHandled()
+            }
+
+            // 공유하기로 받은 메모 → 조사 노트 › 그 메모(커서는 끝에).
+            LaunchedEffect(pendingNote) {
+                val id = pendingNote ?: return@LaunchedEffect
+                navigator.toLibrary()
+                navigator.go(NotesKey)
+                navigator.go(NoteKey(id, focusEnd = true))
+                onNoteHandled()
             }
 
             val session = remember { HiddenSession() }
@@ -161,7 +183,8 @@ fun CivilightRoot(container: AppContainer, playIntro: Boolean, pendingOpen: Uri?
 private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val top = stack.last()
     val projectKey = top as? ProjectKey
-    val libraryContext = top == LibraryKey || top == FavoritesKey || top == HiddenKey
+    // 조사 노트 목록도 서재 쪽 화면(☰ = 서재 패널). 메모 · 노드 노트는 그 아래 화면(←).
+    val libraryContext = top == LibraryKey || top == FavoritesKey || top == HiddenKey || top == NotesKey
     val width = rememberWidthClass()
     val permanent = width == WidthClass.Expanded
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -255,11 +278,12 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
 
 /**
  * 목록-상세의 오른쪽 칸에 그릴 화면(기능 모듈끼리 impl을 부르지 않게 앱이 이어 준다).
- * 연표(사건 분류 페이지) → 사건 문서.
+ * 연표(사건 분류 페이지) → 사건 문서, 조사 노트 목록 → 메모.
  */
 private val DetailPane: @Composable (NavKey) -> Unit = { key ->
     when (key) {
         is PageKey -> PageScreen(key)
+        is NoteKey -> NoteScreen(key)
         else -> Unit
     }
 }
@@ -296,6 +320,9 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<PageKey> { PageScreen(it) }
             entry<FavoritesKey> { FavoritesScreen() }
             entry<HiddenKey> { HiddenScreen() }
+            entry<NotesKey> { NotesScreen() }
+            entry<NoteKey> { NoteScreen(it) }
+            entry<NoteMapKey> { NoteMapScreen(it) }
             entry<ProjectSettingsKey> { ProjectSettingsScreen(it) }
             entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
             entry<SettingsKey> { SettingsScreen() }

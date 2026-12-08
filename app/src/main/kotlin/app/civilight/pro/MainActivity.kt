@@ -15,6 +15,9 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import app.civilight.pro.core.brand.AppIcons
 import app.civilight.pro.core.data.AppContainer
+import app.civilight.pro.core.ui.ShareToNote
+import android.widget.Toast
+import kotlinx.coroutines.launch
 
 class CivilightApp : Application() {
     lateinit var container: AppContainer
@@ -29,6 +32,8 @@ class CivilightApp : Application() {
 class MainActivity : ComponentActivity() {
     /** 밖에서 연 `.cvlt` 파일(ACTION_VIEW). 앱이 가져온 뒤 null로. */
     private var pendingOpen by mutableStateOf<Uri?>(null)
+    /** 공유하기로 받아 만든 조사 노트 메모 id. 앱이 그 메모를 연 뒤 null로. */
+    private var pendingNote by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -37,6 +42,8 @@ class MainActivity : ComponentActivity() {
         pendingOpen = intent.viewUri()
         val container = (application as CivilightApp).container
         reconcileAppIcon(container)
+        // 처음 만들 때만(회전 등으로 다시 만들 때 같은 공유를 두 번 받지 않게).
+        if (savedInstanceState == null) receiveShare(intent, container)
         val firstLaunch = savedInstanceState == null
         setContent {
             CivilightRoot(
@@ -44,6 +51,8 @@ class MainActivity : ComponentActivity() {
                 playIntro = firstLaunch,
                 pendingOpen = pendingOpen,
                 onOpenHandled = { pendingOpen = null },
+                pendingNote = pendingNote,
+                onNoteHandled = { pendingNote = null },
             )
         }
     }
@@ -51,6 +60,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.viewUri()?.let { pendingOpen = it }
+        receiveShare(intent, (application as CivilightApp).container)
+    }
+
+    /**
+     * 다른 앱의 「공유하기」(글 · 링크 · 사진) → 조사 노트의 새 메모(시안 17). 받은 즉시 읽는다(사진 읽기 권한이 잠깐만 유효).
+     * 한 번 받은 인텐트는 비워 둔다(다시 그려도 또 받지 않게).
+     */
+    private fun receiveShare(intent: Intent?, container: AppContainer) {
+        val shared = ShareToNote.parse(intent) ?: return
+        intent?.action = null
+        val ctx = applicationContext
+        container.scope.launch {
+            val id = runCatching { ShareToNote.receive(ctx, container, shared) }.getOrNull()
+            if (id != null) pendingNote = id
+            else Toast.makeText(ctx, "받은 내용을 메모로 만들지 못했어요", Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** 실제로 켜진 아이콘 별칭과 설정이 다르면 별칭(런처가 보는 것)을 믿는다. 시작 장면이 맞는 아이콘을 그리게. */

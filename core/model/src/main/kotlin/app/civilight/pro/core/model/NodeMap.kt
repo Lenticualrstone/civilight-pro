@@ -42,6 +42,10 @@ data class CanvasEdge(
 @Serializable
 data class MapSidecar(
     val nodes: Map<String, NodeInfo> = emptyMap(),
+    /** 조사 노트의 노드 노트: 이름 · 맨 위에 고정 · 고친 때. 프로젝트의 노드 맵(main)에서는 null. */
+    val title: String? = null,
+    val pinned: Boolean? = null,
+    val updatedAt: Long? = null,
 )
 
 @Serializable
@@ -65,7 +69,7 @@ object NodeRole {
     const val Note = "note"
 }
 
-/** 노드 맵 한 개 = 캔버스 + 사이드카. 지금은 프로젝트마다 맵 하나(`main`). */
+/** 노드 맵 한 개 = 캔버스 + 사이드카. 프로젝트는 맵 하나(`main`), 조사 노트는 노드 노트마다 하나. */
 data class NodeMap(
     val id: String,
     val canvas: CanvasDoc,

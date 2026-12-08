@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.feature.home.api.FavoritesKey
+import app.civilight.pro.feature.home.api.NotesKey
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.LibraryKey
 import app.civilight.pro.feature.home.api.ProjectFavoritesKey
@@ -227,8 +228,8 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
             PanelItem(Icons.Outlined.StarOutline, "즐겨찾기", selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
                 nav { navigator.toLibrary(); navigator.go(FavoritesKey) }
             }
-            PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, "조사 노트", selected = false, trail = "준비 중", dim = true) {
-                onNotice("조사 노트(일반 문서 · 노드)는 화면 시안을 확인한 뒤에 열려요.")
+            PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, "조사 노트", selected = current == NotesKey) {
+                nav { navigator.toLibrary(); navigator.go(NotesKey) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
             PanelItem(Icons.Outlined.Lock, "가린 항목", selected = current == HiddenKey) { nav { navigator.toLibrary(); navigator.go(HiddenKey) } }
