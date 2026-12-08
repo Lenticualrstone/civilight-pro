@@ -1,5 +1,10 @@
 package app.civilight.pro.feature.wiki.impl
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +28,6 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Superscript
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +42,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,11 +52,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.designsystem.Hairline
+import app.civilight.pro.core.designsystem.SerifFamily
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Footnote
 import app.civilight.pro.core.model.InfoField
@@ -87,16 +96,28 @@ internal fun PageHeader(env: PageEnv) {
             if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
             val aff = p.affiliation?.let { env.byId[it] }
             if (aff != null) {
+                // 누르는 동안에만 낱말 뒤에 옅은 남보라 면(나무위키식 링크). 회색 물결은 쓰지 않는다.
+                val src = remember { MutableInteractionSource() }
+                val pressed by src.collectIsPressedAsState()
+                val focused by src.collectIsFocusedAsState()
                 Row(
                     Modifier
                         .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button, onClickLabel = "${aff.title} 문서 열기") { env.open(aff.id) },
+                        .clickable(interactionSource = src, indication = null, role = Role.Button, onClickLabel = "${aff.title} 문서 열기") { env.open(aff.id) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(CvIcons.category(env.categories.iconOf(aff.kind)), null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
                     Text("소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                    Text(aff.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.accent)
+                    // 다른 문서 링크: 남보라 글자 + 밑줄.
+                    Text(
+                        aff.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline),
+                        color = Cv.colors.link,
+                        modifier = Modifier
+                            .background(if (pressed || focused) Cv.colors.linkContainer else Color.Transparent, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 2.dp),
+                    )
                 }
             }
             if (p.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -107,6 +128,7 @@ internal fun PageHeader(env: PageEnv) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             env.onEditPortrait?.let { PortraitEditRow(p, env.store, it) }
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = p.title,
                 onValueChange = { v -> env.draft.edit(typing = true) { it.copy(title = v) } },
                 label = { Text("제목") }, singleLine = true,
@@ -114,6 +136,7 @@ internal fun PageHeader(env: PageEnv) {
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = p.subtitle,
                 onValueChange = { v -> env.draft.edit(typing = true) { it.copy(subtitle = v) } },
                 label = { Text("한 줄 설명") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -121,6 +144,7 @@ internal fun PageHeader(env: PageEnv) {
             // 쉼표를 치는 동안 칸이 지워지지 않게 칸 글은 따로 들고 있다.
             var tagsText by rememberSaveable(p.id) { mutableStateOf(p.tags.joinToString(", ")) }
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = tagsText,
                 onValueChange = { v -> tagsText = v; env.draft.edit(typing = true) { it.copy(tags = parseTags(v)) } },
                 label = { Text("태그") }, placeholder = { Text("쉼표로 나눠 적기 · 예: 주인공, 항해사") },
@@ -154,7 +178,11 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
     val p = env.page
     val visible = p.infobox.filter { it.value.isNotBlank() }
     if (!env.editing && visible.isEmpty()) return
-    val (headBg, headFg) = Cv.surfaceColors("infoboxHeader")
+    // 머리 띠: 테마가 반대 색 띠로 정했으면 그 띠 + 띠 위 금, 아니면 금의 옅은 면 + 금 라벨.
+    val headOnBand = Cv.surfaces.infoboxHeader == "inverse"
+    val (headBg, headFg) = if (headOnBand) Cv.surfaceColors("infoboxHeader") else Cv.colors.markContainer to MaterialTheme.colorScheme.onSurface
+    val headLabel = if (headOnBand) Cv.colors.markOnBand else Cv.colors.mark
+    val markLine = Cv.colors.markLine
     val cs = MaterialTheme.colorScheme
     var linkFor by remember { mutableStateOf<Int?>(null) }
 
@@ -162,19 +190,28 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, Cv.colors.hairline),
         color = cs.surface,
-        modifier = modifier.fillMaxWidth(),
+        // 위쪽 2dp 금 머리카락 선: 테 위에 덧그려 테에 가리지 않게(머리 띠를 생략한 좁은 화면에서도 보인다).
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .drawWithContent {
+                drawContent()
+                drawRect(markLine, size = Size(size.width, 2.dp.toPx()))
+            },
     ) {
         Column {
             // 좁은 화면은 바로 위 머리글에 제목이 있으므로 머리 띠를 생략한다.
             if (showHeader) Surface(color = headBg, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // 머리 띠 글자색(테마가 띠 면을 반대 색으로 바꿔도 읽히게).
-                    val fg = LocalContentColor.current
-                    CategoryBadge(env.categories.iconOf(p.kind), 30.dp, tint = fg.copy(alpha = 0.72f))
+                    CategoryBadge(env.categories.iconOf(p.kind), 30.dp, tint = headLabel)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title.ifBlank { "제목 없음" }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(env.categories.nameOf(p.kind), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.72f))
+                        Text(
+                            env.categories.nameOf(p.kind),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold),
+                            color = headLabel,
+                        )
                     }
                 }
             }
@@ -238,8 +275,11 @@ private fun InfoRowView(f: InfoField, env: PageEnv) {
         Spacer(Modifier.width(8.dp))
         Text(
             f.value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (target != null) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (target != null) Cv.colors.accent else cs.onSurface,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (target != null) FontWeight.SemiBold else FontWeight.Normal,
+                textDecoration = if (target != null) TextDecoration.Underline else null,
+            ),
+            color = if (target != null) Cv.colors.link else cs.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -254,10 +294,12 @@ private fun InfoRowEdit(i: Int, f: InfoField, env: PageEnv, onLink: () -> Unit) 
     Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 8.dp)) {
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = f.label, onValueChange = { v -> set({ it.copy(label = v) }, true) },
                 label = { Text("항목") }, singleLine = true, modifier = Modifier.weight(0.42f),
             )
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = f.value, onValueChange = { v -> set({ it.copy(value = v) }, true) },
                 label = { Text("내용") }, singleLine = true, modifier = Modifier.weight(0.58f),
             )
@@ -383,11 +425,13 @@ private fun SectionEdit(i: Int, s: Section, env: PageEnv, onRemove: () -> Unit) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${i + 1}.", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 8.dp))
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = s.heading, onValueChange = { v -> set(true) { it.copy(heading = v) } },
                 label = { Text("섹션 제목") }, singleLine = true, modifier = Modifier.weight(1f),
             )
         }
         OutlinedTextField(
+            colors = accentFieldColors(),
             value = tfv,
             onValueChange = { v ->
                 val changed = v.text != tfv.text
@@ -452,12 +496,13 @@ internal fun Footnotes(env: PageEnv) {
         notes.forEach { n ->
             if (!env.editing) {
                 if (n.body.isNotBlank()) Row(Modifier.padding(vertical = 4.dp)) {
-                    Text("[${n.id}]", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.accent, modifier = Modifier.width(40.dp))
+                    Text("[${n.id}]", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.link, modifier = Modifier.width(40.dp))
                     Text(n.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("[^${n.id}]", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.width(48.dp))
                 OutlinedTextField(
+                    colors = accentFieldColors(),
                     value = n.body,
                     onValueChange = { v -> env.draft.edit(typing = true) { pg -> pg.copy(footnotes = pg.footnotes.map { if (it.id == n.id) it.copy(body = v) else it }) } },
                     label = { Text("각주 ${n.id}") }, modifier = Modifier.weight(1f),
@@ -504,6 +549,7 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
                 Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.45f))
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
+                    colors = accentFieldColors(),
                     value = r.label,
                     onValueChange = { v -> env.draft.edit(typing = true) { pg -> pg.copy(relations = pg.relations.mapIndexed { j, x -> if (j == i) x.copy(label = v) else x }) } },
                     label = { Text("관계 이름") }, singleLine = true, modifier = Modifier.weight(0.55f),
@@ -552,6 +598,7 @@ private fun RelationRow(name: String, label: String, onClick: () -> Unit) {
     ) {
         Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // 관계 이름 = 남보라.
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cv.colors.link, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

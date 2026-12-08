@@ -1,19 +1,15 @@
 package app.civilight.pro.feature.home.impl
 
-import app.civilight.pro.core.designsystem.CvSegmented
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -26,18 +22,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,7 +43,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -69,23 +66,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.data.ProjectRepository
-import app.civilight.pro.core.designsystem.CvCard
-import app.civilight.pro.core.designsystem.CvFab
-import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.designsystem.EmptyState
-import app.civilight.pro.core.designsystem.Hairline
-import app.civilight.pro.core.designsystem.SerifFamily
-import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -96,8 +85,6 @@ import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.settings.api.SettingsKey
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +106,14 @@ internal fun continueChapter(meta: ProjectMeta?, chapters: List<Chapter>): Chapt
     return live.firstOrNull { it.id == meta?.lastChapterId } ?: live.firstOrNull()
 }
 
+/**
+ * 서재(시안 11 「가 · 표지 책장」, 2026-12-08 확정).
+ * - 폰(< 600dp, 또는 높이 < 480dp): 위 줄(글자표 · 파일 열기 · 설정) 고정, 그 아래 「서재」 · 이어 쓰기 카드 · 「진행 중」 머리 · 가로 책장이 위아래로 넘어간다.
+ * - 펼친 화면(≥ 600dp 이고 높이 ≥ 480dp, 시안 a_wide2): 왼쪽 기둥(840dp 이상 300dp, 아래 260dp) = 글자표 · 「서재」 · 이어 쓰기(높이를 다 씀),
+ *   오른쪽 = 도구 단추 · 「진행 중」 머리 · 표지 격자(Adaptive 112dp: 600dp에서 2열, 840dp에서 3열, 오른쪽만 넘어감).
+ * 「보관 N ›」을 누르면 같은 자리에 보관한 프로젝트가 나오고, 머리의 「진행 중 N ›」으로 돌아온다.
+ * 프로젝트 메뉴는 표지를 길게 누르면 열린다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryContent() {
@@ -178,19 +173,48 @@ internal fun LibraryContent() {
     }
 
     val firstRun = settled && projects.isEmpty()
+    val onOpenFile = { if (!busy) openLauncher.open("*/*") }
+    val onSettings = { nav.go(SettingsKey) }
+
+    // 지금 보이는 책장(진행 중 또는 보관)과 머리.
+    val list = if (tab == 0) active else archived
+    val sectionTitle = if (tab == 0) "진행 중" else "보관"
+    val sectionAction = if (tab == 0) "보관 ${archived.size}" else "진행 중 ${active.size}"
+    val toggleTab = { tab = 1 - tab }
+    val shelfItem: @Composable (ProjectMeta, Modifier, Dp?) -> Unit = { meta, mod, w ->
+        ShelfItem(
+            meta = meta,
+            writing = !meta.archived && meta.id == recent?.id,
+            onOpen = { openProject(app, nav, meta.id) },
+            modifier = mod,
+            width = w,
+        ) { expanded, dismiss ->
+            ProjectMenu(
+                meta = meta,
+                expanded = expanded,
+                onDismiss = dismiss,
+                onRename = { renaming = meta },
+                onExport = { exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(meta.title)}.${ProjectRepository.FILE_EXTENSION}", meta.id) },
+                onArchive = { archive(meta) },
+                onRestore = { restore(meta) },
+                onDelete = { deleting = meta },
+            )
+        }
+    }
+    val emptyShelf: @Composable () -> Unit = {
+        if (tab == 0) EmptyState(
+            "진행 중인 프로젝트가 없어요",
+            "오른쪽 아래 「새 프로젝트」로 시작하거나, 「보관」에서 되돌리세요.",
+        ) else EmptyState(
+            "보관한 프로젝트가 없어요",
+            "다 쓴 프로젝트는 표지를 길게 눌러 「보관」으로 옮겨 둡니다. 지우지 않고 숨겨 두는 곳이에요.",
+        )
+    }
+    val openRecent: (String?) -> Unit = { chapterId -> recent?.let { openProject(app, nav, it.id, chapterId) } }
 
     Scaffold(
-        topBar = {
-            CvTopBar(
-                title = "서재",
-                actions = {
-                    IconButton(onClick = { if (!busy) openLauncher.open("*/*") }) { Icon(Icons.Outlined.FileOpen, contentDescription = "파일 열기") }
-                    IconButton(onClick = { nav.go(SettingsKey) }) { Icon(Icons.Outlined.Settings, contentDescription = "설정") }
-                },
-            )
-        },
         floatingActionButton = {
-            if (projects.isNotEmpty()) CvFab(onClick = { showNew = true }, label = "새 프로젝트", extended = true, modifier = Modifier.navigationBarsPadding())
+            if (projects.isNotEmpty()) InkFab("새 프로젝트", { showNew = true }, Modifier.navigationBarsPadding())
         },
         snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
@@ -199,80 +223,98 @@ internal fun LibraryContent() {
             Modifier
                 .padding(inner)
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-        ) { wide ->
-            if (firstRun) {
-                FirstRun(
-                    busy = busy,
-                    onNew = { showNew = true },
-                    onSample = {
-                        if (!busy) scope.launch {
-                            busy = true
-                            runCatching { createSampleWorld(app) }
-                                .onSuccess { openProject(app, nav, it.id) }
-                                .onFailure { snackbar.showSnackbar("예시 세계를 만들지 못했어요") }
-                            busy = false
-                        }
-                    },
-                )
-                return@WidthAware
-            }
-            // 아직 목록을 읽는 중: 빈 탭 안내가 번쩍이지 않게 아무것도 그리지 않는다.
-            if (projects.isEmpty()) return@WidthAware
-            val list = if (tab == 0) active else archived
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        ) { wideWidth ->
+            // 가로로 눕힌 폰처럼 넓어도 낮으면 기둥이 들어가지 않으므로 폰 배치.
+            val wide = wideWidth && maxHeight >= 480.dp
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                val maxW = Modifier.widthIn(max = 1040.dp).fillMaxWidth()
-                if (recent != null) item(key = "continue") {
-                    ContinueCard(recent, wide, maxW.padding(bottom = 16.dp)) { chapterId ->
-                        openProject(app, nav, recent.id, chapterId)
+
+            if (!wide || firstRun || projects.isEmpty()) {
+                Column(Modifier.fillMaxSize()) {
+                    // 위 줄은 늘 보인다(첫 실행 · 읽는 중에도 파일 열기 · 설정).
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Wordmark()
+                        Row { LibraryTools(onOpenFile, onSettings) }
                     }
-                }
-                item(key = "tabs") {
-                    CvSegmented(listOf("진행 중 ${active.size}", "보관 ${archived.size}"), tab, { tab = it }, maxW.padding(bottom = 8.dp))
-                }
-                if (list.isEmpty()) item(key = "empty-$tab") {
-                    if (tab == 0) EmptyState(
-                        "진행 중인 프로젝트가 없어요",
-                        "오른쪽 아래 「새 프로젝트」로 시작하거나, 보관 탭에서 프로젝트를 되돌리세요.",
-                    ) else EmptyState(
-                        "보관한 프로젝트가 없어요",
-                        "다 쓴 프로젝트는 ⋮ 메뉴의 「보관」으로 이곳에 옮겨 둡니다. 지우지 않고 숨겨 두는 곳이에요.",
-                    )
-                }
-                val menu: @Composable (ProjectMeta) -> Unit = { meta ->
-                    ProjectMenu(
-                        meta = meta,
-                        archivedTab = tab == 1,
-                        onRename = { renaming = meta },
-                        onExport = { exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(meta.title)}.${ProjectRepository.FILE_EXTENSION}", meta.id) },
-                        onArchive = { archive(meta) },
-                        onRestore = { restore(meta) },
-                        onDelete = { deleting = meta },
-                    )
-                }
-                if (wide) {
-                    items(list.chunked(2), key = { row -> row.first().id }) { row ->
-                        Row(maxW, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            row.forEach { meta ->
-                                Column(Modifier.weight(1f)) {
-                                    ProjectRow(meta, onOpen = { openProject(app, nav, meta.id) }, menu = { menu(meta) })
-                                    Hairline()
+                    if (firstRun) {
+                        FirstRun(
+                            busy = busy,
+                            onNew = { showNew = true },
+                            onSample = {
+                                if (!busy) scope.launch {
+                                    busy = true
+                                    runCatching { createSampleWorld(app) }
+                                        .onSuccess { openProject(app, nav, it.id) }
+                                        .onFailure { snackbar.showSnackbar("예시 세계를 만들지 못했어요") }
+                                    busy = false
                                 }
+                            },
+                        )
+                        return@Column
+                    }
+                    // 아직 목록을 읽는 중: 빈 안내가 번쩍이지 않게 머리만.
+                    if (projects.isEmpty()) return@Column
+                    val maxW = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = bottom),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        item(key = "title") {
+                            LibraryTitle(active.size, archived.size, maxW.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
+                        }
+                        if (recent != null) item(key = "continue") {
+                            ContinueHero(recent, pillar = false, modifier = maxW.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), onOpen = openRecent)
+                        }
+                        item(key = "section") {
+                            ShelfSectionHead(sectionTitle, sectionAction, toggleTab, maxW.padding(start = 16.dp, end = 8.dp))
+                        }
+                        item(key = "shelf-$tab") {
+                            if (list.isEmpty()) emptyShelf()
+                            else LazyRow(
+                                maxW,
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(list, key = { it.id }) { meta -> shelfItem(meta, Modifier, 104.dp) }
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                } else {
-                    items(list, key = { it.id }) { meta ->
-                        Column(maxW) {
-                            ProjectRow(meta, onOpen = { openProject(app, nav, meta.id) }, menu = { menu(meta) })
-                            Hairline()
+                }
+            } else {
+                // 펼친 화면: 왼쪽 기둥 + 오른쪽 책장. 오른쪽만 넘어간다.
+                val pillarW = if (maxWidth >= 840.dp) 300.dp else 260.dp
+                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                Row(Modifier.fillMaxSize().padding(start = 28.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(
+                        Modifier.width(pillarW).fillMaxHeight().padding(top = 20.dp, bottom = navBottom + 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Wordmark()
+                            LibraryTitle(active.size, archived.size)
+                        }
+                        if (recent != null) ContinueHero(recent, pillar = true, modifier = Modifier.weight(1f).fillMaxWidth(), onOpen = openRecent)
+                        else EmptyHero(Modifier.weight(1f).fillMaxWidth())
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 4.dp), horizontalArrangement = Arrangement.End) {
+                            LibraryTools(onOpenFile, onSettings)
+                        }
+                        ShelfSectionHead(sectionTitle, sectionAction, toggleTab, Modifier.padding(end = 20.dp))
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 112.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 10.dp, end = 28.dp, bottom = bottom),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            if (list.isEmpty()) item(key = "empty-$tab", span = { GridItemSpan(maxLineSpan) }) { emptyShelf() }
+                            items(list, key = { it.id }) { meta -> shelfItem(meta, Modifier, null) }
                         }
                     }
                 }
@@ -306,7 +348,7 @@ internal fun LibraryContent() {
     deleting?.let { meta ->
         ConfirmDialog(
             title = "「${meta.title}」${objParticle(meta.title)} 지울까요?",
-            body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.\n남겨 두려면 먼저 ⋮ 메뉴의 「파일로 내보내기」로 저장하세요.",
+            body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.\n남겨 두려면 먼저 표지를 길게 눌러 「파일로 내보내기」로 저장하세요.",
             confirmLabel = "영구히 지우기",
             onConfirm = {
                 scope.launch {
@@ -342,127 +384,32 @@ private fun FirstRun(busy: Boolean, onNew: () -> Unit, onSample: () -> Unit) {
     }
 }
 
-// ─────────────────────────── 이어 쓰기 카드 ───────────────────────────
-@Composable
-private fun ContinueCard(meta: ProjectMeta, wide: Boolean, modifier: Modifier, onOpen: (chapterId: String?) -> Unit) {
-    val app = LocalAppContainer.current
-    val store = remember(meta.id) { app.projects.open(meta.id) }
-    val storeMeta by store.meta.collectAsState()
-    val chapters by store.chapters.collectAsState()
-    val pages by store.pages.collectAsState()
-    val chapter = continueChapter(storeMeta ?: meta, chapters)
-    val blocksFlow: StateFlow<List<Block>> = remember(store, chapter?.id) {
-        chapter?.let { store.blocks(it.id) } ?: MutableStateFlow(emptyList())
-    }
-    val blocks by blocksFlow.collectAsState()
-    val names = remember(pages) { pages.associate { it.id to it.title } }
-    val lines = blocks.takeLast(2).map { blockSnippet(it) { id -> names[id] } }
 
-    val loaded by store.loaded.collectAsState()
-
-    // 다 읽기 전에는 「장이 없어요」라고 잘못 말하지 않게 비워 둔다.
-    val label = "이어 쓰기 · ${meta.title}"
-    val heading = when {
-        !loaded -> " "
-        else -> chapter?.title ?: "장이 없어요"
-    }
-    val body = when {
-        !loaded -> " "
-        chapter == null -> "개요에서 새 장을 만드세요."
-        lines.isEmpty() -> "아직 비어 있어요. 첫 블록을 써 보세요."
-        else -> lines.joinToString("\n")
-    }
-    // 읽는 중에 누르면 개요만 연다(장 id를 아직 모름).
-    val go = { onOpen(if (loaded) chapter?.id else meta.lastChapterId) }
-
-    val coverMeta = storeMeta ?: meta
-    val hasCover = coverMeta.cover != null
-    CvCard(modifier, onClick = go) {
-        if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                if (hasCover) CoverThumb(coverMeta, Modifier.width(200.dp), store = store, corner = 10.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ContinueText(label, heading, body, maxLines = 3)
-                }
-                Button(onClick = go, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.EditNote, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (chapter == null) "개요 열기" else "이어 쓰기")
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (hasCover) CoverThumb(coverMeta, Modifier.fillMaxWidth().padding(bottom = 6.dp), store = store, corner = 10.dp)
-                ContinueText(label, heading, body, maxLines = 4)
-                Spacer(Modifier.height(4.dp))
-                Button(onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.EditNote, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (chapter == null) "개요 열기" else "이어 쓰기")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContinueText(label: String, heading: String, body: String, maxLines: Int) {
-    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(heading, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-}
-
-// ─────────────────────────── 프로젝트 행 ───────────────────────────
-@Composable
-private fun ProjectRow(meta: ProjectMeta, onOpen: () -> Unit, menu: @Composable () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "열기", onClick = onOpen)
-            .heightIn(min = 72.dp)
-            .padding(start = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        CoverThumb(meta, Modifier.width(64.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(meta.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (meta.logline.isNotBlank()) Text(
-                meta.logline, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(formatWhen(meta.updatedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        menu()
-    }
-}
-
+// ─────────────────────────── 프로젝트 메뉴(표지를 길게 누르면) ───────────────────────────
+/** 진행 중: 이름 · 소개 / 내보내기 / 보관. 보관한 것: 이름 · 소개 / 내보내기 / 되돌리기 / 지우기. */
 @Composable
 private fun ProjectMenu(
     meta: ProjectMeta,
-    archivedTab: Boolean,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
     onArchive: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "「${meta.title}」 메뉴") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("이름 · 소개 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { open = false; onRename() })
-            DropdownMenuItem(text = { Text("파일로 내보내기") }, leadingIcon = { Icon(Icons.Outlined.IosShare, null) }, onClick = { open = false; onExport() })
-            if (!archivedTab) {
-                DropdownMenuItem(text = { Text("보관") }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { open = false; onArchive() })
-            } else {
-                DropdownMenuItem(text = { Text("되돌리기") }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) }, onClick = { open = false; onRestore() })
-                DropdownMenuItem(
-                    text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
-                    onClick = { open = false; onDelete() },
-                )
-            }
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("이름 · 소개 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text("파일로 내보내기") }, leadingIcon = { Icon(Icons.Outlined.IosShare, null) }, onClick = { onDismiss(); onExport() })
+        if (!meta.archived) {
+            DropdownMenuItem(text = { Text("보관") }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { onDismiss(); onArchive() })
+        } else {
+            DropdownMenuItem(text = { Text("되돌리기") }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) }, onClick = { onDismiss(); onRestore() })
+            DropdownMenuItem(
+                text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { onDismiss(); onDelete() },
+            )
         }
     }
 }

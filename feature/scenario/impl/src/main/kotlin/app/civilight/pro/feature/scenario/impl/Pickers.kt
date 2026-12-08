@@ -71,7 +71,7 @@ internal fun SpeakerMenu(
         fun person(p: WikiPage) = DropdownMenuItem(
             text = { Text(p.title, maxLines = 1) },
             leadingIcon = { SpeakerAvatar(p.id, p.title, size = 32.dp, selected = p.id == current) },
-            trailingIcon = if (p.id == current) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = MaterialTheme.colorScheme.primary) }) else null,
+            trailingIcon = if (p.id == current) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = Cv.colors.accent) }) else null,
             onClick = { onPick(p.id) },
             modifier = Modifier.heightIn(min = 48.dp),
         )
@@ -88,7 +88,7 @@ internal fun SpeakerMenu(
         DropdownMenuItem(
             text = { Text(NoName) },
             leadingIcon = { Icon(Icons.Outlined.PersonOff, null) },
-            trailingIcon = if (current == null) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = MaterialTheme.colorScheme.primary) }) else null,
+            trailingIcon = if (current == null) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = Cv.colors.accent) }) else null,
             onClick = { onPick(null) },
             modifier = Modifier.heightIn(min = 48.dp),
         )
@@ -128,6 +128,7 @@ internal fun NameDialog(
         title = { Text(title) },
         text = {
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = value,
                 onValueChange = { value = it },
                 label = { Text(label) },

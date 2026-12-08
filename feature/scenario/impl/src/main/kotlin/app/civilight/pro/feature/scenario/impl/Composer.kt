@@ -216,15 +216,19 @@ private fun InputRow(
             onClick = onSend,
             enabled = ready && state.canSend,
             modifier = Modifier.size(SlotButton),
+            // 보내기 = 「지금 · 나의 동작」이라 보라(넓은 버튼이 아닌 작은 원).
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = cs.primary, contentColor = cs.onPrimary,
+                containerColor = Cv.colors.accent, contentColor = Cv.colors.onAccent,
                 disabledContainerColor = cs.surfaceContainer, disabledContentColor = cs.onSurfaceVariant,
             ),
         ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (state.editing != null) "고친 내용 저장" else "보내기") }
     }
 }
 
-/** 화자 프로필 버튼. 화자가 바뀌면 바이올렛 링이 한 번(0.9초) 퍼진다. 동작 줄이기면 없음. */
+/**
+ * 화자 프로필 버튼. 지금 화자는 늘 보라 링(2dp 틈 + 2dp 테)으로 두르고,
+ * 화자가 바뀌면 보라 링이 한 번(0.9초) 퍼진다. 퍼지는 링은 동작 줄이기면 없음.
+ */
 @Composable
 private fun SpeakerButton(speakerId: String?, name: String?, switches: Int, onClick: () -> Unit) {
     val reduced = Cv.reducedMotion
@@ -244,6 +248,8 @@ private fun SpeakerButton(speakerId: String?, name: String?, switches: Int, onCl
         Modifier
             .size(SlotButton)
             .drawBehind {
+                // 늘 보이는 지금 화자 링: 아바타(40dp) 바깥 2dp 틈 뒤에 2dp 테.
+                drawCircle(primary, radius = 20.dp.toPx() + 3.dp.toPx(), style = Stroke(width = 2.dp.toPx()))
                 val p = ring.value
                 if (p > 0f) {
                     // 시안: box-shadow 0 → 10px 퍼지며 사라짐.

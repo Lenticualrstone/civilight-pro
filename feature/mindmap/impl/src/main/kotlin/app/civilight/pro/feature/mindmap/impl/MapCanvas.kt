@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.designsystem.SerifFamily
 import app.civilight.pro.core.model.NodeRole
@@ -204,7 +205,8 @@ internal fun MapCanvas(
     }
 
     val gridColor = cs.outlineVariant
-    val edgeColor = cs.outline
+    // 잇는 선 · 화살촉 = 라일락(보조). 관계 이름은 남보라([EdgePill]).
+    val edgeColor = Cv.colors.subtle
     val path = remember { Path() }
     val arrow = remember { Path() }
 
@@ -441,19 +443,20 @@ internal fun Modifier.dashedBorder(color: Color, width: Dp, shape: Shape) = draw
 /**
  * 노드 하나. 역할은 색이 아니라 모양으로 가른다.
  * 문서 = 둥근 카드(분류 아이콘 · 명조 제목) · 장 = 각진 카드(원고 아이콘) · 메모 = 테 없는 글 상자 ·
- * 각주 = 작은 점선 상자 · 분기 = 마름모. 고르면 바이올렛 테.
+ * 각주 = 작은 점선 상자 · 분기 = 마름모. 고르면 보라 2dp 테 + 옅은 보라 면.
  */
 @Composable
 internal fun NodeView(n: MapNode, selected: Boolean, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val ring = if (selected) cs.primary else cs.outline
-    val ringW = if (selected) 2.5.dp else 1.dp
+    val ring = if (selected) Cv.colors.accent else cs.outline
+    val ringW = if (selected) 2.dp else 1.dp
+    val fill = if (selected) Cv.colors.accentContainer else cs.surface
     when (n.role) {
         NodeRole.Page, NodeRole.Chapter -> {
             val shape = RoundedCornerShape(if (n.role == NodeRole.Chapter) 4.dp else 12.dp)
             val edge = if (n.missing && !selected) Modifier.dashedBorder(cs.outline, 1.dp, shape) else Modifier.border(ringW, ring, shape)
             Row(
-                modifier.then(edge).clip(shape).background(cs.surface).padding(horizontal = 12.dp),
+                modifier.then(edge).clip(shape).background(fill).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -476,7 +479,7 @@ internal fun NodeView(n: MapNode, selected: Boolean, modifier: Modifier = Modifi
         NodeRole.Footnote -> {
             val shape = RoundedCornerShape(6.dp)
             Box(
-                modifier.dashedBorder(ring, if (selected) 2.dp else 1.dp, shape).clip(shape).background(cs.surface).padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier.dashedBorder(ring, if (selected) 2.dp else 1.dp, shape).clip(shape).background(fill).padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(n.title.ifBlank { "빈 각주" }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = cs.onSurface)
@@ -484,7 +487,7 @@ internal fun NodeView(n: MapNode, selected: Boolean, modifier: Modifier = Modifi
         }
         NodeRole.Branch -> {
             Box(
-                modifier.clip(Diamond).background(cs.surface).border(if (selected) 2.5.dp else 1.5.dp, ring, Diamond),
+                modifier.clip(Diamond).background(fill).border(if (selected) 2.dp else 1.5.dp, ring, Diamond),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -496,8 +499,8 @@ internal fun NodeView(n: MapNode, selected: Boolean, modifier: Modifier = Modifi
         else -> {
             val shape = RoundedCornerShape(8.dp)
             Box(
-                modifier.then(if (selected) Modifier.border(2.5.dp, cs.primary, shape) else Modifier)
-                    .clip(shape).background(cs.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier.then(if (selected) Modifier.border(2.dp, ring, shape) else Modifier)
+                    .clip(shape).background(if (selected) fill else cs.surfaceContainer).padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Text(
                     n.title.ifBlank { "빈 메모" }, style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis,
@@ -516,7 +519,7 @@ private fun EdgePill(label: String, strong: Boolean, modifier: Modifier = Modifi
     Text(
         label,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium),
-        color = cs.onSurfaceVariant, maxLines = 1,
-        modifier = modifier.background(cs.surface, shape).border(1.dp, cs.outline, shape).padding(horizontal = 8.dp, vertical = 2.dp),
+        color = Cv.colors.link, maxLines = 1,
+        modifier = modifier.background(cs.surface, shape).border(1.dp, Cv.colors.hairline, shape).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }

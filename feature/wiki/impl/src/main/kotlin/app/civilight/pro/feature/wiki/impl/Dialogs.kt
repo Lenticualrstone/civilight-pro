@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,8 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,17 +121,20 @@ internal fun NewPageDialog(
                                 onClick = { kind = c.id },
                                 label = { Text(c.name) },
                                 leadingIcon = { Icon(CvIcons.category(c.icon), null, Modifier.size(18.dp)) },
+                                colors = subtleChipColors(), border = subtleChipBorder(kind == c.id),
                             )
                         }
                     }
                 }
                 OutlinedTextField(
+                    colors = accentFieldColors(),
                     value = name, onValueChange = { name = it },
                     label = { Text("이름") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
                 OutlinedTextField(
+                    colors = accentFieldColors(),
                     value = subtitle, onValueChange = { subtitle = it },
                     label = { Text("한 줄 설명 (선택)") }, placeholder = { Text("예: 견습 항해사") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -280,7 +284,7 @@ internal fun CategoryDialog(categories: List<Category>, current: String, onDismi
                             .selectable(selected = c.id == current, role = Role.RadioButton) { onPick(c.id) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = c.id == current, onClick = null)
+                        RadioButton(selected = c.id == current, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Cv.colors.accent))
                         Spacer(Modifier.width(12.dp))
                         Icon(CvIcons.category(c.icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(10.dp))
@@ -331,7 +335,7 @@ internal fun RelationDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            RadioButton(selected = sel, onClick = null)
+                            RadioButton(selected = sel, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Cv.colors.accent))
                             Icon(CvIcons.category(categories.iconOf(p.kind)), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(p.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -341,6 +345,7 @@ internal fun RelationDialog(
                     }
                 }
                 OutlinedTextField(
+                    colors = accentFieldColors(),
                     value = label, onValueChange = { label = it }, label = { Text("관계 이름") },
                     placeholder = { Text("예: 스승") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -348,7 +353,10 @@ internal fun RelationDialog(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RelationSuggestions.forEach { s ->
-                        FilterChip(selected = label == s, onClick = { label = s }, label = { Text(s) })
+                        FilterChip(
+                            selected = label == s, onClick = { label = s }, label = { Text(s) },
+                            colors = subtleChipColors(), border = subtleChipBorder(label == s),
+                        )
                     }
                 }
             }

@@ -19,12 +19,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.designsystem.ListRow
 import app.civilight.pro.core.designsystem.SearchField
@@ -81,6 +83,7 @@ internal fun TextNodeDialog(role: String, initial: String, editing: Boolean, onD
             // 칸이 붙은 뒤에 초점을 준다(대화상자 창 안에서).
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = value, onValueChange = { value = it },
                 label = { Text(label) }, placeholder = { Text(placeholder) },
                 singleLine = role == NodeRole.Branch,
@@ -130,6 +133,7 @@ internal fun LabelSheet(
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
+                colors = accentFieldColors(),
                 value = label, onValueChange = { label = it },
                 label = { Text("관계 이름 (선 위에 보여요)") }, placeholder = { Text("예: 스승") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -137,7 +141,12 @@ internal fun LabelSheet(
                 keyboardActions = KeyboardActions(onDone = { onSave(label.trim()) }),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RelationChips.forEach { s -> FilterChip(selected = label.trim() == s, onClick = { label = s }, label = { Text(s) }) }
+                RelationChips.forEach { s ->
+                    FilterChip(
+                        selected = label.trim() == s, onClick = { label = s }, label = { Text(s) },
+                        colors = subtleChipColors(), border = subtleChipBorder(label.trim() == s),
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isNew) TextButton(onClick = onDismiss) { Text("이름 없이 잇기") }
@@ -250,7 +259,7 @@ private fun PickRow(title: String, sub: String, icon: androidx.compose.ui.graphi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(checked = checked, onCheckedChange = null)
+        Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Cv.colors.accent, checkmarkColor = Cv.colors.onAccent))
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

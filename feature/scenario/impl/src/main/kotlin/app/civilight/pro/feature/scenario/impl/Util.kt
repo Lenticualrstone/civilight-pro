@@ -75,7 +75,7 @@ internal fun CvSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modif
             modifier = Modifier.padding(12.dp).border(BorderStroke(1.dp, Cv.colors.hairline), shape),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            actionColor = MaterialTheme.colorScheme.primary,
+            actionColor = Cv.colors.accent,
             dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             shape = shape,
         )

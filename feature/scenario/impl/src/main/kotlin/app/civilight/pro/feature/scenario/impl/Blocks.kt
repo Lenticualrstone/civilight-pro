@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -93,7 +94,7 @@ internal fun BlockItem(
     var dx by remember { mutableFloatStateOf(0f) }
     var crossed by remember { mutableStateOf(false) }
 
-    // 저장 순간: 바이올렛을 아주 옅게 깔았다가 0.9초에 걸쳐 걷는다(빛 · 그라데이션 없음).
+    // 저장 순간: 발광 보라를 아주 옅게 깔았다가 0.9초에 걸쳐 걷는다(빛 · 그라데이션 없음).
     val moment = remember { Animatable(0f) }
     LaunchedEffect(momentToken) {
         if (momentToken == 0) return@LaunchedEffect
@@ -101,7 +102,7 @@ internal fun BlockItem(
         if (reduced) { kotlinx.coroutines.delay(CvMotion.Moment.toLong()); moment.snapTo(0f) }
         else moment.animateTo(0f, androidx.compose.animation.core.tween(CvMotion.Moment, easing = CvMotion.Standard))
     }
-    val tint = Cv.colors.accent
+    val tint = Cv.colors.glow
     val outline = Cv.colors.accent
 
     Box(
@@ -131,7 +132,7 @@ internal fun BlockItem(
                 Icon(
                     Icons.Outlined.Edit, null,
                     Modifier.size(22.dp).graphicsLayer { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = 0.6f + 0.4f * p },
-                    tint = if (p >= 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (p >= 1f) Cv.colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -177,7 +178,7 @@ internal fun BlockItem(
 @Composable
 private fun BlockBody(block: Block, speakerName: String?, resolveLink: (String) -> LinkTarget?, onOpenLink: (LinkTarget) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val text = linkedText(block.text, resolveLink, onOpenLink)
+    val text = linkedText(block.text, resolveLink, onOpenLink, onBand = block.type == BlockType.Scene)
     when (block.type) {
         BlockType.Dialogue -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             SpeakerAvatar(block.speaker, speakerName, size = 36.dp)
@@ -207,12 +208,18 @@ private fun BlockBody(block: Block, speakerName: String?, resolveLink: (String) 
     }
 }
 
-/** `[[이름]]` 중 찾을 수 있는 문서는 바이올렛 밑줄 링크(누르면 열림), 못 찾으면 그대로. */
+/**
+ * `[[이름]]` 중 찾을 수 있는 문서는 남보라 글자 + 밑줄 링크(누르면 열림), 못 찾으면 그대로.
+ * 옅은 면은 누르거나 가리키는 동안에만 깐다. 장면 띠([onBand]) 위에서는 띠 위 남보라만 쓴다(띠용 옅은 면 역할이 없다).
+ */
 @Composable
-private fun linkedText(raw: String, resolve: (String) -> LinkTarget?, open: (LinkTarget) -> Unit): AnnotatedString {
-    val link = Cv.colors.accent
+private fun linkedText(raw: String, resolve: (String) -> LinkTarget?, open: (LinkTarget) -> Unit, onBand: Boolean): AnnotatedString {
+    val link = if (onBand) Cv.colors.linkOnBand else Cv.colors.link
+    val pressBg = if (onBand) Color.Unspecified else Cv.colors.linkContainer
     if (!raw.contains("[[")) return AnnotatedString(raw)
-    return remember(raw, resolve, link) {
+    return remember(raw, resolve, link, pressBg) {
+        val rest = SpanStyle(color = link, textDecoration = TextDecoration.Underline)
+        val active = rest.copy(background = pressBg)
         buildAnnotatedString {
             var last = 0
             for (m in LinkPattern.findAll(raw)) {
@@ -223,7 +230,7 @@ private fun linkedText(raw: String, resolve: (String) -> LinkTarget?, open: (Lin
                 else withLink(
                     LinkAnnotation.Clickable(
                         tag = name,
-                        styles = TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)),
+                        styles = TextLinkStyles(style = rest, focusedStyle = active, hoveredStyle = active, pressedStyle = active),
                         linkInteractionListener = { open(target) },
                     ),
                 ) { append(name) }

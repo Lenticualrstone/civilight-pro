@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.designsystem.Cv
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -116,7 +117,10 @@ internal fun WikiListScreen(key: WikiKey) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "chips", contentType = "chips") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
-                            FilterChip(selected = chip == null, onClick = { selected = null }, label = { Text("전체 ${live.size}") })
+                            FilterChip(
+                                selected = chip == null, onClick = { selected = null }, label = { Text("전체 ${live.size}") },
+                                colors = subtleChipColors(), border = subtleChipBorder(chip == null),
+                            )
                         }
                         items(categories, key = { it.id }) { c ->
                             FilterChip(
@@ -124,6 +128,7 @@ internal fun WikiListScreen(key: WikiKey) {
                                 onClick = { selected = if (chip == c.id) null else c.id },
                                 label = { Text("${c.name} ${counts[c.id] ?: 0}") },
                                 leadingIcon = { Icon(CvIcons.category(c.icon), null, Modifier.size(18.dp)) },
+                                colors = subtleChipColors(), border = subtleChipBorder(chip == c.id),
                             )
                         }
                     }
@@ -189,7 +194,7 @@ private fun WikiCard(page: WikiPage, icon: String, kindName: String, affiliation
                 if (portrait != null) app.civilight.pro.core.ui.PortraitView(portrait, page.title, store, size = 32.dp)
                 else CategoryBadge(icon, 32.dp)
                 Spacer(Modifier.size(8.dp))
-                Text(kindName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(kindName, style = MaterialTheme.typography.labelMedium, color = Cv.colors.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
             Text(

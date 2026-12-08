@@ -140,7 +140,7 @@ internal fun PageDetailScreen(key: PageKey) {
                         if (!readOnly) IconToggleButton(
                             checked = editing,
                             onCheckedChange = { setEditing(it) },
-                            colors = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = MaterialTheme.colorScheme.primary),
+                            colors = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = Cv.colors.accent),
                         ) { Icon(Icons.Outlined.Edit, if (editing) "편집 끝내기" else "편집") }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "문서 메뉴") }

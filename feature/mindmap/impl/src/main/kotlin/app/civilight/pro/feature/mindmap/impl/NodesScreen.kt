@@ -607,7 +607,8 @@ private fun LinkBanner(fromTitle: String, modifier: Modifier = Modifier, onCance
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        // 잇기 = 「지금 · 나의 동작」이라 보라 테.
+        border = BorderStroke(1.dp, Cv.colors.accent),
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("「$fromTitle」" + josa(fromTitle, "과", "와", wordOnly = false) + " 이을 노드를 누르세요", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -728,7 +729,7 @@ private fun SidePane(
                     ) {
                         Text(if (c.outgoing) "→" else "←", color = cs.onSurfaceVariant, modifier = Modifier.width(20.dp))
                         Text(c.other.title.ifBlank { roleName(c.other.role) }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(c.edge.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                        Text(c.edge.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Cv.colors.link, maxLines = 1)
                         if (editable) IconButton(onClick = { onEditConn(c) }) { Icon(Icons.Outlined.Edit, "관계 이름 고치기", Modifier.size(18.dp)) }
                     }
                 }
@@ -822,7 +823,7 @@ private fun NodeList(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text("→", color = cs.onSurfaceVariant)
-                                Text(rel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                                Text(rel, style = MaterialTheme.typography.bodySmall, color = Cv.colors.link, maxLines = 1)
                                 Text("→", color = cs.onSurfaceVariant)
                                 Text(target, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

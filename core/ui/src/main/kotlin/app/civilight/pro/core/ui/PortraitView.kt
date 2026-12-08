@@ -77,7 +77,7 @@ fun PortraitView(
     val icon = portrait?.icon?.takeIf { image == null }
     val (bg, fg) = if (icon != null) PortraitPalette.colors(portrait?.color) else cs.surfaceContainer to cs.onSurface
     val ring = when {
-        selected -> BorderStroke(2.dp, cs.primary)
+        selected -> BorderStroke(2.dp, Cv.colors.accent)
         border -> BorderStroke(1.dp, Cv.colors.hairline)
         else -> null
     }
