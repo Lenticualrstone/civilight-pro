@@ -9,6 +9,7 @@ dependencies {
     api(project(":core:data"))
     api(project(":core:designsystem"))
     api(project(":core:navigation"))
+    api(libs.androidx.activity.compose)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
