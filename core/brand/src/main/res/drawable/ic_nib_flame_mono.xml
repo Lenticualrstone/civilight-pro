@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「펜촉 불꽃」 단색(테마 아이콘) 층. 빈자리는 evenOdd로 뚫음. 생성: core/brand/tools/gen_brand_icons.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M54 86L40.5 63.5C39 56.5 41.5 49.5 46 43.5C47.5 49 50 51.5 52 52.5C50.5 41.5 52 31.5 57 22C62.5 32 69.5 40.5 68.5 53.5C68 57.5 67.5 60.5 67.5 63.5ZM52.6 71.653A3 3 0 1 1 55.4 71.653L55.4 83.667L54 86L52.6 83.667Z" />
+</vector>

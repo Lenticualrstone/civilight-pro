@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「책에서 오르는 불」 단색(테마 아이콘) 층. 빈자리는 evenOdd로 뚫음. 생성: core/brand/tools/gen_brand_icons.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
+        <path android:fillColor="#FF000000" android:pathData="M27 61C36 58.5 46 60.5 52 66V81C46 75.5 36 73.5 27 76Z" />
+        <path android:fillColor="#FF000000" android:pathData="M81 61C72 58.5 62 60.5 56 66V81C62 75.5 72 73.5 81 76Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M54 21C59 30 68 37.5 68 48.5C68 57.5 61.5 63.5 54 63.5C46.5 63.5 40 57.5 40 48.5C40 41.5 44.5 36.5 47.5 32C48.5 36.5 50.5 39.5 52.5 40.5C52 32.5 52.5 26.5 54 21ZM54.5 41.5C58 46.5 61 50 61 54A6.5 6.5 0 0 1 48 54C48 50 51 46.5 54.5 41.5Z" />
+    </group>
+</vector>

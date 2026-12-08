@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「먹 바탕 한 색 불꽃」 전경. 생성: core/brand/tools/gen_brand_icons.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFC4B8F4" android:pathData="M54 24C60 36 75 46 75 62C75 75 65.5 83 54 83C42.5 83 33 75 33 62C33 52 39 45 43.5 39C44.5 45 46.5 49.5 50 51C49.5 41 50.5 32 54 24Z" />
+    <path android:fillColor="#FF202020" android:pathData="M54.5 55C59 61 62 65 62 69.5A8 8 0 0 1 46 69.5C46 65 49.5 61 54.5 55Z" />
+</vector>

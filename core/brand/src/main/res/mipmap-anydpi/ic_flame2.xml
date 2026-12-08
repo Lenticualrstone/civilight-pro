@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘 「두 색 불꽃」. 생성: core/brand/tools/gen_brand_icons.py -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_flame2_bg" />
+    <foreground android:drawable="@drawable/ic_flame2_fg" />
+    <monochrome android:drawable="@drawable/ic_flame2_mono" />
+</adaptive-icon>
