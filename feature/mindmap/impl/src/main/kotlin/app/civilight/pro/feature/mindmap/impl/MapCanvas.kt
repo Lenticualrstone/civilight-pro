@@ -123,6 +123,8 @@ internal data class MapEdge(
     val dashed: Boolean,
     val fromSide: String?,
     val toSide: String?,
+    /** 같은 두 노드 사이 선이 여럿일 때 휘는 정도(dp). */
+    val bend: Float = 0f,
 )
 
 private const val Tap = 0
@@ -180,7 +182,7 @@ internal fun MapCanvas(
     fun curveOf(e: MapEdge, byId: Map<String, MapNode>): Curve? {
         val a = byId[e.from] ?: return null
         val b = byId[e.to] ?: return null
-        return curveBetween(boxOf(a), boxOf(b), e.fromSide, e.toSide)
+        return curveBetween(boxOf(a), boxOf(b), e.fromSide, e.toSide, e.bend)
     }
 
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -296,10 +298,12 @@ internal fun MapCanvas(
                         var r = Tap
                         while (true) {
                             val ev = awaitPointerEvent()
-                            if (ev.changes.count { it.pressed } > 1) { r = Multi; break }
+                            if (ev.changes.count { it.pressed } > 1) { ev.changes.forEach { it.consume() }; r = Multi; break }
                             val c = ev.changes.firstOrNull { it.id == down.id }
                             if (c == null || !c.pressed) { c?.consume(); r = Tap; break }
                             moved += c.positionChange()
+                            // 셸의 서랍(사이드 패널) 끌기 등 바깥이 같은 끌기를 가져가지 않게 먹는다.
+                            if (c.positionChanged()) c.consume()
                             if (moved.getDistance() > slop) { r = Move; break }
                         }
                         r

@@ -139,11 +139,12 @@ internal fun NodesContent(key: NodesKey) {
     val nodes = remember(map, pageById, chapterById, categories) { resolveNodes(map, pageById, chapterById, categories) }
     val nodeById = remember(nodes) { nodes.associateBy { it.id } }
     val edges = remember(map, nodeById) {
+        val bends = edgeBends(map.canvas.edges)
         map.canvas.edges.mapNotNull { e ->
             val a = nodeById[e.fromNode] ?: return@mapNotNull null
             val b = nodeById[e.toNode] ?: return@mapNotNull null
             if (a.id == b.id) return@mapNotNull null
-            MapEdge(e.id, a.id, b.id, e.label?.takeIf { it.isNotBlank() }, a.role in DashedRoles || b.role in DashedRoles, e.fromSide, e.toSide)
+            MapEdge(e.id, a.id, b.id, e.label?.takeIf { it.isNotBlank() }, a.role in DashedRoles || b.role in DashedRoles, e.fromSide, e.toSide, bends[e.id] ?: 0f)
         }
     }
 
@@ -254,23 +255,6 @@ internal fun NodesContent(key: NodesKey) {
         labelEdit = LabelEdit(e.id, isNew = true)
     }
 
-    /** 선 이름 바꾸기. 문서 노드 사이면 위키 관계 하나를 같이 바꾼다(없으면 더한다). */
-    fun relabel(edgeId: String, raw: String) {
-        val m = current()
-        val e = m.canvas.edges.firstOrNull { it.id == edgeId } ?: return
-        val new = raw.trim()
-        val old = e.label.orEmpty().trim()
-        if (new == old) return
-        val a = m.pageIdOf(e.fromNode)
-        val b = m.pageIdOf(e.toNode)
-        if (a != null && b != null && store.page(b) != null) store.page(a)?.let { p ->
-            val i = p.relations.indexOfFirst { it.to == b && it.label.trim() == old }
-            val rel = if (i >= 0) p.relations.mapIndexed { j, r -> if (j == i) r.copy(label = new) else r } else p.relations + Relation(b, new)
-            store.updatePage(p.copy(relations = rel))
-        }
-        commit { it.mapEdge(edgeId) { x -> x.copy(label = new.ifEmpty { null }) } }
-    }
-
     /** 선 지우기. 문서 노드 사이면 위키 관계 하나도 같이 지운다(안 지우면 다시 열 때 되살아난다). */
     fun deleteEdge(edgeId: String) {
         val m = current()
@@ -283,6 +267,28 @@ internal fun NodesContent(key: NodesKey) {
             if (i >= 0) store.updatePage(p.copy(relations = p.relations.filterIndexed { j, _ -> j != i }))
         }
         commit { mm -> mm.copy(canvas = mm.canvas.copy(edges = mm.canvas.edges.filter { it.id != edgeId })) }
+    }
+
+    /** 선 이름 바꾸기. 문서 노드 사이면 위키 관계 하나를 같이 바꾼다(없으면 더한다). */
+    fun relabel(edgeId: String, raw: String) {
+        val m = current()
+        val e = m.canvas.edges.firstOrNull { it.id == edgeId } ?: return
+        val new = raw.trim()
+        val old = e.label.orEmpty().trim()
+        if (new == old) return
+        // 같은 방향 · 같은 이름의 선이 이미 있으면 합친다(이 선과 그 관계를 지움). 같은 관계가 두 번 생기지 않게.
+        if (m.canvas.edges.any { it.id != edgeId && it.fromNode == e.fromNode && it.toNode == e.toNode && it.label.orEmpty().trim() == new }) {
+            deleteEdge(edgeId)
+            return
+        }
+        val a = m.pageIdOf(e.fromNode)
+        val b = m.pageIdOf(e.toNode)
+        if (a != null && b != null && store.page(b) != null) store.page(a)?.let { p ->
+            val i = p.relations.indexOfFirst { it.to == b && it.label.trim() == old }
+            val rel = if (i >= 0) p.relations.mapIndexed { j, r -> if (j == i) r.copy(label = new) else r } else p.relations + Relation(b, new)
+            store.updatePage(p.copy(relations = rel))
+        }
+        commit { it.mapEdge(edgeId) { x -> x.copy(label = new.ifEmpty { null }) } }
     }
 
     /** 노드 빼기. 문서 노드를 빼도 문서와 위키 관계는 그대로(지도는 보기일 뿐). */

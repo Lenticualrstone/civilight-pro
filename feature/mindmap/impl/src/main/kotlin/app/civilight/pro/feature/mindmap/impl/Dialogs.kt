@@ -74,11 +74,12 @@ internal fun TextNodeDialog(role: String, initial: String, editing: Boolean, onD
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val can = role == NodeRole.Branch || value.text.isNotBlank()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            // 칸이 붙은 뒤에 초점을 준다(대화상자 창 안에서).
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             OutlinedTextField(
                 value = value, onValueChange = { value = it },
                 label = { Text(label) }, placeholder = { Text(placeholder) },

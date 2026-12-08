@@ -370,11 +370,35 @@ private fun normal(side: String): Offset = when (side) {
 
 private val Sides = setOf("left", "right", "top", "bottom")
 
+/** 같은 두 노드 사이 선이 여럿일 때(서로 가리키는 관계 · 이름이 다른 선) 한 칸 휘는 정도(dp). */
+private const val BendStep = 48f
+
+/**
+ * 선마다 휘는 정도(dp, 자기 방향의 왼쪽이 +). 같은 두 노드 사이 선이 하나면 0.
+ * 여럿이면 기준 방향(id가 작은 노드 → 큰 노드)에서 칸을 나눠 주고, 거꾸로 가는 선은 부호를 뒤집는다.
+ * 그래서 A→B와 B→A는 서로 반대쪽으로 휘어 이름표가 겹치지 않는다.
+ */
+internal fun edgeBends(edges: List<CanvasEdge>): Map<String, Float> {
+    val out = HashMap<String, Float>()
+    edges.groupBy { if (it.fromNode <= it.toNode) it.fromNode + "\u0000" + it.toNode else it.toNode + "\u0000" + it.fromNode }
+        .values.forEach { group ->
+            if (group.size == 1) { out[group[0].id] = 0f; return@forEach }
+            val sorted = group.sortedWith(compareBy<CanvasEdge>({ it.fromNode > it.toNode }, { it.id }))
+            val n = sorted.size
+            sorted.forEachIndexed { i, e ->
+                val slot = (i - (n - 1) / 2f) * BendStep
+                out[e.id] = if (e.fromNode <= e.toNode) slot else -slot
+            }
+        }
+    return out
+}
+
 /**
  * 두 노드를 잇는 곡선. JSON Canvas의 fromSide/toSide가 있으면 따르고,
  * 없으면 두 노드의 위치로 마주 보는 변을 고른다(옮기면 따라 바뀐다).
+ * [bend] = 자기 방향의 왼쪽으로 휘는 정도(dp, [edgeBends]).
  */
-internal fun curveBetween(a: Box, b: Box, fromSide: String? = null, toSide: String? = null): Curve {
+internal fun curveBetween(a: Box, b: Box, fromSide: String? = null, toSide: String? = null, bend: Float = 0f): Curve {
     val dx = b.cx - a.cx
     val dy = b.cy - a.cy
     val horizontal = abs(dx) / max(1f, (a.w + b.w) / 2f) >= abs(dy) / max(1f, (a.h + b.h) / 2f)
@@ -382,8 +406,11 @@ internal fun curveBetween(a: Box, b: Box, fromSide: String? = null, toSide: Stri
     val sb = toSide?.takeIf { it in Sides } ?: if (horizontal) (if (dx >= 0) "left" else "right") else (if (dy >= 0) "top" else "bottom")
     val p0 = a.anchor(sa)
     val p3 = b.anchor(sb)
-    val k = ((p3 - p0).getDistance() * 0.4f).coerceIn(24f, 160f)
-    return Curve(p0, p0 + normal(sa) * k, p3 + normal(sb) * k, p3)
+    val dist = (p3 - p0).getDistance()
+    val k = (dist * 0.4f).coerceIn(24f, 160f)
+    // 휨: 끝점을 잇는 방향의 왼쪽 수직으로 두 조절점을 민다(가운데는 휨의 3/4만큼 옮겨진다).
+    val side = if (bend != 0f && dist > 0.01f) Offset((p3.y - p0.y) / dist, -(p3.x - p0.x) / dist) * bend else Offset.Zero
+    return Curve(p0, p0 + normal(sa) * k + side, p3 + normal(sb) * k + side, p3)
 }
 
 /** 이름표 크기 짐작(dp): 누름 판정용. */
