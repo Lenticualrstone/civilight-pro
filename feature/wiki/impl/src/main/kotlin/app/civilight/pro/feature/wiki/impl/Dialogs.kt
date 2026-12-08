@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -62,14 +63,14 @@ import app.civilight.pro.core.model.WikiPage
 
 /** 분류 아이콘을 머리카락 선 상자에 담는다(분류는 색이 아니라 모양 · 아이콘으로 가른다). */
 @Composable
-internal fun CategoryBadge(icon: String, size: Dp = 36.dp) {
+internal fun CategoryBadge(icon: String, size: Dp = 36.dp, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Box(
         Modifier
             .size(size)
             .border(BorderStroke(1.dp, Cv.colors.hairline), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(CvIcons.category(icon), null, Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(CvIcons.category(icon), null, Modifier.size(size * 0.55f), tint = tint)
     }
 }
 
@@ -315,7 +316,7 @@ internal fun RelationDialog(
         onDismissRequest = onDismiss,
         title = { Text("관계 추가") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("대상 문서", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SearchField(query, { query = it }, "문서 이름으로 찾기")
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {

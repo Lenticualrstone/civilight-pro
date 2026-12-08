@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Superscript
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -159,11 +160,13 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier) {
         Column {
             Surface(color = headBg, contentColor = headFg, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CategoryBadge(env.categories.iconOf(p.kind), 30.dp)
+                    // 머리 띠 글자색(테마가 띠 면을 반대 색으로 바꿔도 읽히게).
+                    val fg = LocalContentColor.current
+                    CategoryBadge(env.categories.iconOf(p.kind), 30.dp, tint = fg.copy(alpha = 0.72f))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title.ifBlank { "제목 없음" }, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(env.categories.nameOf(p.kind), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text(env.categories.nameOf(p.kind), style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.72f))
                     }
                 }
             }

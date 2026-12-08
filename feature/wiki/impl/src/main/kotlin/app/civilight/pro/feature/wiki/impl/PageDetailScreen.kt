@@ -90,7 +90,7 @@ internal fun PageDetailScreen(key: PageKey) {
     val storePage = allPages.firstOrNull { it.id == key.pageId }
     val draft = remember(key.pageId) { PageDraft(store.page(key.pageId), store, scope) }
     LaunchedEffect(storePage) { storePage?.let(draft::adopt) }
-    DisposableEffect(draft) { onDispose { draft.flush() } }
+    DisposableEffect(draft) { onDispose { draft.finish() } }
 
     var editing by rememberSaveable(key.pageId) { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -104,12 +104,12 @@ internal fun PageDetailScreen(key: PageKey) {
     val page = draft.page
     val missing = loaded && storePage == null && !leaving
     val byId = remember(allPages) { allPages.associateBy { it.id } }
-    val open: (String) -> Unit = { id -> if (id != key.pageId) { draft.flush(); nav.go(PageKey(key.projectId, id)) } }
+    val open: (String) -> Unit = { id -> if (id != key.pageId) { draft.finish(); nav.go(PageKey(key.projectId, id)) } }
 
     fun setEditing(on: Boolean) {
         val p = draft.page ?: return
         if (on && p.infobox.isEmpty()) draft.edit { it.copy(infobox = defaultInfobox(it, byId)) }
-        if (!on) draft.flush()
+        if (!on) draft.finish()
         editing = on
     }
 
@@ -120,7 +120,7 @@ internal fun PageDetailScreen(key: PageKey) {
         scope.launch {
             val r = snackbar.showSnackbar("「${p.title}」을(를) 보관했습니다", actionLabel = "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) draft.edit { it.copy(archived = false) }
-            else if (nav.current == key) nav.back()
+            else if (draft.page?.archived == true && nav.current == key) nav.back()
         }
     }
 
@@ -144,7 +144,7 @@ internal fun PageDetailScreen(key: PageKey) {
                                 DropdownMenuItem(
                                     text = { Text("노드에서 보기") },
                                     leadingIcon = { Icon(Icons.Outlined.Hub, null) },
-                                    onClick = { menu = false; draft.flush(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) },
+                                    onClick = { menu = false; draft.finish(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) },
                                 )
                                 if (!readOnly) {
                                     DropdownMenuItem(

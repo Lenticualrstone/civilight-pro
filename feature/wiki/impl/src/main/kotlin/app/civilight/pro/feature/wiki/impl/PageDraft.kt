@@ -43,8 +43,10 @@ internal class PageDraft(
 
     fun edit(typing: Boolean = false, change: (WikiPage) -> WikiPage) {
         val cur = page ?: return
-        if (dead || store.readOnly) return
+        if (dead) return
         page = change(cur)
+        // 읽기 전용 프로젝트: 화면에서만 바뀐다(접기 등). 저장하지 않는다.
+        if (store.readOnly) return
         pending = true
         job?.cancel()
         job = null
@@ -62,6 +64,16 @@ internal class PageDraft(
         job?.cancel()
         job = null
         save()
+    }
+
+    /**
+     * 편집을 끝내거나 화면을 떠날 때: 제목 앞뒤 공백을 지우고(비면 「제목 없음」) 기다리던 저장을 한다.
+     * 입력 중 디바운스 저장에서는 하지 않는다(치는 중인 띄어쓰기를 먹지 않게).
+     */
+    fun finish() {
+        val p = page
+        val t = p?.title?.trim()?.ifEmpty { "제목 없음" }
+        if (p != null && !dead && !store.readOnly && t != p.title) edit { it.copy(title = t!!) } else flush()
     }
 
     /** 문서를 지웠거나 없어졌다: 더는 저장하지 않는다. */
