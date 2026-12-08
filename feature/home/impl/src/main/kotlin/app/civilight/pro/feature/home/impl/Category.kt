@@ -1,0 +1,345 @@
+package app.civilight.pro.feature.home.impl
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvFab
+import app.civilight.pro.core.designsystem.CvIcons
+import app.civilight.pro.core.designsystem.CvTopBar
+import app.civilight.pro.core.designsystem.EmptyState
+import app.civilight.pro.core.designsystem.Hairline
+import app.civilight.pro.core.designsystem.SearchField
+import app.civilight.pro.core.designsystem.SerifFamily
+import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.CategoryIcon
+import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.WidthAware
+import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.feature.home.api.CategoryKey
+import app.civilight.pro.feature.wiki.api.PageKey
+
+// ─────────────────────────── 소속으로 묶기 ───────────────────────────
+/** 2단 묶음: 1단 소속 아래의 세력 하나와 그 세력에 속한 문서. */
+internal data class SubGroup(val head: WikiPage, val items: List<WikiPage>)
+
+/**
+ * 1단 묶음. [head] = 국가(또는 국가와 같은 역할을 하는 세력) 문서, null이면 「소속 없음」.
+ * [direct] = 1단 소속에 바로 속한 문서, [subs] = 그 나라에 속한 세력별 묶음.
+ */
+internal data class TierGroup(val head: WikiPage?, val direct: List<WikiPage>, val subs: List<SubGroup>) {
+    val count get() = direct.size + subs.sumOf { it.items.size }
+}
+
+/**
+ * 분류 페이지의 소속 묶음.
+ * - 소속이 국가 → 1단 = 그 국가.
+ * - 소속이 세력이고 그 세력이 국가에 속함 → 1단 = 그 국가, 2단 = 그 세력.
+ * - 소속이 세력인데 국가에 속하지 않음 → 그 세력이 1단(국가와 같은 역할).
+ * - 소속이 그 밖의 문서 → 그 문서가 1단.
+ * - 소속 없음(또는 소속 문서가 지워짐) → 「소속 없음」(맨 뒤).
+ * 1단 순서: 국가 → 세력 → 그 밖, 같은 종류 안에서는 가나다.
+ */
+internal fun groupByAffiliation(items: List<WikiPage>, all: List<WikiPage>): List<TierGroup> {
+    val byId = all.associateBy { it.id }
+    val collator = koreanCollator()
+    val byTitle = compareBy<WikiPage, String>(collator) { it.title }
+
+    data class Place(val tier1: WikiPage?, val tier2: WikiPage?)
+    fun place(p: WikiPage): Place {
+        val a = p.affiliation?.let(byId::get) ?: return Place(null, null)
+        if (a.kind == Category.Faction) {
+            val parent = a.affiliation?.let(byId::get)
+            if (parent != null && parent.kind == Category.Nation) return Place(parent, a)
+        }
+        return Place(a, null)
+    }
+
+    val placed = items.map { it to place(it) }
+    val tierOrder = { p: WikiPage? ->
+        when (p?.kind) {
+            null -> 3
+            Category.Nation -> 0
+            Category.Faction -> 1
+            else -> 2
+        }
+    }
+    return placed.groupBy { it.second.tier1?.id }
+        .map { (_, list) ->
+            val head = list.first().second.tier1
+            val direct = list.filter { it.second.tier2 == null }.map { it.first }.sortedWith(byTitle)
+            val subs = list.filter { it.second.tier2 != null }
+                .groupBy { it.second.tier2!!.id }
+                .map { (_, l) -> SubGroup(l.first().second.tier2!!, l.map { it.first }.sortedWith(byTitle)) }
+                .sortedWith(compareBy(collator) { it.head.title })
+            TierGroup(head, direct, subs)
+        }
+        .sortedWith(compareBy<TierGroup> { tierOrder(it.head) }.thenBy(collator) { it.head?.title.orEmpty() })
+}
+
+// ─────────────────────────── 분류 페이지 ───────────────────────────
+@Composable
+internal fun CategoryContent(key: CategoryKey) {
+    val store = rememberProjectStore(key.projectId)
+    val nav = LocalNavigator.current
+    val meta by store.meta.collectAsState()
+    val loaded by store.loaded.collectAsState()
+    val pages by store.pages.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var showNew by rememberSaveable { mutableStateOf(false) }
+
+    val category = meta?.categories?.firstOrNull { it.id == key.categoryId }
+    val name = category?.name ?: "분류"
+    val items = pages.filter { it.kind == key.categoryId && !it.archived }
+    val q = query.trim()
+    val shown = if (q.isEmpty()) items else items.filter { p ->
+        p.title.contains(q, true) || p.subtitle.contains(q, true) || p.tags.any { it.contains(q, true) }
+    }
+    val groups = remember(shown, pages) { groupByAffiliation(shown, pages) }
+    val open: (WikiPage) -> Unit = { nav.go(PageKey(key.projectId, it.id)) }
+
+    Scaffold(
+        topBar = {
+            CvTopBar(
+                title = name,
+                subtitle = if (category != null) countLabel(category.id, items.size) else null,
+                navigation = ProjectNavButton(root = false),
+            )
+        },
+        floatingActionButton = {
+            if (category != null && !store.readOnly) CvFab(onClick = { showNew = true }, label = "새 $name", extended = true, modifier = Modifier.navigationBarsPadding())
+        },
+        contentWindowInsets = WindowInsets(0),
+    ) { inner ->
+        Box(
+            Modifier
+                .padding(inner)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        ) {
+            if (category == null) {
+                if (loaded && meta != null) EmptyState("분류를 찾을 수 없어요", "지워진 분류일 수 있어요. 개요로 돌아가 다른 분류를 고르세요.")
+                return@Box
+            }
+            val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+            val search: @Composable () -> Unit = {
+                SearchField(
+                    value = query, onValueChange = { query = it },
+                    placeholder = "$name 안에서 찾기",
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
+            }
+            val empty: @Composable () -> Unit = {
+                if (items.isEmpty()) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 문서를 만드세요. 이름 한 칸이면 됩니다.")
+                else EmptyState("「$q」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
+            }
+            // 묶음이 「소속 없음」 하나뿐이면 머리 없이 그냥 목록.
+            val flat = groups.size == 1 && groups[0].head == null
+
+            WidthAware(Modifier.fillMaxSize()) { wide ->
+                if (wide && groups.size > 1) {
+                    // 펼친 화면: 묶음을 두 줄로 나눠 담는다(개수를 맞춰서).
+                    val (left, right) = splitBalanced(groups)
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(start = 24.dp, end = 24.dp, bottom = bottom),
+                    ) {
+                        search()
+                        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                            Column(Modifier.weight(1f)) { left.forEach { TierGroupView(it, category, open) } }
+                            Column(Modifier.weight(1f)) { right.forEach { TierGroupView(it, category, open) } }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
+                    ) {
+                        item(key = "search") { search() }
+                        if (shown.isEmpty()) item(key = "empty") { empty() }
+                        else if (flat) {
+                            groups[0].direct.forEach { p -> item(key = p.id) { DocRow(p, category, indent = false) { open(p) } } }
+                        } else {
+                            groups.forEach { g ->
+                                item(key = "g-${g.head?.id ?: "none"}") { TierGroupView(g, category, open) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNew && category != null) NewDocSheet(
+        store = store,
+        fixedKind = category.id,
+        onDismiss = { showNew = false },
+        onCreated = { k -> showNew = false; nav.go(k) },
+    )
+}
+
+/** 두 줄에 묶음을 나눈다. 항목 수가 비슷해지게 차례로 짧은 쪽에 넣는다. */
+private fun splitBalanced(groups: List<TierGroup>): Pair<List<TierGroup>, List<TierGroup>> {
+    val left = mutableListOf<TierGroup>()
+    val right = mutableListOf<TierGroup>()
+    var l = 0
+    var r = 0
+    groups.forEach { g ->
+        val w = g.count + 2 + g.subs.size
+        if (l <= r) { left += g; l += w } else { right += g; r += w }
+    }
+    return left to right
+}
+
+@Composable
+private fun TierGroupView(g: TierGroup, category: Category, open: (WikiPage) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        TierHeader(g.head, g.count, onClick = g.head?.let { h -> { open(h) } })
+        g.direct.forEach { DocRow(it, category, indent = false) { open(it) } }
+        g.subs.forEach { s ->
+            SubHeader(s.head, s.items.size) { open(s.head) }
+            s.items.forEach { DocRow(it, category, indent = true) { open(it) } }
+        }
+    }
+}
+
+/** 1단 머리: 국가(깃발) 또는 국가 역할의 세력(방패 + 「세력」 꼬리표). 누르면 그 문서. */
+@Composable
+private fun TierHeader(head: WikiPage?, count: Int, onClick: (() -> Unit)?) {
+    val cs = MaterialTheme.colorScheme
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "소속 문서 열기", onClick = onClick) else Modifier)
+                .heightIn(min = 48.dp)
+                .padding(top = 12.dp, bottom = 4.dp, start = 2.dp, end = 2.dp)
+                .semantics { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val icon = when (head?.kind) {
+                null -> CategoryIcon.Generic
+                Category.Nation -> CategoryIcon.Flag
+                Category.Faction -> CategoryIcon.Shield
+                else -> CategoryIcon.Pin
+            }
+            Icon(CvIcons.category(icon), null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+            Text(
+                head?.title ?: "소속 없음",
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (head?.kind == Category.Faction) {
+                Text(
+                    "세력",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .border(1.dp, Cv.colors.hairline, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text("$count", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        HorizontalDivider(thickness = 1.5.dp, color = cs.onSurface)
+    }
+}
+
+/** 2단 머리: 그 나라에 속한 세력. */
+@Composable
+private fun SubHeader(head: WikiPage, count: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.padding(start = 14.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "소속 문서 열기", onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(top = 8.dp, bottom = 2.dp, start = 2.dp, end = 2.dp)
+                .semantics { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(CvIcons.category(CategoryIcon.Shield), null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
+            Text(head.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("$count", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        Hairline()
+    }
+}
+
+/** 문서 한 줄: 첫 글자 표 · 이름 · 한 줄 설명. */
+@Composable
+internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, onClick: () -> Unit) {
+    Column(Modifier.padding(start = if (indent) 14.dp else 0.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Monogram(page.title, monoShapeOf(category.id))
+            Column(Modifier.weight(1f)) {
+                Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (page.subtitle.isNotBlank()) Text(
+                    page.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Hairline()
+    }
+}

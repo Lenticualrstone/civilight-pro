@@ -1,13 +1,20 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.home.api.OverviewKey
 
-// 임시(기능 작업 전): 앱이 조립되는지 확인용.
-@Composable fun LibraryScreen() { Text("서재") }
-@Composable fun OverviewScreen(key: OverviewKey) { Text("개요 ${key.projectId}") }
-@Composable fun CategoryScreen(key: CategoryKey) { Text("분류 ${key.categoryId}") }
-@Composable fun ArchiveScreen(key: ArchiveKey) { Text("보관한 문서") }
+// 앱 껍데기(Root.kt)가 부르는 공개 화면. 이름과 매개변수는 바꾸지 않는다. 내용은 같은 패키지의 다른 파일에 있다.
+
+/** 서재: 앱 첫 화면. 이어 쓰기 · 진행 중 | 보관 · 프로젝트 목록 · 새 프로젝트 · 파일 열기. */
+@Composable fun LibraryScreen() = LibraryContent()
+
+/** 개요: 프로젝트 홈 = 문서 목차(제목 · 소개 · 이어 쓰기 · 찾기 · 분류 목록 · 새 문서). */
+@Composable fun OverviewScreen(key: OverviewKey) = OverviewContent(key)
+
+/** 분류 페이지: 소속별 묶음 · 분류 안 찾기 · 그 분류로 새 문서. */
+@Composable fun CategoryScreen(key: CategoryKey) = CategoryContent(key)
+
+/** 보관한 문서: 숨긴 장 · 위키 문서를 되돌리거나 영구 삭제. */
+@Composable fun ArchiveScreen(key: ArchiveKey) = ArchiveContent(key)
