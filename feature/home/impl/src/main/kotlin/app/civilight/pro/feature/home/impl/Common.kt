@@ -1,6 +1,8 @@
 package app.civilight.pro.feature.home.impl
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,20 @@ import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import java.util.Calendar
+
+// ─────────────────────────── 프로젝트 안 화면의 넓이 ───────────────────────────
+/**
+ * 프로젝트 안 화면은 넓은 화면에서 사이드 패널(300dp)이 늘 보여, 펼친 폴더블(~700–900dp)에서도 내용 칸이
+ * 400–600dp 남짓이다. core의 WidthAware(600dp)로는 두 칸이 거의 열리지 않으므로 받은 칸 너비를 [threshold]로 자른다.
+ */
+@Composable
+internal fun PaneWidth(
+    modifier: Modifier = Modifier,
+    threshold: Dp = 520.dp,
+    content: @Composable BoxWithConstraintsScope.(wide: Boolean) -> Unit,
+) {
+    BoxWithConstraints(modifier) { content(maxWidth >= threshold) }
+}
 
 // ─────────────────────────── 알림 띠(스낵바) ───────────────────────────
 /**

@@ -22,9 +22,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -60,7 +60,6 @@ import app.civilight.pro.core.model.CategoryIcon
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.ProjectNavButton
-import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -134,6 +133,7 @@ internal fun CategoryContent(key: CategoryKey) {
     var query by rememberSaveable { mutableStateOf("") }
     var showNew by rememberSaveable { mutableStateOf(false) }
 
+    val readOnly = remember(store) { store.readOnly }
     val category = meta?.categories?.firstOrNull { it.id == key.categoryId }
     val name = category?.name ?: "분류"
     val items = pages.filter { it.kind == key.categoryId && !it.archived }
@@ -148,67 +148,68 @@ internal fun CategoryContent(key: CategoryKey) {
         topBar = {
             CvTopBar(
                 title = name,
-                subtitle = if (category != null) countLabel(category.id, items.size) else null,
+                subtitle = if (category != null && loaded) countLabel(category.id, items.size) else null,
                 navigation = ProjectNavButton(root = false),
             )
         },
         floatingActionButton = {
-            if (category != null && !store.readOnly) CvFab(onClick = { showNew = true }, label = "새 $name", extended = true, modifier = Modifier.navigationBarsPadding())
+            if (loaded && category != null && !readOnly) CvFab(
+                onClick = { showNew = true }, label = "새 $name", extended = true,
+                modifier = Modifier.navigationBarsPadding().imePadding(),
+            )
         },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
-        Box(
+        Column(
             Modifier
                 .padding(inner)
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding(),
         ) {
+            // 다 읽기 전에는 비었다고 그리지 않는다.
+            if (!loaded) return@Column
             if (category == null) {
-                if (loaded && meta != null) EmptyState("분류를 찾을 수 없어요", "지워진 분류일 수 있어요. 개요로 돌아가 다른 분류를 고르세요.")
-                return@Box
+                EmptyState("분류를 찾을 수 없어요", "지워진 분류일 수 있어요. 개요로 돌아가 다른 분류를 고르세요.")
+                return@Column
             }
-            val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
-            val search: @Composable () -> Unit = {
-                SearchField(
-                    value = query, onValueChange = { query = it },
-                    placeholder = "$name 안에서 찾기",
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                )
-            }
-            val empty: @Composable () -> Unit = {
-                if (items.isEmpty()) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 문서를 만드세요. 이름 한 칸이면 됩니다.")
-                else EmptyState("「$q」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
-            }
-            // 묶음이 「소속 없음」 하나뿐이면 머리 없이 그냥 목록.
-            val flat = groups.size == 1 && groups[0].head == null
-
-            WidthAware(Modifier.fillMaxSize()) { wide ->
-                if (wide && groups.size > 1) {
-                    // 펼친 화면: 묶음을 두 줄로 나눠 담는다(개수를 맞춰서).
-                    val (left, right) = splitBalanced(groups)
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(start = 24.dp, end = 24.dp, bottom = bottom),
-                    ) {
-                        search()
-                        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                            Column(Modifier.weight(1f)) { left.forEach { TierGroupView(it, category, open) } }
-                            Column(Modifier.weight(1f)) { right.forEach { TierGroupView(it, category, open) } }
-                        }
-                    }
-                } else {
+            PaneWidth(Modifier.fillMaxSize()) { wide ->
+                val side = if (wide) 24.dp else 16.dp
+                val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+                // 찾기 칸은 목록 모양이 바뀌어도 그대로 있어야(글쇠판이 내려가지 않게) 목록 밖 위에 둔다.
+                Column(Modifier.fillMaxSize()) {
+                    SearchField(
+                        value = query, onValueChange = { query = it },
+                        placeholder = "$name 안에서 찾기",
+                        modifier = Modifier.padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
+                    )
+                    // 묶음이 「소속 없음」 하나뿐이면 머리 없이 그냥 목록.
+                    val flat = groups.size == 1 && groups[0].head == null
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
+                        contentPadding = PaddingValues(start = side, end = side, bottom = bottom),
                     ) {
-                        item(key = "search") { search() }
-                        if (shown.isEmpty()) item(key = "empty") { empty() }
-                        else if (flat) {
-                            groups[0].direct.forEach { p -> item(key = p.id) { DocRow(p, category, indent = false) { open(p) } } }
-                        } else {
-                            groups.forEach { g ->
-                                item(key = "g-${g.head?.id ?: "none"}") { TierGroupView(g, category, open) }
+                        when {
+                            shown.isEmpty() -> item(key = "empty") {
+                                if (items.isEmpty()) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 문서를 만드세요. 이름 한 칸이면 됩니다.")
+                                else EmptyState("「$q」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
                             }
+                            flat && wide -> items(groups[0].direct.chunked(2), key = { it.first().id }) { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                                    pair.forEach { p -> Box(Modifier.weight(1f)) { DocRow(p, category, indent = false) { open(p) } } }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            flat -> items(groups[0].direct, key = { it.id }) { p -> DocRow(p, category, indent = false) { open(p) } }
+                            wide -> item(key = "columns") {
+                                // 펼친 화면: 묶음을 두 칸에 나눠 담는다(개수를 맞춰서).
+                                val (left, right) = splitBalanced(groups)
+                                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                                    Column(Modifier.weight(1f)) { left.forEach { TierGroupView(it, category, open) } }
+                                    Column(Modifier.weight(1f)) { right.forEach { TierGroupView(it, category, open) } }
+                                }
+                            }
+                            else -> items(groups, key = { "g-${it.head?.id ?: "none"}" }) { g -> TierGroupView(g, category, open) }
                         }
                     }
                 }

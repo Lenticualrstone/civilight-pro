@@ -85,7 +85,6 @@ internal fun NewDocSheet(
     var name by rememberSaveable { mutableStateOf("") }
     var affiliation by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val kindName = if (kind == KindChapter) "장" else categories.firstOrNull { it.id == kind }?.name ?: "문서"
@@ -103,11 +102,18 @@ internal fun NewDocSheet(
             val p = store.createPage(kind, name, affiliation.takeIf { kind == Category.Character })
             PageKey(store.projectId, p.id)
         }
-        keyboard?.hide()
         onCreated(key)
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
+        // 시트는 자기 창에 그려지므로, 글쇠판 · 포커스도 시트 안에서 다룬다.
+        val keyboard = LocalSoftwareKeyboardController.current
+        // 시트가 열리면 바로 이름 칸에 글쇠판을 올린다.
+        LaunchedEffect(Unit) {
+            delay(120)
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -145,7 +151,7 @@ internal fun NewDocSheet(
                 placeholder = { Text(if (isChapter) "비워 두면 「${nextChapterNo}장」" else "$kindName 이름") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
+                keyboardActions = KeyboardActions(onDone = { if (canCreate) { keyboard?.hide(); submit() } }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
 
@@ -155,15 +161,9 @@ internal fun NewDocSheet(
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("취소") }
-                Button(onClick = { submit() }, enabled = canCreate, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("만들기") }
+                Button(onClick = { keyboard?.hide(); submit() }, enabled = canCreate, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("만들기") }
             }
         }
-    }
-    // 시트가 열리면 바로 이름 칸에 글쇠판을 올린다.
-    LaunchedEffect(Unit) {
-        delay(150)
-        runCatching { focus.requestFocus() }
-        keyboard?.show()
     }
 }
 

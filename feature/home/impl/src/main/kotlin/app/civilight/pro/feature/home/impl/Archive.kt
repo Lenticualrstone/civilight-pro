@@ -53,7 +53,6 @@ import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.ProjectNavButton
-import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
@@ -80,7 +79,8 @@ internal fun ArchiveContent(key: ArchiveKey) {
     val chapters by store.chapters.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var deleting by remember { mutableStateOf<ArchivedItem?>(null) }
-    val readOnly = store.readOnly
+    val readOnly = remember(store) { store.readOnly }
+    val loaded by store.loaded.collectAsState()
 
     val catNames = meta?.categories.orEmpty().associate { it.id to it.name }
     val chapterItems = chapters.filter { it.archived }.sortedByDescending { it.updatedAt }.map { c: Chapter ->
@@ -117,7 +117,7 @@ internal fun ArchiveContent(key: ArchiveKey) {
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
-            if (meta == null) return@Box
+            if (!loaded || meta == null) return@Box
             if (total == 0) {
                 EmptyState(
                     "보관한 문서가 없어요",
@@ -129,7 +129,8 @@ internal fun ArchiveContent(key: ArchiveKey) {
             val row: @Composable (ArchivedItem) -> Unit = { item ->
                 ArchivedRow(item, readOnly, onOpen = { nav.go(item.key) }, onRestore = { restore(item) }, onDelete = { deleting = item })
             }
-            WidthAware(Modifier.fillMaxSize()) { wide ->
+            // 두 칸은 한 칸에 되돌리기 · 지우기 단추까지 들어갈 만큼 넓을 때만.
+            PaneWidth(Modifier.fillMaxSize(), threshold = 680.dp) { wide ->
                 if (wide) {
                     // 펼친 화면: 원고 | 위키 두 칸.
                     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -198,7 +199,7 @@ private fun ArchivedRow(item: ArchivedItem, readOnly: Boolean, onOpen: () -> Uni
             if (!readOnly) {
                 TextButton(onClick = onRestore, modifier = Modifier.heightIn(min = 48.dp)) { Text("되돌리기") }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.DeleteForever, contentDescription = "「${item.title}」 영구 삭제", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Outlined.DeleteForever, contentDescription = "「${item.title}」 영구 삭제", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

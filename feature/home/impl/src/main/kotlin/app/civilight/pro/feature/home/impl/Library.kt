@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -371,14 +372,22 @@ private fun ContinueCard(meta: ProjectMeta, wide: Boolean, modifier: Modifier, o
     val names = remember(pages) { pages.associate { it.id to it.title } }
     val lines = blocks.takeLast(2).map { blockSnippet(it) { id -> names[id] } }
 
+    val loaded by store.loaded.collectAsState()
+
+    // 다 읽기 전에는 「장이 없어요」라고 잘못 말하지 않게 비워 둔다.
     val label = "이어 쓰기 · ${meta.title}"
-    val heading = chapter?.title ?: "장이 없어요"
+    val heading = when {
+        !loaded -> " "
+        else -> chapter?.title ?: "장이 없어요"
+    }
     val body = when {
+        !loaded -> " "
         chapter == null -> "개요에서 새 장을 만드세요."
         lines.isEmpty() -> "아직 비어 있어요. 첫 블록을 써 보세요."
         else -> lines.joinToString("\n")
     }
-    val go = { onOpen(chapter?.id) }
+    // 읽는 중에 누르면 개요만 연다(장 id를 아직 모름).
+    val go = { onOpen(if (loaded) chapter?.id else meta.lastChapterId) }
 
     CvCard(modifier, onClick = go) {
         if (wide) {
@@ -481,6 +490,13 @@ private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, log
     val focus = remember { FocusRequester() }
     val submit = { onCreate(title, logline) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
+        // 시트는 자기 창에 그려지므로 포커스 · 글쇠판도 시트 안에서.
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit) {
+            delay(120)
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -511,7 +527,6 @@ private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, log
             }
         }
     }
-    LaunchedEffect(Unit) { delay(120); runCatching { focus.requestFocus() } }
 }
 
 // ─────────────────────────── 이름 · 소개 바꾸기 ───────────────────────────

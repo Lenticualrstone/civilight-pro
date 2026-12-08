@@ -15,28 +15,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountTree
@@ -56,6 +53,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -102,7 +101,6 @@ import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.ProjectNavButton
-import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
@@ -126,7 +124,7 @@ internal fun OverviewContent(key: OverviewKey) {
     val pages by store.pages.collectAsState()
     val chapters by store.chapters.collectAsState()
     val save by store.saveState.collectAsState()
-    val readOnly = store.readOnly
+    val readOnly = remember(store) { store.readOnly }
     val snackbar = remember { SnackbarHostState() }
 
     var showNew by rememberSaveable { mutableStateOf(false) }
@@ -141,9 +139,12 @@ internal fun OverviewContent(key: OverviewKey) {
         hits = runCatching { store.search(query) }.getOrDefault(emptyList())
     }
     // 사이드 패널 「찾기」로 들어오면 찾기 칸에 바로 커서.
-    LaunchedEffect(key.focusSearch) {
-        if (key.focusSearch) { delay(150); runCatching { searchFocus.requestFocus() } }
+    LaunchedEffect(key.focusSearch, loaded) {
+        if (key.focusSearch && loaded) { delay(150); runCatching { searchFocus.requestFocus() } }
     }
+
+    // 다 읽기 전에는(meta만 먼저 올라온 순간 포함) 비었다고 그리거나 만들게 하지 않는다.
+    val m = meta.takeIf { loaded }
 
     Scaffold(
         topBar = {
@@ -154,25 +155,40 @@ internal fun OverviewContent(key: OverviewKey) {
             )
         },
         floatingActionButton = {
-            if (meta != null && !readOnly) CvFab(onClick = { showNew = true }, label = "새 문서", extended = true, modifier = Modifier.navigationBarsPadding())
+            if (m != null && !readOnly) CvFab(
+                onClick = { showNew = true }, label = "새 문서", extended = true,
+                modifier = Modifier.navigationBarsPadding().imePadding(),
+            )
         },
-        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding().imePadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
-        val m = meta
         Box(
             Modifier
                 .padding(inner)
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding(),
         ) {
             if (m == null) {
                 if (loaded) EmptyState("프로젝트를 열 수 없어요", "파일이 손상되었거나 지워졌을 수 있어요. 서재로 돌아가 다른 프로젝트를 고르세요.")
                 return@Box
             }
-            WidthAware(Modifier.fillMaxSize()) { wide ->
+            val openHit: (ProjectStore.SearchHit) -> Unit = { h ->
+                when (h.kind) {
+                    ProjectStore.SearchHit.Kind.Page -> nav.go(PageKey(m.id, h.id))
+                    ProjectStore.SearchHit.Kind.Chapter -> nav.go(ChapterKey(m.id, h.chapterId ?: h.id))
+                    ProjectStore.SearchHit.Kind.Block -> h.chapterId?.let { nav.go(ChapterKey(m.id, it, focusBlockId = h.id)) }
+                }
+            }
+            // 펼친 화면(패널 옆 칸이 넓을 때): 머리 · 찾기 · 이어 쓰기는 넓게 한 줄, 분류 목록은 두 칸.
+            PaneWidth(Modifier.fillMaxSize()) { wide ->
                 val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
-                val header: LazyListScope.() -> Unit = {
+                val side = if (wide) 28.dp else 16.dp
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = bottom),
+                ) {
                     if (readOnly) item(key = "ro") { ReadOnlyNotice(Modifier.padding(bottom = 12.dp)) }
                     item(key = "head") {
                         ProjectHeader(m, editable = !readOnly, onSave = { t, l -> store.setLogline(t, l) })
@@ -185,50 +201,19 @@ internal fun OverviewContent(key: OverviewKey) {
                             modifier = Modifier.padding(top = 16.dp, bottom = 12.dp).focusRequester(searchFocus),
                         )
                     }
-                }
-                val openHit: (ProjectStore.SearchHit) -> Unit = { h ->
-                    when (h.kind) {
-                        ProjectStore.SearchHit.Kind.Page -> nav.go(PageKey(m.id, h.id))
-                        ProjectStore.SearchHit.Kind.Chapter -> nav.go(ChapterKey(m.id, h.chapterId ?: h.id))
-                        ProjectStore.SearchHit.Kind.Block -> h.chapterId?.let { nav.go(ChapterKey(m.id, it, focusBlockId = h.id)) }
+                    if (query.isBlank()) item(key = "continue") {
+                        OverviewContinue(store, m, chapters, pages, readOnly, wide, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { k -> nav.go(k) }
                     }
-                }
-                val continueCard: @Composable (Modifier) -> Unit = { mod ->
-                    OverviewContinue(store, m, chapters, pages, readOnly, mod) { k -> nav.go(k) }
-                }
-
-                if (wide) {
-                    // 펼친 화면: 왼쪽 = 머리 · 찾기 · 분류 목록(또는 찾은 결과), 오른쪽 = 이어 쓰기.
-                    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        LazyColumn(
-                            Modifier.weight(1.4f).fillMaxHeight(),
-                            contentPadding = PaddingValues(start = 12.dp, top = 8.dp, bottom = bottom),
-                        ) {
-                            header()
-                            body(m, hits, query, pages, chapters, store, readOnly, openHit, onSnack = { scope.launch { snackbar.showSnackbar(it) } })
-                        }
-                        Column(
-                            Modifier.weight(1f).widthIn(max = 420.dp).fillMaxHeight().verticalScroll(rememberScrollState())
-                                .padding(top = 8.dp, end = 12.dp, bottom = bottom),
-                        ) {
-                            continueCard(Modifier.fillMaxWidth())
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom),
-                    ) {
-                        header()
-                        if (hits == null) item(key = "continue") { continueCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) }
-                        body(m, hits, query, pages, chapters, store, readOnly, openHit, onSnack = { scope.launch { snackbar.showSnackbar(it) } })
-                    }
+                    body(
+                        m, hits, query, pages, chapters, store, readOnly, columns = if (wide) 2 else 1, openHit = openHit,
+                        onSnack = { scope.launch { snackbar.showSnackbar(it) } },
+                    )
                 }
             }
         }
     }
 
-    if (showNew) NewDocSheet(
+    if (showNew && m != null) NewDocSheet(
         store = store,
         fixedKind = null,
         onDismiss = { showNew = false },
@@ -245,6 +230,7 @@ private fun LazyListScope.body(
     chapters: List<Chapter>,
     store: ProjectStore,
     readOnly: Boolean,
+    columns: Int,
     openHit: (ProjectStore.SearchHit) -> Unit,
     onSnack: (String) -> Unit,
 ) {
@@ -264,7 +250,7 @@ private fun LazyListScope.body(
         }
         return
     }
-    item(key = "cats") { CategoryList(meta, pages, chapters, store, readOnly, onSnack) }
+    item(key = "cats") { CategoryList(meta, pages, chapters, store, readOnly, columns, onSnack) }
 }
 
 // ─────────────────────────── 머리: 제목 · 한 줄 소개 ───────────────────────────
@@ -290,7 +276,9 @@ private fun ProjectHeader(meta: ProjectMeta, editable: Boolean, onSave: (title: 
     }
 }
 
-/** 눌러서 그 자리에서 고치는 글. 완료 글쇠를 누르거나 다른 곳을 누르면 저장한다. */
+/**
+ * 눌러서 그 자리에서 고치는 글. 완료 글쇠, 다른 입력 칸으로 옮기기, 화면을 떠나기(다른 행 · + · 뒤로) 모두 저장한다.
+ */
 @Composable
 private fun InlineEdit(
     value: String,
@@ -300,10 +288,7 @@ private fun InlineEdit(
     editLabel: String,
     onCommit: (String) -> Unit,
 ) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var text by rememberSaveable(editing) { mutableStateOf(value) }
-    val focus = remember { FocusRequester() }
-    var hadFocus by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     val hairline = Cv.colors.hairline
 
     if (!editing) {
@@ -332,11 +317,33 @@ private fun InlineEdit(
         }
         return
     }
+    InlineEditField(value, style, placeholder, onCommit, onDone = { editing = false })
+}
+
+/** 고치는 중인 칸. 한 번만 저장한다: 완료 · 포커스를 잃음 · 칸이 사라짐(화면을 떠남) 가운데 먼저 일어난 것. */
+@Composable
+private fun InlineEditField(
+    initial: String,
+    style: TextStyle,
+    placeholder: String,
+    onCommit: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
+    val committed = remember { booleanArrayOf(false) }
+    val latestText by rememberUpdatedState(text)
+    val latestCommit by rememberUpdatedState(onCommit)
 
     fun commit() {
-        editing = false
-        hadFocus = false
-        onCommit(text)
+        if (committed[0]) return
+        committed[0] = true
+        latestCommit(latestText)
+        onDone()
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (!committed[0]) { committed[0] = true; latestCommit(latestText) } }
     }
     TextField(
         value = text,
@@ -380,6 +387,7 @@ private fun OverviewContinue(
     chapters: List<Chapter>,
     pages: List<WikiPage>,
     readOnly: Boolean,
+    wide: Boolean,
     modifier: Modifier,
     go: (androidx.navigation3.runtime.NavKey) -> Unit,
 ) {
@@ -390,36 +398,51 @@ private fun OverviewContinue(
     val blocks by flow.collectAsState()
     val names = remember(pages) { pages.associate { it.id to it.title } }
 
+    // 무엇을 보여 줄지: (윗줄, 본문, 단추 글, 누르면 할 일). 장이 없고 읽기 전용이면 단추 없음.
+    val label: String
+    val body: String?
+    val action: String?
+    val onAction: () -> Unit
+    when {
+        chapter == null -> {
+            label = "원고가 비어 있어요"
+            body = null
+            action = if (readOnly) null else "첫 장 쓰기"
+            onAction = { go(ChapterKey(meta.id, store.createChapter("").id)) }
+        }
+        blocks.isEmpty() -> {
+            label = "시작하기 · ${chapter.title}"
+            body = "인물 · 국가 · 세력 · 장소 · 용어는 오른쪽 아래 「+ 새 문서」"
+            action = "첫 장 쓰기"
+            onAction = { go(ChapterKey(meta.id, chapter.id)) }
+        }
+        else -> {
+            label = "이어 쓰기 · ${chapter.title}"
+            body = blocks.takeLast(if (wide) 2 else 1).joinToString("\n") { b -> blockSnippet(b) { names[it] } }
+            action = "이어 쓰기"
+            onAction = { go(ChapterKey(meta.id, chapter.id)) }
+        }
+    }
+    val button: @Composable (Modifier) -> Unit = { mod ->
+        if (action != null) Button(onClick = onAction, modifier = mod.heightIn(min = 48.dp)) {
+            Icon(Icons.Outlined.EditNote, null); Spacer(Modifier.width(8.dp)); Text(action)
+        }
+    }
     CvCard(modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                chapter == null -> {
-                    Text("원고가 비어 있어요", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!readOnly) Button(
-                        onClick = { go(ChapterKey(meta.id, store.createChapter("").id)) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Icon(Icons.Outlined.EditNote, null); Spacer(Modifier.width(8.dp)); Text("첫 장 쓰기") }
+        if (wide) {
+            // 펼친 화면: 글은 왼쪽, 단추는 오른쪽.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                blocks.isEmpty() -> {
-                    Text("시작하기 · ${chapter.title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { go(ChapterKey(meta.id, chapter.id)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Outlined.EditNote, null); Spacer(Modifier.width(8.dp)); Text("첫 장 쓰기")
-                    }
-                    Text(
-                        "인물 · 국가 · 세력 · 장소 · 용어는 오른쪽 아래 「+ 새 문서」",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                else -> {
-                    Text("이어 쓰기 · ${chapter.title}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        blockSnippet(blocks.last()) { names[it] },
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    )
-                    Button(onClick = { go(ChapterKey(meta.id, chapter.id)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Outlined.EditNote, null); Spacer(Modifier.width(8.dp)); Text("이어 쓰기")
-                    }
-                }
+                button(Modifier)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                button(Modifier.fillMaxWidth())
             }
         }
     }
@@ -456,6 +479,7 @@ private fun CategoryList(
     chapters: List<Chapter>,
     store: ProjectStore,
     readOnly: Boolean,
+    columns: Int,
     onSnack: (String) -> Unit,
 ) {
     val nav = LocalNavigator.current
@@ -467,46 +491,69 @@ private fun CategoryList(
     val live = pages.filter { !it.archived }
     val liveChapters = chapters.filter { !it.archived }
     val archivedCount = pages.count { it.archived } + chapters.count { it.archived }
+    val nodes = map?.canvas?.nodes?.size ?: 0
+    val edges = map?.canvas?.edges?.size ?: 0
 
-    Column(Modifier.fillMaxWidth()) {
-        CatRow(
-            title = "원고",
-            supporting = if (liveChapters.isEmpty()) "아직 없음" else "장 ${liveChapters.size} · 블록 ${liveChapters.sumOf { it.order.size }}",
-            icon = Icons.Outlined.EditNote,
-            onClick = { nav.switchTo(ManuscriptKey(meta.id)) },
-        )
-        meta.categories.forEach { c ->
-            val inCat = live.filter { it.kind == c.id }
+    // 행 목록: 원고 · 분류마다 · 노드 · 분류 추가. 넓으면 두 칸 격자로 놓는다.
+    val rows = buildList<@Composable () -> Unit> {
+        add {
             CatRow(
-                title = c.name,
-                supporting = categorySummary(c.id, inCat),
-                icon = CvIcons.category(c.icon),
-                onClick = { nav.go(CategoryKey(meta.id, c.id)) },
-                onLongClick = if (!c.builtin && !readOnly) ({ managing = c }) else null,
+                title = "원고",
+                supporting = if (liveChapters.isEmpty()) "아직 없음" else "장 ${liveChapters.size} · 블록 ${liveChapters.sumOf { it.order.size }}",
+                icon = Icons.Outlined.EditNote,
+                onClick = { nav.switchTo(ManuscriptKey(meta.id)) },
             )
         }
-        val nodes = map?.canvas?.nodes?.size ?: 0
-        val edges = map?.canvas?.edges?.size ?: 0
-        CatRow(
-            title = "노드",
-            supporting = if (nodes == 0) "문서를 관계도로 봅니다" else "노드 $nodes · 연결 $edges",
-            icon = Icons.Outlined.AccountTree,
-            onClick = { nav.switchTo(NodesKey(meta.id)) },
-        )
-        if (!readOnly) CatRow(
-            title = "분류 추가",
-            supporting = "종족 · 사건 · 물건처럼 이 세계에 필요한 분류",
-            icon = Icons.Outlined.Add,
-            chevron = false,
-            onClick = { adding = true },
-        )
+        meta.categories.forEach { c ->
+            val inCat = live.filter { it.kind == c.id }
+            add {
+                CatRow(
+                    title = c.name,
+                    supporting = categorySummary(c.id, inCat),
+                    icon = CvIcons.category(c.icon),
+                    onClick = { nav.go(CategoryKey(meta.id, c.id)) },
+                    onLongClick = if (!c.builtin && !readOnly) ({ managing = c }) else null,
+                )
+            }
+        }
+        add {
+            CatRow(
+                title = "노드",
+                supporting = if (nodes == 0) "문서를 관계도로 봅니다" else "노드 $nodes · 연결 $edges",
+                icon = Icons.Outlined.AccountTree,
+                onClick = { nav.switchTo(NodesKey(meta.id)) },
+            )
+        }
+        if (!readOnly) add {
+            CatRow(
+                title = "분류 추가",
+                supporting = "종족 · 사건 · 물건처럼 이 세계에 필요한 분류",
+                icon = Icons.Outlined.Add,
+                chevron = false,
+                onClick = { adding = true },
+            )
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        rows.chunked(columns).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                line.forEach { r -> Box(Modifier.weight(1f)) { r() } }
+                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        CatRow(
-            title = "보관한 문서",
-            supporting = if (archivedCount == 0) "없음 · 숨긴 장 · 위키 문서가 여기 모여요" else "${archivedCount}개 · 숨긴 장 · 위키 문서",
-            icon = Icons.Outlined.Inventory2,
-            onClick = { nav.go(ArchiveKey(meta.id)) },
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.weight(1f)) {
+                CatRow(
+                    title = "보관한 문서",
+                    supporting = if (archivedCount == 0) "없음 · 숨긴 장 · 위키 문서가 여기 모여요" else "${archivedCount}개 · 숨긴 장 · 위키 문서",
+                    icon = Icons.Outlined.Inventory2,
+                    onClick = { nav.go(ArchiveKey(meta.id)) },
+                )
+            }
+            repeat(columns - 1) { Spacer(Modifier.weight(1f)) }
+        }
     }
 
     if (adding) CategoryDialog(
