@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +26,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
@@ -389,9 +386,12 @@ private fun ContinueCard(meta: ProjectMeta, wide: Boolean, modifier: Modifier, o
     // 읽는 중에 누르면 개요만 연다(장 id를 아직 모름).
     val go = { onOpen(if (loaded) chapter?.id else meta.lastChapterId) }
 
+    val coverMeta = storeMeta ?: meta
+    val hasCover = coverMeta.cover != null
     CvCard(modifier, onClick = go) {
         if (wide) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                if (hasCover) CoverThumb(coverMeta, Modifier.width(200.dp), store = store, corner = 10.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ContinueText(label, heading, body, maxLines = 3)
                 }
@@ -403,6 +403,7 @@ private fun ContinueCard(meta: ProjectMeta, wide: Boolean, modifier: Modifier, o
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (hasCover) CoverThumb(coverMeta, Modifier.fillMaxWidth().padding(bottom = 6.dp), store = store, corner = 10.dp)
                 ContinueText(label, heading, body, maxLines = 4)
                 Spacer(Modifier.height(4.dp))
                 Button(onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -434,10 +435,7 @@ private fun ProjectRow(meta: ProjectMeta, onOpen: () -> Unit, menu: @Composable 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.AutoStories, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        CoverThumb(meta, Modifier.width(64.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(meta.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (meta.logline.isNotBlank()) Text(

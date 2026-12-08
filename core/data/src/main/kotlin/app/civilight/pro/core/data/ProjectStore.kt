@@ -335,6 +335,32 @@ class ProjectStore internal constructor(
         return (if (start > 0) "…" else "") + s
     }
 
+    // ── 그림(표지 · 프로필) ─────────────────────────────
+    /**
+     * 자르고 다듬은 그림을 프로젝트의 `media/<sha256>.webp`로 저장하고 상대 경로를 돌려준다.
+     * - WEBP(손실, 품질 85). 긴 변은 [maxEdge]px로 줄인다(기본 1024).
+     * - 같은 그림이면 같은 이름이라 한 번만 저장된다.
+     * - 파일을 다 쓴 뒤에 돌아온다(바로 [imageFile]로 읽을 수 있다).
+     * - 읽기 전용 프로젝트에는 쓰지 않는다([java.io.IOException]).
+     * - 쓰지 않게 된 옛 그림은 아직 지우지 않는다(정리 기능 없음).
+     */
+    suspend fun saveImage(bitmap: android.graphics.Bitmap, maxEdge: Int = MediaFiles.MAX_EDGE): String {
+        if (readOnly) throw java.io.IOException("읽기 전용 프로젝트입니다")
+        val bytes = withContext(Dispatchers.Default) { MediaFiles.encodeWebp(bitmap, maxEdge) }
+        val rel = "${MediaFiles.DIR}/${MediaFiles.sha256(bytes)}.webp"
+        withContext(Io) {
+            val f = java.io.File(folder.root, rel)
+            if (!f.isFile || f.length() != bytes.size.toLong()) MediaFiles.atomicWrite(f, bytes)
+        }
+        return rel
+    }
+
+    /** 그림 경로 → 파일. 경로가 `media/` 아래의 안전한 이름이 아니거나 파일이 없으면 null. */
+    fun imageFile(path: String): java.io.File? {
+        if (!MediaFiles.isSafePath(path)) return null
+        return java.io.File(folder.root, path).takeIf { it.isFile }
+    }
+
     suspend fun awaitLoaded() {
         while (!_loaded.value) kotlinx.coroutines.delay(10)
     }

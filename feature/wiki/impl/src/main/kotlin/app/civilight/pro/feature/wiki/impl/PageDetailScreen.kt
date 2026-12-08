@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -63,6 +64,8 @@ import app.civilight.pro.core.designsystem.EmptyState
 import app.civilight.pro.core.designsystem.SaveStatus
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.PortraitEditorSheet
+import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
@@ -98,6 +101,7 @@ internal fun PageDetailScreen(key: PageKey) {
     var changingKind by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var noteShown by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingPortrait by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val readOnly = store.readOnly
 
@@ -148,6 +152,11 @@ internal fun PageDetailScreen(key: PageKey) {
                                 )
                                 if (!readOnly) {
                                     DropdownMenuItem(
+                                        text = { Text("프로필 바꾸기") },
+                                        leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) },
+                                        onClick = { menu = false; editingPortrait = true },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("분류 바꾸기") },
                                         leadingIcon = { Icon(Icons.Outlined.Category, null) },
                                         onClick = { menu = false; changingKind = true },
@@ -192,7 +201,10 @@ internal fun PageDetailScreen(key: PageKey) {
                 }
                 page == null -> Unit // 아직 읽는 중
                 else -> PageBody(
-                    env = PageEnv(page, allPages, byId, categories, editing && !readOnly, draft, open),
+                    env = PageEnv(
+                        page, allPages, byId, categories, editing && !readOnly, draft, open,
+                        store = store, onEditPortrait = if (readOnly) null else ({ editingPortrait = true }),
+                    ),
                     incoming = remember(allPages, key.pageId) { incomingRelations(key.pageId, allPages) },
                     readOnly = readOnly,
                     onStartEdit = { setEditing(true) },
@@ -201,6 +213,19 @@ internal fun PageDetailScreen(key: PageKey) {
                 )
             }
         }
+    }
+
+    if (editingPortrait && !readOnly) page?.let { p ->
+        PortraitEditorSheet(
+            current = p.portrait,
+            fallbackName = p.title,
+            store = store,
+            use = PortraitUse.Profile,
+            defaultIcon = categories.iconOf(p.kind),
+            onDismiss = { editingPortrait = false },
+            // 초안을 거쳐 저장한다(기다리던 글자 입력과 함께, 덮어쓰지 않게).
+            onSave = { portrait -> editingPortrait = false; draft.edit { it.copy(portrait = portrait) } },
+        )
     }
 
     if (changingKind) page?.let { p ->

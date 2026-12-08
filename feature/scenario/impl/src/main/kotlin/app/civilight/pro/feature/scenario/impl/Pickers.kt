@@ -37,7 +37,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import app.civilight.pro.core.designsystem.Avatar
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.designsystem.ListRow
@@ -71,7 +70,7 @@ internal fun SpeakerMenu(
         @Composable
         fun person(p: WikiPage) = DropdownMenuItem(
             text = { Text(p.title, maxLines = 1) },
-            leadingIcon = { Avatar(p.title, size = 32.dp, selected = p.id == current) },
+            leadingIcon = { SpeakerAvatar(p.id, p.title, size = 32.dp, selected = p.id == current) },
             trailingIcon = if (p.id == current) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = MaterialTheme.colorScheme.primary) }) else null,
             onClick = { onPick(p.id) },
             modifier = Modifier.heightIn(min = 48.dp),
