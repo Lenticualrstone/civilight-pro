@@ -129,7 +129,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val top = stack.last()
     val projectKey = top as? ProjectKey
     val width = rememberWidthClass()
-    val permanent = width != WidthClass.Compact
+    val permanent = width == WidthClass.Expanded
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -152,7 +152,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
                 val last = remember { mutableStateOf<ProjectKey?>(null) }
                 if (projectKey != null) last.value = projectKey
                 last.value?.let { k ->
-                    Box(Modifier.width(300.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
+                    Box(Modifier.width(280.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
                 }
             }
             Box(Modifier.weight(1f)) { content() }
