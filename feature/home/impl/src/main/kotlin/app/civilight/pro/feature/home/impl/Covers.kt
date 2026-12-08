@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
  * [store]를 이미 가지고 있으면 넘긴다.
  */
 @Composable
-internal fun CoverThumb(meta: ProjectMeta, modifier: Modifier, store: ProjectStore? = null, corner: Dp = 8.dp) {
+internal fun CoverThumb(meta: ProjectMeta, modifier: Modifier, store: ProjectStore? = null, corner: Dp = 8.dp, contentDescription: String? = null) {
     val app = LocalAppContainer.current
     val s = store ?: if (meta.cover?.image != null) remember(meta.id) { app.projects.open(meta.id) } else null
     PortraitView(
@@ -53,6 +53,7 @@ internal fun CoverThumb(meta: ProjectMeta, modifier: Modifier, store: ProjectSto
         store = s,
         modifier = modifier.aspectRatio(PortraitUse.Cover.aspect),
         shape = RoundedCornerShape(corner),
+        contentDescription = contentDescription,
     )
 }
 
@@ -64,7 +65,7 @@ internal fun OverviewCover(meta: ProjectMeta, store: ProjectStore, editable: Boo
     val shape = RoundedCornerShape(10.dp)
     Box(modifier) {
         CoverThumb(
-            meta, store = store, corner = 10.dp,
+            meta, store = store, corner = 10.dp, contentDescription = "표지",
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)

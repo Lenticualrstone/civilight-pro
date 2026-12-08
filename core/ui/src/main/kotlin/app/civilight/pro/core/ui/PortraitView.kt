@@ -24,8 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,15 +116,17 @@ private object PortraitCache {
 private fun rememberPortraitImage(store: ProjectStore?, path: String?): ImageBitmap? {
     if (store == null || path == null) return null
     val key = "${store.projectId}/$path"
-    val image by produceState(PortraitCache.lru.get(key), key) {
-        if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
+    // 경로가 바뀌면(화자 전환 · 새 사진) 이전 그림을 버리고 새로 읽는다.
+    val image = remember(key) { mutableStateOf(PortraitCache.lru.get(key)) }
+    LaunchedEffect(key) {
+        if (image.value != null) return@LaunchedEffect
+        image.value = withContext(Dispatchers.IO) {
             runCatching {
                 store.imageFile(path)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() }
             }.getOrNull()?.also { PortraitCache.lru.put(key, it) }
         }
     }
-    return image
+    return image.value
 }
 
 // ─────────────────────────── 아이콘 · 색 ───────────────────────────

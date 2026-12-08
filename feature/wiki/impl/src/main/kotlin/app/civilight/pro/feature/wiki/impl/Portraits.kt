@@ -36,6 +36,7 @@ internal fun HeaderPortrait(page: WikiPage, store: ProjectStore, size: Dp, onEdi
             fallbackName = page.title,
             store = store,
             size = size,
+            contentDescription = if (onEdit != null) "프로필" else null,
             modifier = Modifier
                 .clip(CircleShape)
                 .then(if (onEdit != null) Modifier.clickable(role = Role.Button, onClickLabel = "프로필 바꾸기", onClick = onEdit) else Modifier),

@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -252,6 +253,7 @@ private fun CropCanvas(state: CropState, circle: Boolean, modifier: Modifier) {
     val shapeName = if (circle) "원" else "네모"
     Canvas(
         modifier
+            .clipToBounds()
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .onSizeChanged { sz ->
                 val aw = sz.width - margin * 2
