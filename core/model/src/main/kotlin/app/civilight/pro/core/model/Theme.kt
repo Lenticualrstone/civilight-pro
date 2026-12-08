@@ -81,6 +81,15 @@ data class ShapeTokens(
 
 enum class DarkMode { System, Light, Dark }
 
+/**
+ * 화면에 쓰는 이름 묶음(설정 › 용어 · 말투). 화면 글자만 바꾼다 — 프로젝트 파일 · 분류 이름 · 저장 값은 그대로.
+ * Standard = 누구나 아는 앱 말, Detective = 공간 · 기록 이름만 탐정물처럼, DetectiveFull = 프로젝트 · 원고 · 위키까지.
+ */
+enum class Terminology { Standard, Detective, DetectiveFull }
+
+/** 안내 문장의 말투. Assistant = ~해요(조수체), Monologue = ~할까? · ~해 보자(탐정 독백체). 버튼 이름은 둘 다 같다. */
+enum class VoiceTone { Assistant, Monologue }
+
 /** 앱 설정. 앱 내부 `settings.json`. */
 @kotlinx.serialization.Serializable
 data class AppSettings(
@@ -94,4 +103,7 @@ data class AppSettings(
      * 서재 · 즐겨찾기에서 빠지고, 서재 패널 「가린 항목」에서 기기 잠금(지문 · PIN)으로만 열린다. 암호화는 아니다.
      */
     val hiddenProjects: List<String> = emptyList(),
+    /** 용어 묶음. 처음 값 = 탐정(사용자 결정 2026-12-09, 시안 18). */
+    val terminology: Terminology = Terminology.Detective,
+    val voiceTone: VoiceTone = VoiceTone.Assistant,
 )

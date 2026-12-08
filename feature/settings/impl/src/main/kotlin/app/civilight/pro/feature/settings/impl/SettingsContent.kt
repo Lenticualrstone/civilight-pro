@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -62,8 +63,10 @@ import app.civilight.pro.core.model.DarkMode
 import app.civilight.pro.core.model.ThemeTokens
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.feature.settings.api.AppIconKey
+import app.civilight.pro.feature.settings.api.TermsKey
 import kotlinx.coroutines.launch
 
 /** 테마 파일 형식 안내(artifact 저장소 문서). */
@@ -175,6 +178,14 @@ internal fun SettingsContent() {
                             }
                         },
                         onClick = { nav.go(AppIconKey) },
+                    )
+                    val copy = LocalAppCopy.current
+                    ListRow(
+                        title = "용어 · 말투",
+                        supporting = "${copy.terminologyName} · ${copy.toneName}",
+                        icon = Icons.Outlined.FormatQuote,
+                        trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        onClick = { nav.go(TermsKey) },
                     )
                     Hairline()
 

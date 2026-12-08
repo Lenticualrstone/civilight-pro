@@ -7,3 +7,6 @@ import androidx.compose.runtime.Composable
 
 /** 설정 › 앱 아이콘: 8개 격자 + 확인 대화상자. */
 @Composable fun AppIconScreen() { AppIconContent() }
+
+/** 설정 › 용어 · 말투: 위 미리보기 + 용어 셋 · 말투 둘(고르는 즉시 적용). */
+@Composable fun TermsScreen() { TermsContent() }

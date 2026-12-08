@@ -10,3 +10,7 @@ data object SettingsKey : NavKey
 /** 설정 › 앱 아이콘 (8개 격자). */
 @Serializable
 data object AppIconKey : NavKey
+
+/** 설정 › 용어 · 말투 (시안 18). */
+@Serializable
+data object TermsKey : NavKey

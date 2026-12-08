@@ -36,6 +36,8 @@ class SettingsRepository internal constructor(context: Context, private val scop
     fun setTheme(id: String) = update { it.copy(themeId = id) }
     fun setDarkMode(mode: DarkMode) = update { it.copy(darkMode = mode) }
     fun setAppIcon(id: String) = update { it.copy(appIcon = id) }
+    fun setTerminology(t: app.civilight.pro.core.model.Terminology) = update { it.copy(terminology = t) }
+    fun setVoiceTone(t: app.civilight.pro.core.model.VoiceTone) = update { it.copy(voiceTone = t) }
     fun setLastProject(id: String?) = update { it.copy(lastProjectId = id) }
     fun setHidden(projectId: String, hidden: Boolean) = update { s ->
         val rest = s.hiddenProjects.filter { it != projectId }

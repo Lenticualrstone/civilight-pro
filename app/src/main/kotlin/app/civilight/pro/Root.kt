@@ -64,6 +64,8 @@ import androidx.navigation3.ui.NavDisplay
 import app.civilight.pro.core.brand.InkDropSplash
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.designsystem.CivilightTheme
+import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.isDark
@@ -91,8 +93,10 @@ import app.civilight.pro.feature.scenario.api.ManuscriptKey
 import app.civilight.pro.feature.scenario.impl.ChapterScreen
 import app.civilight.pro.feature.scenario.impl.ManuscriptScreen
 import app.civilight.pro.feature.settings.api.AppIconKey
+import app.civilight.pro.feature.settings.api.TermsKey
 import app.civilight.pro.feature.settings.api.SettingsKey
 import app.civilight.pro.feature.settings.impl.AppIconScreen
+import app.civilight.pro.feature.settings.impl.TermsScreen
 import app.civilight.pro.feature.settings.impl.SettingsScreen
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
@@ -128,8 +132,10 @@ fun CivilightRoot(
     val tokens = remember(settings.themeId, themes) { container.themes.byId(settings.themeId) }
     val dark = isDark(settings.darkMode)
 
+    val copy = remember(settings.terminology, settings.voiceTone) { AppCopy(settings.terminology, settings.voiceTone) }
+
     CivilightTheme(tokens, dark) {
-        CompositionLocalProvider(LocalAppContainer provides container) {
+        CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy) {
             var introDone by rememberSaveable { mutableStateOf(!playIntro) }
             val stack = remember { mutableStateListOf<NavKey>(LibraryKey) }
             val navigator = remember { StackNavigator(stack) }
@@ -327,6 +333,7 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
             entry<SettingsKey> { SettingsScreen() }
             entry<AppIconKey> { AppIconScreen() }
+            entry<TermsKey> { TermsScreen() }
         },
     )
 }
