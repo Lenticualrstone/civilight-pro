@@ -162,8 +162,8 @@ fun rememberSystemReducedMotion(): Boolean {
 @Composable
 fun CivilightTheme(tokens: ThemeTokens, dark: Boolean, content: @Composable () -> Unit) {
     val roles = if (dark) tokens.dark else tokens.light
-    val scheme = remember(tokens.id, dark) { roles.scheme(dark) }
-    val cv = remember(tokens.id, dark) {
+    val scheme = remember(tokens, dark) { roles.scheme(dark) }
+    val cv = remember(tokens, dark) {
         val c = { v: Long -> Color(v.toInt()) }
         CvColors(
             mark = c(roles.tertiary), onMark = c(roles.onTertiary),
@@ -173,7 +173,7 @@ fun CivilightTheme(tokens: ThemeTokens, dark: Boolean, content: @Composable () -
         )
     }
     val s = tokens.shape
-    val shapes = remember(tokens.id) {
+    val shapes = remember(tokens) {
         Shapes(
             extraSmall = RoundedCornerShape((s.small / 2).dp),
             small = RoundedCornerShape(s.small.dp),
