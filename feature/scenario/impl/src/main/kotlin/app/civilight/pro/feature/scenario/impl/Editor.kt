@@ -1,0 +1,550 @@
+/*
+ * 채팅형 에디터.
+ * 블록 목록을 아래부터 쌓는 방식(reverseLayout LazyColumn + 보낸 뒤 맨 아래로 스크롤)은
+ * Google Jetchat 샘플의 Conversation.kt를 참고해 각색했다.
+ *   출처: https://github.com/android/compose-samples/tree/main/Jetchat
+ *   라이선스: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+ * 바뀐 점: 좌/우로 나누지 않고 모두 같은 방향, 블록 종류 3가지(대사 · 지침 · 장면), 옆으로 밀거나 길게 눌러 수정.
+ */
+package app.civilight.pro.feature.scenario.impl
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import app.civilight.pro.core.data.ProjectStore
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvTopBar
+import app.civilight.pro.core.designsystem.EmptyState
+import app.civilight.pro.core.designsystem.SaveStatus
+import app.civilight.pro.core.model.Block
+import app.civilight.pro.core.model.BlockType
+import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.feature.scenario.api.ChapterKey
+import app.civilight.pro.feature.wiki.api.PageKey
+import kotlinx.coroutines.launch
+
+/** 왼쪽 장 목록 칸을 둘 만큼 넓은지(화면이 받은 칸 너비 기준). */
+private val PaneBreakpoint = 840.dp
+private val PaneWidth = 300.dp
+
+@Composable
+internal fun ChapterContent(key: ChapterKey) {
+    val store = rememberProjectStore(key.projectId)
+    val nav = LocalNavigator.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= PaneBreakpoint) {
+            val chapters by store.chapters.collectAsState()
+            val live = remember(chapters) { chapters.filter { !it.archived }.sortedBy { it.index } }
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(PaneWidth).fillMaxHeight()) {
+                    CvTopBar(title = "원고")
+                    ChapterList(
+                        store = store, chapters = live, selectedId = key.chapterId, menus = false,
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        modifier = Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                        onOpen = { if (it.id != key.chapterId) nav.replace(ChapterKey(key.projectId, it.id)) },
+                    )
+                }
+                VerticalDivider(color = Cv.colors.hairline)
+                Box(Modifier.weight(1f)) { key(key.chapterId) { ChapterEditor(key, store) } }
+            }
+        } else key(key.chapterId) { ChapterEditor(key, store) }
+    }
+}
+
+@Composable
+private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
+    val nav = LocalNavigator.current
+    val cid = key.chapterId
+    val loaded by store.loaded.collectAsState()
+    val chapters by store.chapters.collectAsState()
+    val pages by store.pages.collectAsState()
+    val meta by store.meta.collectAsState()
+    val save by store.saveState.collectAsState()
+    val blocksFlow = remember(store, cid) { store.blocks(cid) }
+    val blocks by blocksFlow.collectAsState()
+    val chapter = chapters.firstOrNull { it.id == cid }
+    val readOnly = store.readOnly
+    // 블록을 디스크에서 다 읽기 전에 쓰면 장을 덮어쓴다. 읽은 뒤에만 보내기 · 수정을 연다.
+    val ready = loaded && chapter != null && (blocks.isNotEmpty() || chapter.order.isEmpty())
+
+    val pageById = remember(pages) { pages.associateBy { it.id } }
+    val characters = remember(pages) { pages.characters() }
+    fun nameOf(id: String?): String? = id?.let { pageById[it]?.title }
+
+    val state = remember(cid) {
+        val m = ComposerMemory.get(cid)
+        ComposerState(cid, m?.mode ?: BlockType.Dialogue, m?.speaker, m?.draft ?: "", m?.speakerChosen ?: false)
+    }
+
+    // 기본 화자: 사용자가 고른 화자 → 마지막 대사의 화자 → 이 장의 최근 화자 → 인물이 하나뿐이면 그 인물.
+    LaunchedEffect(ready, characters, chapter?.speakers) {
+        if (!ready) return@LaunchedEffect
+        val live = { id: String? -> id?.takeIf { pageById[it]?.let { p -> !p.archived && p.kind == Category.Character } == true } }
+        val def = live(blocks.lastOrNull { it.type == BlockType.Dialogue }?.speaker)
+            ?: chapter?.speakers?.firstNotNullOfOrNull { live(it) }
+            ?: characters.singleOrNull()?.id
+        state.adoptDefaultSpeaker(def)
+    }
+
+    // 「이어 쓰기」가 이 장을 열도록.
+    LaunchedEffect(loaded, cid) {
+        if (loaded && !readOnly && chapter != null && meta?.lastChapterId != cid) store.updateMeta { it.copy(lastChapterId = cid) }
+    }
+
+    val listState = rememberLazyListState()
+    val reversed = remember(blocks) { blocks.asReversed() }
+    val scope = rememberCoroutineScope()
+    val snack = remember { SnackbarHostState() }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val reduced = Cv.reducedMotion
+
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var momentId by remember { mutableStateOf<String?>(null) }
+    var momentCount by remember { mutableIntStateOf(0) }
+    var scrollTo by remember { mutableStateOf<String?>(null) }
+    var speakerMenu by remember { mutableStateOf(false) }
+    var newCharacter by remember { mutableStateOf(false) }
+    var attach by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var refocus by remember { mutableIntStateOf(0) }
+    var focusDone by rememberSaveable(key) { mutableStateOf(false) }
+
+    fun flash(id: String) { momentId = id; momentCount++ }
+    fun focusField() { refocus++ }
+
+    // 순간 효과는 한 번만: 끝나면 표시를 지워, 스크롤로 다시 그려져도 또 뜨지 않게.
+    LaunchedEffect(momentCount) {
+        if (momentCount == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(app.civilight.pro.core.designsystem.CvMotion.Moment + 100L)
+        momentId = null
+    }
+
+    LaunchedEffect(refocus) {
+        if (refocus == 0) return@LaunchedEffect
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
+
+    // 보낸 블록이 보이도록. 맨 끝에 붙였으면 맨 아래로, 끼워 넣었으면 안 보일 때만.
+    LaunchedEffect(reversed) {
+        val id = scrollTo ?: return@LaunchedEffect
+        val idx = reversed.indexOfFirst { it.id == id }
+        if (idx < 0) return@LaunchedEffect
+        scrollTo = null
+        val visible = listState.layoutInfo.visibleItemsInfo.any { it.key == id }
+        if (idx == 0 || !visible) {
+            if (reduced) listState.scrollToItem(idx) else listState.animateScrollToItem(idx)
+        }
+    }
+
+    // 찾기에서 온 블록: 그 블록으로 스크롤하고 한 번 표시.
+    LaunchedEffect(ready, key.focusBlockId) {
+        val target = key.focusBlockId ?: return@LaunchedEffect
+        if (!ready || focusDone) return@LaunchedEffect
+        val idx = reversed.indexOfFirst { it.id == target }
+        focusDone = true
+        if (idx < 0) return@LaunchedEffect
+        listState.scrollToItem(idx)
+        flash(target)
+    }
+
+    // 지운 블록을 가리키는 수정 · 끼워 넣기는 푼다.
+    LaunchedEffect(blocks) {
+        state.editing?.let { e -> if (blocks.none { it.id == e.id }) state.endEdit() }
+        state.insertAfter?.let { a -> if (blocks.none { it.id == a }) state.moveInsertAnchor(null) }
+    }
+
+    fun bumpSpeaker(speaker: String) {
+        val c = store.chapter(cid) ?: return
+        if (c.speakers.firstOrNull() != speaker) store.updateChapter(c.copy(speakers = listOf(speaker) + c.speakers.filter { it != speaker }))
+    }
+
+    fun liveSpeaker(id: String?): String? = id?.takeIf { pageById.containsKey(it) }
+
+    fun send() {
+        val text = state.input.text.trim()
+        if (text.isEmpty() || !ready || readOnly) return
+        val speaker = if (state.mode == BlockType.Dialogue) liveSpeaker(state.speaker) else null
+        val editing = state.editing
+        if (editing != null) {
+            val current = store.blocks(cid).value.firstOrNull { it.id == editing.id }
+            if (current == null) { state.endEdit(); return }
+            store.updateBlock(cid, current.copy(type = state.mode, speaker = speaker, text = text))
+            speaker?.let { bumpSpeaker(it) }
+            state.endEdit()
+            flash(current.id)
+        } else {
+            val after = state.insertAfter?.takeIf { a -> blocks.any { it.id == a } }
+            val b = store.addBlock(cid, state.mode, text, speaker, afterId = after)
+            state.clearText()
+            if (after != null) state.moveInsertAnchor(b.id)
+            scrollTo = b.id
+        }
+    }
+
+    fun startEdit(b: Block) {
+        if (!ready || readOnly) return
+        menuFor = null
+        state.beginEdit(b)
+        focusField()
+    }
+
+    fun changeType(b: Block, t: BlockType) {
+        val speaker = if (t == BlockType.Dialogue) liveSpeaker(b.speaker) ?: liveSpeaker(state.speaker) else null
+        store.updateBlock(cid, b.copy(type = t, speaker = speaker))
+        speaker?.let { bumpSpeaker(it) }
+        flash(b.id)
+    }
+
+    fun move(b: Block, delta: Int) {
+        val list = store.blocks(cid).value
+        val i = list.indexOfFirst { it.id == b.id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return
+        store.moveBlock(cid, b.id, j)
+        flash(b.id)
+    }
+
+    fun delete(b: Block) {
+        val list = store.blocks(cid).value
+        val i = list.indexOfFirst { it.id == b.id }
+        if (i < 0) return
+        val prevId = list.getOrNull(i - 1)?.id
+        if (state.editing?.id == b.id) state.endEdit()
+        if (state.insertAfter == b.id) state.moveInsertAnchor(prevId)
+        store.deleteBlock(cid, b.id)
+        scope.launch {
+            snack.currentSnackbarData?.dismiss()
+            val r = snack.showSnackbar("블록을 지웠어요", actionLabel = "되돌리기", duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) {
+                val now = store.blocks(cid).value
+                val anchor = prevId?.takeIf { p -> now.any { it.id == p } }
+                val nb = store.addBlock(cid, b.type, b.text, b.speaker, afterId = anchor)
+                if (anchor == null) store.moveBlock(cid, nb.id, 0)
+                flash(nb.id)
+            }
+        }
+    }
+
+    val resolveLink = remember(pages, chapters) {
+        val byTitle = pages.filter { !it.archived }.associateBy { it.title.trim() }
+        val chByTitle = chapters.filter { !it.archived }.associateBy { it.title.trim() }
+        val f: (String) -> LinkTarget? = { name ->
+            byTitle[name]?.let { LinkTarget.Page(it.id) } ?: chByTitle[name]?.let { LinkTarget.Chapter(it.id) }
+        }
+        f
+    }
+    val openLink: (LinkTarget) -> Unit = remember(key.projectId) {
+        { t ->
+            when (t) {
+                is LinkTarget.Page -> nav.go(PageKey(key.projectId, t.id))
+                is LinkTarget.Chapter -> nav.go(ChapterKey(key.projectId, t.id))
+            }
+        }
+    }
+
+    val insertLabel = state.insertAfter?.let { a ->
+        blocks.firstOrNull { it.id == a }?.let { "「${preview(it, pageById)}」 아래에 끼워 넣는 중" }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val side: Dp = max(16.dp, (maxWidth - ReadingWidth) / 2)
+        Scaffold(
+            topBar = {
+                EditorTopBar(
+                    title = chapter?.title ?: "",
+                    navigation = ProjectNavButton(root = false),
+                    canRename = chapter != null && !readOnly,
+                    onRename = { renaming = true },
+                    save = save.name,
+                )
+            },
+            bottomBar = {
+                when {
+                    !loaded || chapter == null -> Unit
+                    readOnly -> ReadOnlyBar()
+                    else -> Composer(
+                        state = state,
+                        speakerName = nameOf(state.speaker),
+                        focusRequester = focus,
+                        maxContentWidth = ReadingWidth + 32.dp,
+                        ready = ready,
+                        onSend = ::send,
+                        onSpeakerClick = { speakerMenu = true },
+                        onAttachClick = { attach = true },
+                        onCancelEdit = { state.endEdit() },
+                        onEndInsert = { state.moveInsertAnchor(null) },
+                        insertLabel = insertLabel,
+                        speakerMenu = {
+                            val c = chapter
+                            val recent = remember(c.speakers, pages) {
+                                c.speakers.mapNotNull { id -> pageById[id]?.takeIf { !it.archived && it.kind == Category.Character } }.distinctBy { it.id }
+                            }
+                            val others = remember(recent, characters) {
+                                val ids = recent.map { it.id }.toSet()
+                                characters.filter { it.id !in ids }.sortedBy { it.title }
+                            }
+                            SpeakerMenu(
+                                expanded = speakerMenu,
+                                onDismiss = { speakerMenu = false },
+                                recent = recent, others = others, current = liveSpeaker(state.speaker),
+                                onPick = { state.setSpeakerTo(it); speakerMenu = false },
+                                onNew = { speakerMenu = false; newCharacter = true },
+                            )
+                        },
+                    )
+                }
+            },
+            snackbarHost = { CvSnackbarHost(snack) },
+            contentWindowInsets = WindowInsets(0),
+            containerColor = MaterialTheme.colorScheme.background,
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                when {
+                    !loaded -> Unit
+                    chapter == null -> EmptyState(
+                        title = "장을 찾을 수 없어요",
+                        body = "지워졌을 수 있어요. 뒤로 가서 원고 목록을 확인하세요.",
+                        modifier = Modifier.align(Alignment.TopCenter).widthIn(max = ReadingWidth),
+                    )
+                    ready && blocks.isEmpty() -> EmptyEditor(characters, readOnly, Modifier.align(Alignment.Center).widthIn(max = ReadingWidth))
+                    else -> LazyColumn(
+                        state = listState,
+                        reverseLayout = true,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(reversed, key = { it.id }, contentType = { it.type }) { b ->
+                            BlockItem(
+                                block = b,
+                                speakerName = if (b.type == BlockType.Dialogue) nameOf(b.speaker) else null,
+                                selected = state.editing?.id == b.id || state.insertAfter == b.id,
+                                momentToken = if (momentId == b.id) momentCount else 0,
+                                enabled = ready && !readOnly,
+                                resolveLink = resolveLink,
+                                onOpenLink = openLink,
+                                onEdit = { startEdit(b) },
+                                onMenu = { menuFor = b.id },
+                                modifier = if (reduced) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem(),
+                                menu = {
+                                    if (menuFor == b.id) BlockMenu(
+                                        block = b,
+                                        onDismiss = { menuFor = null },
+                                        onEdit = { startEdit(b) },
+                                        onType = { t -> menuFor = null; changeType(b, t) },
+                                        onUp = { menuFor = null; move(b, -1) },
+                                        onDown = { menuFor = null; move(b, 1) },
+                                        onInsertBelow = { menuFor = null; state.beginInsertAfter(b.id); focusField() },
+                                        onDelete = { menuFor = null; delete(b) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (attach) DocumentPickerSheet(
+        pages = pages,
+        chapters = chapters,
+        categories = meta?.categories ?: Category.Defaults,
+        currentChapterId = cid,
+        onDismiss = { attach = false; focusField() },
+        onPick = { title -> state.insertAtCursor("[[${title.trim()}]]"); attach = false; focusField() },
+    )
+
+    if (newCharacter) NameDialog(
+        title = "새 인물", initial = "", confirmLabel = "만들고 고르기", label = "이름",
+        onDismiss = { newCharacter = false },
+        onConfirm = { name ->
+            val p = store.createPage(Category.Character, name)
+            state.setSpeakerTo(p.id)
+            newCharacter = false
+            focusField()
+        },
+    )
+
+    if (renaming && chapter != null) NameDialog(
+        title = "장 제목 바꾸기", initial = chapter.title, confirmLabel = "바꾸기", label = "제목",
+        onDismiss = { renaming = false },
+        onConfirm = { store.renameChapter(cid, it); renaming = false },
+    )
+}
+
+/**
+ * 위 막대: 제목(누르면 이름 바꾸기) · 저장 상태.
+ * CvTopBar와 같은 모양(면 색 · 높이 · 명조 제목 · 상태 막대 여백)에 제목 칸만 누를 수 있게 했다.
+ */
+@Composable
+private fun EditorTopBar(
+    title: String,
+    navigation: (@Composable () -> Unit)?,
+    canRename: Boolean,
+    onRename: () -> Unit,
+    save: String,
+) {
+    val (bg, fg) = Cv.surfaceColors("topBar")
+    Surface(color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (navigation != null) navigation() else Spacer(Modifier.width(12.dp))
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .then(if (canRename) Modifier.clickable(role = Role.Button, onClickLabel = "장 제목 바꾸기", onClick = onRename) else Modifier)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("원고", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            SaveStatus(save)
+        }
+    }
+}
+
+@Composable
+private fun BlockMenu(
+    block: Block,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onType: (BlockType) -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onInsertBelow: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = cs.surface, shape = MaterialTheme.shapes.large) {
+        DropdownMenuItem(text = { Text("수정") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = onEdit)
+        BlockType.entries.filter { it != block.type }.forEach { t ->
+            DropdownMenuItem(text = { Text("${t.label()}${t.label().particle("으로", "로")} 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = { onType(t) })
+        }
+        DropdownMenuItem(text = { Text("위로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, onClick = onUp)
+        DropdownMenuItem(text = { Text("아래로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, onClick = onDown)
+        DropdownMenuItem(text = { Text("아래에 끼워 넣기") }, leadingIcon = { Icon(Icons.Outlined.VerticalAlignBottom, null) }, onClick = onInsertBelow)
+        HorizontalDivider(color = Cv.colors.hairline)
+        DropdownMenuItem(
+            text = { Text("지우기", color = cs.error) },
+            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = cs.error) },
+            onClick = onDelete,
+        )
+    }
+}
+
+/** 빈 장: 무엇부터 하면 되는지. */
+@Composable
+private fun EmptyEditor(characters: List<WikiPage>, readOnly: Boolean, modifier: Modifier) {
+    val only = characters.singleOrNull()?.title
+    val body = when {
+        readOnly -> "읽기 전용 프로젝트라 쓸 수 없어요."
+        only != null -> "인물이 $only 한 명이라 화자는 ${only.josa("으로", "로")} 정해져 있어요.\n장면으로 시작하려면 아래의 「장면」을 누르세요."
+        characters.isEmpty() -> "아래 입력란에 쓰고 보내기를 누르세요.\n화자는 프로필을 눌러 「새 인물…」로 바로 만들 수 있어요."
+        else -> "아래 입력란에 쓰고 보내기를 누르세요.\n프로필을 누르면 화자를 바꿀 수 있어요."
+    }
+    Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("첫 블록을 써 보세요", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Spacer(Modifier.heightIn(min = 8.dp))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ReadOnlyBar() {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Text(
+            "읽기 전용 프로젝트예요. 이 버전에서는 고칠 수 없어요.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+        )
+    }
+}
+
+/** 끼워 넣기 막대에 보일 짧은 글. */
+private fun preview(b: Block, pages: Map<String, WikiPage>): String {
+    val t = lastLine(b, pages.mapValues { it.value.title })
+    return if (t.length > 18) t.take(18) + "…" else t
+}
+
