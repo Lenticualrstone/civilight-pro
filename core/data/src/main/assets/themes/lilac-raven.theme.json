@@ -188,7 +188,7 @@
     "default": true
   },
   "palette": {
-    "$description": "강조 층 — 캐릭터 색 2개(주 바이올렛 + 표식 금색)만. 바탕·선·글자는 mono-ink의 회색을 그대로 쓴다",
+    "$description": "탐정 캐릭터 그림에서 뽑은 강조 계열 여섯(2026-12-08 시안 10 「나」, 사용자 선택). 각 색은 한 가지 일만 — 보라 = 지금 · 나의 동작, 남보라 = 이어짐 · 참조, 금 = 표식 · 장식, 라일락 = 보조 정보, 은 = 메타, 발광 = 순간 · 쓰는 중. 바탕 · 선 · 글자 · 넓은 버튼은 mono-ink 그대로. 근거 research/multi-accent.md",
     "gray": {
       "light": {
         "1": {
@@ -320,82 +320,151 @@
         "3": {
           "$type": "color",
           "$value": "#F1EEFB",
-          "$description": "선택 표시 옅은 바탕"
+          "$description": "고른 노드 · 지금 화자 옅은 면"
         },
         "9": {
           "$type": "color",
           "$value": "#4B3AA6",
-          "$description": "조끼 안감·붓질의 바이올렛 — 주색"
+          "$description": "조끼 안감 바이올렛 — 지금 · 나의 동작"
         },
         "11": {
           "$type": "color",
-          "$value": "#2E2075",
-          "$description": "옅은 바탕 위 바이올렛 글자"
+          "$value": "#2E2075"
         }
       },
       "dark": {
         "3": {
           "$type": "color",
-          "$value": "#251F3D",
-          "$description": "선택 표시 옅은 바탕"
+          "$value": "#251F3D"
         },
         "9": {
           "$type": "color",
-          "$value": "#C4B8F4",
-          "$description": "어두운 바탕 위 주색(라일락)"
+          "$value": "#C4B8F4"
         },
         "11": {
           "$type": "color",
-          "$value": "#E6E0FF",
-          "$description": "옅은 바탕 위 글자"
+          "$value": "#E6E0FF"
         },
         "on": {
           "$type": "color",
-          "$value": "#1E1A36",
-          "$description": "주색 위 글자"
+          "$value": "#1E1A36"
         }
       },
       "glow": {
         "$type": "color",
         "$value": "#6B64BE",
-        "$description": "빛나는 구슬 — 순간 발광에만"
+        "$description": "순간 발광 그라디언트 중간색"
+      }
+    },
+    "glowViolet": {
+      "light": {
+        "$type": "color",
+        "$value": "#6C46C4",
+        "$description": "떠 있는 구슬 속 — 「쓰는 중」 구슬 · 순간 발광. 추가 설정화 받으면 다시 맞춤"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#8F72E6"
+      }
+    },
+    "indigo": {
+      "light": {
+        "$type": "color",
+        "$value": "#3A4A8C",
+        "$description": "배경 꽃잎 · 밤의 남보라 — 링크 · 각주 · 관계 이름"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#8FB2F2"
+      },
+      "tintLight": {
+        "$type": "color",
+        "$value": "#ECEEF7",
+        "$description": "링크를 누르는 동안의 옅은 면"
+      },
+      "tintDark": {
+        "$type": "color",
+        "$value": "#1E2333"
+      }
+    },
+    "lilac": {
+      "light": {
+        "$type": "color",
+        "$value": "#6E6491",
+        "$description": "라일락 은빛 머리칼 — 보조 정보 · 띠 위 아이콘"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#BDB6CF"
+      },
+      "tintLight": {
+        "$type": "color",
+        "$value": "#EFECF6",
+        "$description": "고른 칩 · 고른 목록 행 옅은 면"
+      },
+      "tintDark": {
+        "$type": "color",
+        "$value": "#24212E"
+      }
+    },
+    "silver": {
+      "light": {
+        "$type": "color",
+        "$value": "#6F727A",
+        "$description": "지팡이 · 벨트 금속의 은 — 시각 · 분량 같은 메타"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#ADB0B7"
       }
     },
     "gold": {
       "light": {
         "$type": "color",
-        "$value": "#B38C5F",
-        "$description": "금장 액자 — 표식(북마크·별표) 전용"
+        "$value": "#76685A",
+        "$description": "소매 · 권총 · 견장 금속의 회갈색 금(브러시드 메탈 색만, 광택 없음) — 글자 · 아이콘"
+      },
+      "lineLight": {
+        "$type": "color",
+        "$value": "#A08F7C",
+        "$description": "금 머리카락 선 · 액자"
       },
       "dark": {
         "$type": "color",
-        "$value": "#D8BC8E"
+        "$value": "#C2AE98"
+      },
+      "lineDark": {
+        "$type": "color",
+        "$value": "#A08F7C"
+      },
+      "tintLight": {
+        "$type": "color",
+        "$value": "#F4F1EA",
+        "$description": "인포박스 머리 옅은 면"
+      },
+      "tintDark": {
+        "$type": "color",
+        "$value": "#262319"
       },
       "onLight": {
         "$type": "color",
-        "$value": "#1A1A1A"
+        "$value": "#FCFCFC"
       },
       "onDark": {
         "$type": "color",
         "$value": "#2B200E"
       }
     },
-    "reserve": {
-      "$description": "원본에서 뽑았지만 쓰지 않는 색 (강조 최대 2개 규칙)",
-      "indigoNight": {
+    "band": {
+      "selLight": {
         "$type": "color",
-        "$value": "#293C86",
-        "$description": "배경 꽃잎의 남보라"
+        "$value": "#3A3842",
+        "$description": "검은 띠 위 지금 항목 옅은 면(보라 16%)"
       },
-      "hairLight": {
+      "selDark": {
         "$type": "color",
-        "$value": "#CDC3D8",
-        "$description": "라일락 머리칼"
-      },
-      "hairShade": {
-        "$type": "color",
-        "$value": "#9F98B3",
-        "$description": "머리칼 그늘"
+        "$value": "#D7D5E4",
+        "$description": "흰 띠 위 지금 항목 옅은 면(보라 14%)"
       }
     }
   },
@@ -430,12 +499,11 @@
       },
       "tertiary": {
         "$type": "color",
-        "$value": "#B38C5F",
-        "$description": "표식 전용: 북마크·별표·고정"
+        "$value": "#76685A"
       },
       "onTertiary": {
         "$type": "color",
-        "$value": "#1A1A1A"
+        "$value": "#FCFCFC"
       },
       "background": {
         "$type": "color",
@@ -487,12 +555,67 @@
       },
       "accent": {
         "$type": "color",
-        "$value": "#4B3AA6",
-        "$description": "강조 전용(작은 곳만): 링크 · 각주 번호 · 화자 링 · 보낸 직후 표시. 주 버튼 · 선택 · 켜진 상태는 먹(mono-ink의 primary)"
+        "$value": "#4B3AA6"
       },
       "onAccent": {
         "$type": "color",
         "$value": "#fcfcfc"
+      },
+      "accentContainer": {
+        "$type": "color",
+        "$value": "#F1EEFB"
+      },
+      "link": {
+        "$type": "color",
+        "$value": "#3A4A8C"
+      },
+      "linkContainer": {
+        "$type": "color",
+        "$value": "#ECEEF7"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "#6E6491"
+      },
+      "subtleContainer": {
+        "$type": "color",
+        "$value": "#EFECF6"
+      },
+      "meta": {
+        "$type": "color",
+        "$value": "#6F727A"
+      },
+      "glow": {
+        "$type": "color",
+        "$value": "#6C46C4"
+      },
+      "markLine": {
+        "$type": "color",
+        "$value": "#A08F7C"
+      },
+      "markContainer": {
+        "$type": "color",
+        "$value": "#F4F1EA"
+      },
+      "accentOnBand": {
+        "$type": "color",
+        "$value": "#C4B8F4"
+      },
+      "linkOnBand": {
+        "$type": "color",
+        "$value": "#8FB2F2"
+      },
+      "markOnBand": {
+        "$type": "color",
+        "$value": "#C2AE98"
+      },
+      "subtleOnBand": {
+        "$type": "color",
+        "$value": "#BDB6CF"
+      },
+      "bandSelection": {
+        "$type": "color",
+        "$value": "#3A3842"
       }
     },
     "dark": {
@@ -525,8 +648,7 @@
       },
       "tertiary": {
         "$type": "color",
-        "$value": "#D8BC8E",
-        "$description": "표식 전용: 북마크·별표·고정"
+        "$value": "#C2AE98"
       },
       "onTertiary": {
         "$type": "color",
@@ -582,12 +704,67 @@
       },
       "accent": {
         "$type": "color",
-        "$value": "#C4B8F4",
-        "$description": "강조 전용(작은 곳만): 링크 · 각주 번호 · 화자 링 · 보낸 직후 표시. 주 버튼 · 선택 · 켜진 상태는 먹(mono-ink의 primary)"
+        "$value": "#C4B8F4"
       },
       "onAccent": {
         "$type": "color",
         "$value": "#1E1A36"
+      },
+      "accentContainer": {
+        "$type": "color",
+        "$value": "#251F3D"
+      },
+      "link": {
+        "$type": "color",
+        "$value": "#8FB2F2"
+      },
+      "linkContainer": {
+        "$type": "color",
+        "$value": "#1E2333"
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "#BDB6CF"
+      },
+      "subtleContainer": {
+        "$type": "color",
+        "$value": "#24212E"
+      },
+      "meta": {
+        "$type": "color",
+        "$value": "#ADB0B7"
+      },
+      "glow": {
+        "$type": "color",
+        "$value": "#8F72E6"
+      },
+      "markLine": {
+        "$type": "color",
+        "$value": "#A08F7C"
+      },
+      "markContainer": {
+        "$type": "color",
+        "$value": "#262319"
+      },
+      "accentOnBand": {
+        "$type": "color",
+        "$value": "#4B3AA6"
+      },
+      "linkOnBand": {
+        "$type": "color",
+        "$value": "#3A4A8C"
+      },
+      "markOnBand": {
+        "$type": "color",
+        "$value": "#76685A"
+      },
+      "subtleOnBand": {
+        "$type": "color",
+        "$value": "#6E6491"
+      },
+      "bandSelection": {
+        "$type": "color",
+        "$value": "#D7D5E4"
       }
     }
   },
@@ -621,5 +798,5 @@
       }
     }
   },
-  "$description": "mono-ink 위에 덮어쓰는 역할은 강조(accent · onAccent, 보라)와 표식(tertiary · onTertiary, 금)뿐. 주 버튼 · 선택 · 면 · 선 · 글자는 흑백 그대로(2026-12-08 사용자: 검정 · 하양이 주색, 회색(은색) · 보라 · 금은 보조 · 강조)"
+  "$description": "mono-ink 위에 덮어쓰는 강조 역할(2026-12-08 시안 10 「나」 확정). 주 버튼 · 넓은 면 · 선 · 글자는 흑백 그대로(primary = 먹). 강조는 선 · 점 · 글자 · 작은 아이콘과 고른 것의 옅은 면에만."
 }

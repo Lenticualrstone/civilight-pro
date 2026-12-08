@@ -40,9 +40,34 @@ data class ColorRoles(
     val inverseSurface: Long,
     val inverseOnSurface: Long,
     val inversePrimary: Long,
-    /** 강조색(링크 · 각주 번호 · 화자 링처럼 작은 곳만). 없으면 [primary]. 주 버튼 · 선택은 [primary]. */
+    /** 보라 = 지금 · 나의 동작(보내기 · 지금 화자 링 · 고른 것 · 켜진 상태). 없으면 [primary]. 넓은 주 버튼은 [primary](먹). */
     val accent: Long = primary,
     val onAccent: Long = onPrimary,
+    /** 고른 것의 옅은 면(고른 노드 · 지금 화자). */
+    val accentContainer: Long = primaryContainer,
+    /** 남보라 = 이어짐 · 참조(링크 · 각주 번호 · 관계 이름). */
+    val link: Long = accent,
+    /** 링크를 누르는 동안의 옅은 면. */
+    val linkContainer: Long = surfaceContainer,
+    /** 라일락 = 보조 정보(머리말 · 분류 칩). */
+    val subtle: Long = onSurfaceVariant,
+    /** 고른 칩 · 고른 목록 행의 옅은 면. */
+    val subtleContainer: Long = surfaceContainer,
+    /** 은 = 메타(시각 · 분량). */
+    val meta: Long = onSurfaceVariant,
+    /** 발광 = 순간 · 「쓰는 중」 구슬. */
+    val glow: Long = accent,
+    /** 금 머리카락 선 · 액자. 금 글자 · 아이콘은 [tertiary]. */
+    val markLine: Long = tertiary,
+    /** 인포박스 머리 같은 금의 옅은 면. */
+    val markContainer: Long = surfaceContainer,
+    /** 반대 색 띠(사이드 패널 · 장면 블록) 위의 강조. */
+    val accentOnBand: Long = inversePrimary,
+    val linkOnBand: Long = inversePrimary,
+    val markOnBand: Long = inverseOnSurface,
+    val subtleOnBand: Long = inverseOnSurface,
+    /** 띠 위 지금 항목의 옅은 면. */
+    val bandSelection: Long = inverseSurface,
 )
 
 /** 모서리(dp). */

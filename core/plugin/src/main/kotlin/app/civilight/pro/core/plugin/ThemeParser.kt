@@ -90,7 +90,25 @@ object ThemeParser {
             inversePrimary = c("inversePrimary", "primary"),
             accent = c("accent", "primary"),
             onAccent = c("onAccent", "onPrimary"),
-        )
+        ).let { r ->
+            fun opt(name: String, fallback: Long): Long = o.color(name) ?: fallback
+            r.copy(
+                accentContainer = opt("accentContainer", r.primaryContainer),
+                link = opt("link", r.accent),
+                linkContainer = opt("linkContainer", r.surfaceContainer),
+                subtle = opt("subtle", r.onSurfaceVariant),
+                subtleContainer = opt("subtleContainer", r.surfaceContainer),
+                meta = opt("meta", r.onSurfaceVariant),
+                glow = opt("glow", r.accent),
+                markLine = opt("markLine", r.tertiary),
+                markContainer = opt("markContainer", r.surfaceContainer),
+                accentOnBand = opt("accentOnBand", r.inversePrimary),
+                linkOnBand = opt("linkOnBand", r.inversePrimary),
+                markOnBand = opt("markOnBand", r.inverseOnSurface),
+                subtleOnBand = opt("subtleOnBand", r.inverseOnSurface),
+                bandSelection = opt("bandSelection", r.inverseSurface),
+            )
+        }
     }
 
     /** "#RRGGBB" 또는 "#AARRGGBB" → ARGB. */

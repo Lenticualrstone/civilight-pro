@@ -37,11 +37,37 @@ data class CvColors(
     /** 강조(보라 등): 링크 · 각주 번호 · 화자 링 · 순간 표시처럼 작은 곳만. 주 버튼 · 선택은 colorScheme.primary(먹). */
     val accent: Color,
     val onAccent: Color,
+    /** 고른 것의 옅은 면(보라 계열). */
+    val accentContainer: Color,
+    /** 남보라: 링크 · 각주 번호 · 관계 이름. */
+    val link: Color,
+    /** 링크를 누르는 동안의 옅은 면. */
+    val linkContainer: Color,
+    /** 라일락: 머리말 · 분류 칩 같은 보조 정보. */
+    val subtle: Color,
+    /** 고른 칩 · 고른 목록 행의 옅은 면. */
+    val subtleContainer: Color,
+    /** 은: 시각 · 분량 같은 메타. */
+    val meta: Color,
+    /** 발광: 순간 표시와 「쓰는 중」 구슬. */
+    val glow: Color,
+    /** 금: 표식 · 장식 글자와 아이콘. */
     val mark: Color,
     val onMark: Color,
+    /** 금 머리카락 선 · 액자. */
+    val markLine: Color,
+    /** 금의 옅은 면(인포박스 머리). */
+    val markContainer: Color,
     val band: Color,
     val onBand: Color,
     val onBandVariant: Color,
+    /** 띠 위 강조: 지금 항목 · 링크 · 장 번호 · 아이콘. */
+    val accentOnBand: Color,
+    val linkOnBand: Color,
+    val markOnBand: Color,
+    val subtleOnBand: Color,
+    /** 띠 위 지금 항목의 옅은 면. */
+    val bandSelection: Color,
     val hairline: Color,
     val dark: Boolean,
 )
@@ -169,10 +195,15 @@ fun CivilightTheme(tokens: ThemeTokens, dark: Boolean, content: @Composable () -
     val cv = remember(tokens, dark) {
         val c = { v: Long -> Color(v.toInt()) }
         CvColors(
-            accent = c(roles.accent), onAccent = c(roles.onAccent),
-            mark = c(roles.tertiary), onMark = c(roles.onTertiary),
+            accent = c(roles.accent), onAccent = c(roles.onAccent), accentContainer = c(roles.accentContainer),
+            link = c(roles.link), linkContainer = c(roles.linkContainer),
+            subtle = c(roles.subtle), subtleContainer = c(roles.subtleContainer),
+            meta = c(roles.meta), glow = c(roles.glow),
+            mark = c(roles.tertiary), onMark = c(roles.onTertiary), markLine = c(roles.markLine), markContainer = c(roles.markContainer),
             band = c(roles.inverseSurface), onBand = c(roles.inverseOnSurface),
             onBandVariant = c(roles.inverseOnSurface).copy(alpha = 0.68f),
+            accentOnBand = c(roles.accentOnBand), linkOnBand = c(roles.linkOnBand),
+            markOnBand = c(roles.markOnBand), subtleOnBand = c(roles.subtleOnBand), bandSelection = c(roles.bandSelection),
             hairline = c(roles.outlineVariant), dark = dark,
         )
     }
