@@ -19,7 +19,27 @@ data class ProjectMeta(
     val lastChapterId: String? = null,
     /** 마지막으로 연 시각(서재 정렬 · 이어 쓰기). */
     val openedAt: Long = 0,
+    /** 표지: 사진(자른 것) 또는 아이콘 + 색. null이면 제목 첫 글자. */
+    val cover: Portrait? = null,
 )
+
+/**
+ * 표지 · 프로필 그림 하나. 사진과 아이콘 중 하나.
+ * - [image]: 프로젝트 안 경로 `media/<sha256>.webp` (앱에서 자르고 다듬은 결과만 저장).
+ * - [icon]: 아이콘 키 ([CategoryIcon]과 같은 이름표) — [image]가 없을 때.
+ * - [color]: 아이콘 바탕색 키 ([PortraitColor]) — 테마와 어울리는 절제된 색만.
+ */
+@Serializable
+data class Portrait(
+    val image: String? = null,
+    val icon: String? = null,
+    val color: String? = null,
+)
+
+/** 아이콘 바탕색: 원색 대신 먹 · 옅은 톤만 (「조용한 잉크」). 값은 라이트/다크에서 화면이 정한다. */
+object PortraitColor {
+    val All = listOf("ink", "violet", "plum", "rose", "amber", "olive", "teal", "slate")
+}
 
 /**
  * 위키 분류. 코드가 아니라 데이터(이름 · 아이콘)다.
@@ -77,6 +97,8 @@ data class WikiPage(
     val relations: List<Relation> = emptyList(),
     val archived: Boolean = false,
     val updatedAt: Long = 0,
+    /** 프로필(카드 · 대사 아바타): 사진 또는 아이콘 + 색. null이면 이름 첫 글자. */
+    val portrait: Portrait? = null,
 )
 
 @Serializable

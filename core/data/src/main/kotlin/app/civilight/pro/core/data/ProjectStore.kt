@@ -40,6 +40,7 @@ class ProjectStore internal constructor(
     private val _save = MutableStateFlow(SaveState.Saved)
     private val _loaded = MutableStateFlow(false)
     private val blockFlows = mutableMapOf<String, MutableStateFlow<List<Block>>>()
+    private val blockLoaded = mutableMapOf<String, MutableStateFlow<Boolean>>()
 
     /** null = 아직 읽는 중. */
     val meta: StateFlow<ProjectMeta?> = _meta.asStateFlow()
@@ -56,10 +57,14 @@ class ProjectStore internal constructor(
     init {
         scope.launch(Io) {
             runCatching {
-                _meta.value = folder.readProject()
-                _pages.value = folder.readPages()
-                _chapters.value = folder.readChapters()
-                _map.value = folder.readMap()
+                // 읽기 전에 만든 것(드묾)은 버리지 않고 합친다.
+                val meta = folder.readProject()
+                val pages = folder.readPages()
+                val chapters = folder.readChapters()
+                _meta.value = _meta.value ?: meta
+                _pages.update { cur -> pages.filter { p -> cur.none { it.id == p.id } } + cur }
+                _chapters.update { cur -> (chapters.filter { c -> cur.none { it.id == c.id } } + cur).sortedBy { it.index } }
+                _map.value = _map.value ?: folder.readMap()
             }
             _loaded.value = true
         }
@@ -73,9 +78,9 @@ class ProjectStore internal constructor(
         }
     }
 
-    private fun touch(change: (ProjectMeta) -> ProjectMeta = { it }) {
+    private fun touch(bumpUpdated: Boolean = true, change: (ProjectMeta) -> ProjectMeta = { it }) {
         val m = _meta.value ?: return
-        val next = change(m).copy(updatedAt = System.currentTimeMillis())
+        val next = change(m).let { if (bumpUpdated) it.copy(updatedAt = System.currentTimeMillis()) else it }
         _meta.value = next
         repo.onMetaChanged(next)
         persist { writeProject(next) }
@@ -84,11 +89,11 @@ class ProjectStore internal constructor(
     // ── 프로젝트 ─────────────────────────────────────────
     suspend fun updateMeta(change: (ProjectMeta) -> ProjectMeta) {
         awaitLoaded()
-        touch(change)
+        touch(change = change)
     }
 
     /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). */
-    fun markOpened() = touch { it.copy(openedAt = System.currentTimeMillis()) }
+    fun markOpened() = touch(bumpUpdated = false) { it.copy(openedAt = System.currentTimeMillis()) }
 
     fun setLogline(title: String, logline: String) = touch { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline.trim()) }
 
@@ -139,9 +144,12 @@ class ProjectStore internal constructor(
         val touched = _pages.value.filter { o -> o.affiliation == id || o.relations.any { it.to == id } }
             .map { o -> o.copy(affiliation = o.affiliation.takeIf { it != id }, relations = o.relations.filter { it.to != id }) }
         _pages.update { list -> list.map { o -> touched.firstOrNull { it.id == o.id } ?: o } }
+        val chs = _chapters.value.filter { id in it.speakers }.map { it.copy(speakers = it.speakers - id) }
+        if (chs.isNotEmpty()) _chapters.update { l -> l.map { c -> chs.firstOrNull { it.id == c.id } ?: c } }
         persist {
             deletePage(p)
             touched.forEach { writePage(it) }
+            chs.forEach { writeChapter(it) }
         }
         touch()
     }
@@ -189,17 +197,30 @@ class ProjectStore internal constructor(
         touch { m -> m.copy(lastChapterId = m.lastChapterId.takeIf { it != id } ?: _chapters.value.firstOrNull { !it.archived }?.id) }
     }
 
-    /** 장의 블록. 처음 부를 때 디스크에서 읽는다. */
+    private fun loadedFlow(chapterId: String) = synchronized(blockFlows) { blockLoaded.getOrPut(chapterId) { MutableStateFlow(false) } }
+
+    /** 장의 블록. 처음 부를 때 디스크에서 읽는다. 다 읽었는지는 [blocksLoaded]. */
     fun blocks(chapterId: String): StateFlow<List<Block>> = synchronized(blockFlows) {
         blockFlows.getOrPut(chapterId) {
             MutableStateFlow<List<Block>>(emptyList()).also { flow ->
                 scope.launch(Io) {
                     awaitLoadedBlocking()
-                    chapter(chapterId)?.let { flow.value = folder.readBlocks(it) }
+                    // 읽기 전에 추가된 블록이 있으면 뒤에 합친다(덮어쓰지 않음).
+                    chapter(chapterId)?.let { c ->
+                        val read = folder.readBlocks(c)
+                        flow.update { cur -> read + cur.filter { b -> read.none { it.id == b.id } } }
+                    }
+                    loadedFlow(chapterId).value = true
                 }
             }
         }
     }.asStateFlow()
+
+    /** 장의 블록을 디스크에서 다 읽었으면 true. 그 전에는 쓰지 않는다(빈 목록으로 덮어쓰기 방지). */
+    fun blocksLoaded(chapterId: String): StateFlow<Boolean> {
+        blocks(chapterId)
+        return loadedFlow(chapterId).asStateFlow()
+    }
 
     private fun writeBlocks(chapterId: String, blocks: List<Block>) {
         val flow = synchronized(blockFlows) { blockFlows.getOrPut(chapterId) { MutableStateFlow(emptyList()) } }
@@ -207,7 +228,12 @@ class ProjectStore internal constructor(
         val c = chapter(chapterId) ?: return
         val updated = c.copy(order = blocks.map { it.id }, updatedAt = System.currentTimeMillis())
         _chapters.update { list -> list.map { if (it.id == c.id) updated else it } }
-        persist { writeBlocks(chapterId, blocks); writeChapter(updated) }
+        // 디스크에는 쓰는 순간의 목록을 쓴다(첫 읽기와 합쳐진 뒤의 값).
+        persist {
+            val now = flow.value
+            writeBlocks(chapterId, now)
+            writeChapter((chapter(chapterId) ?: updated).copy(order = now.map { it.id }))
+        }
         touch { it.copy(lastChapterId = chapterId) }
     }
 
@@ -228,7 +254,23 @@ class ProjectStore internal constructor(
     }
 
     fun updateBlock(chapterId: String, block: Block) {
-        writeBlocks(chapterId, blocks(chapterId).value.map { if (it.id == block.id) block else it })
+        val b = if (block.type == BlockType.Dialogue) block else block.copy(speaker = null)
+        writeBlocks(chapterId, blocks(chapterId).value.map { if (it.id == b.id) b else it })
+        val sp = b.speaker
+        if (b.type == BlockType.Dialogue && sp != null) chapter(chapterId)?.let { c ->
+            if (sp !in c.speakers) {
+                val updated = c.copy(speakers = c.speakers + sp)
+                _chapters.update { l -> l.map { if (it.id == c.id) updated else it } }
+                persist { writeChapter(updated) }
+            }
+        }
+    }
+
+    /** 블록을 id 그대로 [index] 자리에 넣는다(지우기 되돌리기 등). 같은 id가 있으면 바꾼다. */
+    fun insertBlock(chapterId: String, block: Block, index: Int) {
+        val list = blocks(chapterId).value.filter { it.id != block.id }.toMutableList()
+        list.add(index.coerceIn(0, list.size), block)
+        writeBlocks(chapterId, list)
     }
 
     fun deleteBlock(chapterId: String, blockId: String) {

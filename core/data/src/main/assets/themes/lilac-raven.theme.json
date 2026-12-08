@@ -178,8 +178,8 @@
     "id": "pro.civilight.theme.lilac-raven",
     "type": "theme",
     "name": {
-      "ko": "라일락 레이븐",
-      "en": "Lilac Raven"
+      "ko": "탐정",
+      "en": "Detective"
     },
     "version": "1.0.0",
     "minAppSchema": 1,

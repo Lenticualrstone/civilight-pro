@@ -30,6 +30,10 @@ class ProjectRepository internal constructor(
     /** 최근에 연 순서. 보관한 것도 들어 있다([ProjectMeta.archived]). */
     val projects: StateFlow<List<ProjectMeta>> = _projects.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+    /** 서재 목록을 처음 다 읽었으면 true (첫 실행 안내 깜빡임 방지). */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     private val stores = mutableMapOf<String, ProjectStore>()
 
     init {
@@ -42,6 +46,7 @@ class ProjectRepository internal constructor(
             if (f.exists()) runCatching { f.readProject() }.getOrNull() else null
         }.orEmpty()
         _projects.value = list.sortedByDescending { maxOf(it.openedAt, it.updatedAt) }
+        _loaded.value = true
     }
 
     internal fun onMetaChanged(meta: ProjectMeta) {
