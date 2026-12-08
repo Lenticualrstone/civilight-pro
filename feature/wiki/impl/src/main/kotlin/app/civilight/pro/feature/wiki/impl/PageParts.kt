@@ -66,6 +66,10 @@ internal class PageEnv(
     val editing: Boolean,
     val draft: PageDraft,
     val open: (String) -> Unit,
+    /** 프로필 그림을 읽을 저장소. */
+    val store: app.civilight.pro.core.data.ProjectStore,
+    /** 프로필 고르기 열기(읽기 전용이면 null). */
+    val onEditPortrait: (() -> Unit)?,
 )
 
 // ─────────────────────────── 머리 ───────────────────────────
@@ -75,8 +79,10 @@ internal class PageEnv(
 internal fun PageHeader(env: PageEnv) {
     val p = env.page
     val cs = MaterialTheme.colorScheme
-    if (!env.editing) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (!env.editing) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        // 프로필이 있을 때만 보인다(없으면 글만).
+        if (p.portrait != null) HeaderPortrait(p, env.store, 72.dp, onEdit = null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(p.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
             val aff = p.affiliation?.let { env.byId[it] }
@@ -99,6 +105,7 @@ internal fun PageHeader(env: PageEnv) {
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            env.onEditPortrait?.let { PortraitEditRow(p, env.store, it) }
             OutlinedTextField(
                 value = p.title,
                 onValueChange = { v -> env.draft.edit(typing = true) { it.copy(title = v) } },

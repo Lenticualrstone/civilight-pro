@@ -73,7 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import app.civilight.pro.core.designsystem.Avatar
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.Hairline
@@ -218,7 +217,7 @@ private fun InputRow(
             ) {
                 Crossfade(sideMode, animationSpec = cvTween(reduced, EditorMotion.Swap), label = "side") { side ->
                     if (side == BlockType.Direction) AttachButton(onAttachClick)
-                    else SpeakerButton(speakerName, state.speakerSwitches, onSpeakerClick)
+                    else SpeakerButton(state.speaker, speakerName, state.speakerSwitches, onSpeakerClick)
                 }
                 speakerMenu()
             }
@@ -239,7 +238,7 @@ private fun InputRow(
 
 /** 화자 프로필 버튼. 화자가 바뀌면 바이올렛 링이 한 번(0.9초) 퍼진다. 동작 줄이기면 없음. */
 @Composable
-private fun SpeakerButton(name: String?, switches: Int, onClick: () -> Unit) {
+private fun SpeakerButton(speakerId: String?, name: String?, switches: Int, onClick: () -> Unit) {
     val reduced = Cv.reducedMotion
     val ring = remember { Animatable(0f) }
     val primary = MaterialTheme.colorScheme.primary
@@ -269,7 +268,7 @@ private fun SpeakerButton(name: String?, switches: Int, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "화자 바꾸기 (지금 ${name ?: NoName})" },
         contentAlignment = Alignment.Center,
-    ) { Avatar(name ?: "", size = 40.dp) }
+    ) { SpeakerAvatar(speakerId, name, size = 40.dp) }
 }
 
 @Composable

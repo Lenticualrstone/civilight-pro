@@ -191,7 +191,7 @@ internal fun OverviewContent(key: OverviewKey) {
                 ) {
                     if (readOnly) item(key = "ro") { ReadOnlyNotice(Modifier.padding(bottom = 12.dp)) }
                     item(key = "head") {
-                        ProjectHeader(m, editable = !readOnly, onSave = { t, l -> store.setLogline(t, l) })
+                        ProjectHeader(m, store, wide, editable = !readOnly, onSave = { t, l -> store.setLogline(t, l) })
                     }
                     item(key = "find") {
                         SearchField(
@@ -255,8 +255,17 @@ private fun LazyListScope.body(
 
 // ─────────────────────────── 머리: 제목 · 한 줄 소개 ───────────────────────────
 @Composable
-private fun ProjectHeader(meta: ProjectMeta, editable: Boolean, onSave: (title: String, logline: String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun ProjectHeader(meta: ProjectMeta, store: ProjectStore, wide: Boolean, editable: Boolean, onSave: (title: String, logline: String) -> Unit) {
+    // 표지(16:9)를 제목 왼쪽에. 누르면 표지 고르기.
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        OverviewCover(meta, store, editable, Modifier.width(if (wide) 192.dp else 112.dp).padding(top = 6.dp))
+        ProjectTitle(meta, editable, onSave, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ProjectTitle(meta: ProjectMeta, editable: Boolean, onSave: (title: String, logline: String) -> Unit, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         InlineEdit(
             value = meta.title,
             editable = editable,

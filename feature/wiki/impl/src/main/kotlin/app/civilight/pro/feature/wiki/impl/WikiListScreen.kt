@@ -154,6 +154,7 @@ internal fun WikiListScreen(key: WikiKey) {
                         icon = categories.iconOf(p.kind),
                         kindName = categories.nameOf(p.kind),
                         affiliation = p.affiliation?.let { byId[it] }?.title,
+                        store = store,
                         onClick = { nav.go(PageKey(key.projectId, p.id)) },
                     )
                 }
@@ -179,11 +180,14 @@ internal fun WikiListScreen(key: WikiKey) {
 
 /** 위키 카드: 분류 아이콘 · 제목(명조) · 한 줄 설명 · 소속. 높이를 맞추려고 줄 수를 고정한다. */
 @Composable
-private fun WikiCard(page: WikiPage, icon: String, kindName: String, affiliation: String?, onClick: () -> Unit) {
+private fun WikiCard(page: WikiPage, icon: String, kindName: String, affiliation: String?, store: app.civilight.pro.core.data.ProjectStore, onClick: () -> Unit) {
     CvCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CategoryBadge(icon, 32.dp)
+                // 프로필이 있으면 그것(원), 없으면 분류 아이콘.
+                val portrait = page.portrait
+                if (portrait != null) app.civilight.pro.core.ui.PortraitView(portrait, page.title, store, size = 32.dp)
+                else CategoryBadge(icon, 32.dp)
                 Spacer(Modifier.size(8.dp))
                 Text(kindName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

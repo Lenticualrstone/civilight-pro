@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -312,6 +313,9 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         blocks.firstOrNull { it.id == a }?.let { "「${preview(it, pageById)}」 아래에 끼워 넣는 중" }
     }
 
+    // 화자 아바타가 인물 문서의 프로필(사진 · 아이콘)을 찾도록 깔아 둔다.
+    val speakerPortraits = remember(store, pageById) { SpeakerPortraits(store, pageById) }
+    CompositionLocalProvider(LocalSpeakerPortraits provides speakerPortraits) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side: Dp = max(16.dp, (maxWidth - ReadingWidth) / 2)
         Scaffold(
@@ -410,6 +414,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                 }
             }
         }
+    }
     }
 
     if (attach) DocumentPickerSheet(

@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvFab
 import app.civilight.pro.core.designsystem.CvIcons
@@ -196,20 +197,20 @@ internal fun CategoryContent(key: CategoryKey) {
                             }
                             flat && wide -> items(groups[0].direct.chunked(2), key = { it.first().id }) { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                                    pair.forEach { p -> Box(Modifier.weight(1f)) { DocRow(p, category, indent = false) { open(p) } } }
+                                    pair.forEach { p -> Box(Modifier.weight(1f)) { DocRow(p, category, indent = false, store = store) { open(p) } } }
                                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            flat -> items(groups[0].direct, key = { it.id }) { p -> DocRow(p, category, indent = false) { open(p) } }
+                            flat -> items(groups[0].direct, key = { it.id }) { p -> DocRow(p, category, indent = false, store = store) { open(p) } }
                             wide -> item(key = "columns") {
                                 // 펼친 화면: 묶음을 두 칸에 나눠 담는다(개수를 맞춰서).
                                 val (left, right) = splitBalanced(groups)
                                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                                    Column(Modifier.weight(1f)) { left.forEach { TierGroupView(it, category, open) } }
-                                    Column(Modifier.weight(1f)) { right.forEach { TierGroupView(it, category, open) } }
+                                    Column(Modifier.weight(1f)) { left.forEach { TierGroupView(it, category, store, open) } }
+                                    Column(Modifier.weight(1f)) { right.forEach { TierGroupView(it, category, store, open) } }
                                 }
                             }
-                            else -> items(groups, key = { "g-${it.head?.id ?: "none"}" }) { g -> TierGroupView(g, category, open) }
+                            else -> items(groups, key = { "g-${it.head?.id ?: "none"}" }) { g -> TierGroupView(g, category, store, open) }
                         }
                     }
                 }
@@ -239,13 +240,13 @@ private fun splitBalanced(groups: List<TierGroup>): Pair<List<TierGroup>, List<T
 }
 
 @Composable
-private fun TierGroupView(g: TierGroup, category: Category, open: (WikiPage) -> Unit) {
+private fun TierGroupView(g: TierGroup, category: Category, store: ProjectStore, open: (WikiPage) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         TierHeader(g.head, g.count, onClick = g.head?.let { h -> { open(h) } })
-        g.direct.forEach { DocRow(it, category, indent = false) { open(it) } }
+        g.direct.forEach { DocRow(it, category, indent = false, store = store) { open(it) } }
         g.subs.forEach { s ->
             SubHeader(s.head, s.items.size) { open(s.head) }
-            s.items.forEach { DocRow(it, category, indent = true) { open(it) } }
+            s.items.forEach { DocRow(it, category, indent = true, store = store) { open(it) } }
         }
     }
 }
@@ -320,7 +321,7 @@ private fun SubHeader(head: WikiPage, count: Int, onClick: () -> Unit) {
 
 /** 문서 한 줄: 첫 글자 표 · 이름 · 한 줄 설명. */
 @Composable
-internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, onClick: () -> Unit) {
+internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, store: ProjectStore? = null, onClick: () -> Unit) {
     Column(Modifier.padding(start = if (indent) 14.dp else 0.dp)) {
         Row(
             Modifier
@@ -331,7 +332,7 @@ internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, onClick
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Monogram(page.title, monoShapeOf(category.id))
+            PageThumb(page, category, store)
             Column(Modifier.weight(1f)) {
                 Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (page.subtitle.isNotBlank()) Text(

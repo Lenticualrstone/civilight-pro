@@ -50,7 +50,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import app.civilight.pro.core.designsystem.Avatar
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.ScriptText
@@ -181,7 +180,7 @@ private fun BlockBody(block: Block, speakerName: String?, resolveLink: (String) 
     val text = linkedText(block.text, resolveLink, onOpenLink)
     when (block.type) {
         BlockType.Dialogue -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            Avatar(speakerName ?: "", size = 36.dp)
+            SpeakerAvatar(block.speaker, speakerName, size = 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(speakerName ?: NoName, style = MaterialTheme.typography.labelLarge, color = if (speakerName == null) cs.onSurfaceVariant else cs.onSurface)
                 Box(
