@@ -1,7 +1,9 @@
 package app.civilight.pro.feature.settings.impl
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 
-@Composable fun SettingsScreen() { Text("설정") }
-@Composable fun AppIconScreen() { Text("앱 아이콘") }
+/** 설정: 밝기 · 테마 · 파일에서 테마 불러오기 · 앱 아이콘 · 정보. 서재와 사이드 패널 아래 「설정」에서 온다. */
+@Composable fun SettingsScreen() { SettingsContent() }
+
+/** 설정 › 앱 아이콘: 8개 격자 + 확인 대화상자. */
+@Composable fun AppIconScreen() { AppIconContent() }
