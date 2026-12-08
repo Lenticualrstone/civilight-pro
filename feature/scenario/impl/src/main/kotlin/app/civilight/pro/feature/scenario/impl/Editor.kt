@@ -155,11 +155,6 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         state.adoptDefaultSpeaker(def)
     }
 
-    // 「이어 쓰기」가 이 장을 열도록.
-    LaunchedEffect(loaded, cid) {
-        if (loaded && !readOnly && chapter != null && meta?.lastChapterId != cid) store.updateMeta { it.copy(lastChapterId = cid) }
-    }
-
     val listState = rememberLazyListState()
     val reversed = remember(blocks) { blocks.asReversed() }
     val scope = rememberCoroutineScope()
@@ -383,7 +378,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                         reverseLayout = true,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                     ) {
                         items(reversed, key = { it.id }, contentType = { it.type }) { b ->
                             BlockItem(

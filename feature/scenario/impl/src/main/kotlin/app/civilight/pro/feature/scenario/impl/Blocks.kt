@@ -115,7 +115,7 @@ internal fun BlockItem(
                 if (moment.value > 0f) drawRect(tint.copy(alpha = 0.16f * moment.value))
             }
             .then(if (selected) Modifier.border(1.5.dp, outline, RoundedCornerShape(12.dp)) else Modifier)
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 if (enabled) {
                     onLongClick("블록 메뉴") { onMenu(); true }
                     customActions = listOf(
