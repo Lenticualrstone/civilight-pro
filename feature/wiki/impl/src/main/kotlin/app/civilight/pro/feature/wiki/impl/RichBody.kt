@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.designsystem.Cv
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +34,7 @@ internal fun RichBody(
     onNote: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = Cv.colors.accent
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val open by rememberUpdatedState(onOpenPage)
     val note by rememberUpdatedState(onNote)

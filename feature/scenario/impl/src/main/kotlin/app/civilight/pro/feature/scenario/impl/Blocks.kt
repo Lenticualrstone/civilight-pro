@@ -101,8 +101,8 @@ internal fun BlockItem(
         if (reduced) { kotlinx.coroutines.delay(CvMotion.Moment.toLong()); moment.snapTo(0f) }
         else moment.animateTo(0f, androidx.compose.animation.core.tween(CvMotion.Moment, easing = CvMotion.Standard))
     }
-    val tint = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.primary
+    val tint = Cv.colors.accent
+    val outline = Cv.colors.accent
 
     Box(
         modifier
@@ -210,7 +210,7 @@ private fun BlockBody(block: Block, speakerName: String?, resolveLink: (String) 
 /** `[[이름]]` 중 찾을 수 있는 문서는 바이올렛 밑줄 링크(누르면 열림), 못 찾으면 그대로. */
 @Composable
 private fun linkedText(raw: String, resolve: (String) -> LinkTarget?, open: (LinkTarget) -> Unit): AnnotatedString {
-    val link = MaterialTheme.colorScheme.primary
+    val link = Cv.colors.accent
     if (!raw.contains("[[")) return AnnotatedString(raw)
     return remember(raw, resolve, link) {
         buildAnnotatedString {

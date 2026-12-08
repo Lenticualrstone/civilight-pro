@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.settings.impl
 
+import app.civilight.pro.core.designsystem.CvSegmented
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -33,9 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -225,16 +223,10 @@ internal fun SettingsContent() {
 @Composable
 private fun DarkModeSelector(current: DarkMode, onChange: (DarkMode) -> Unit) {
     val options = listOf(DarkMode.System to "시스템", DarkMode.Light to "라이트", DarkMode.Dark to "다크")
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        options.forEachIndexed { i, (mode, label) ->
-            SegmentedButton(
-                selected = current == mode,
-                onClick = { onChange(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(label) }
-        }
-    }
+    CvSegmented(
+        options.map { it.second }, options.indexOfFirst { it.first == current }, { onChange(options[it].first) },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp), itemHeight = 44.dp,
+    )
 }
 
 /** 테마 카드 격자. 스크롤 안에 있으므로 Lazy 격자 대신 줄 단위로 그린다. */

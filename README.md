@@ -2,7 +2,7 @@
 
 안드로이드 폴더블 기기에 최적화된 **세계관 구축 / 시나리오 제작** 앱.
 
-> 현재 단계: **0.1.0.0-Claude 프리릴리즈** (2026-12-08). 첫 작동판입니다. 에뮬레이터에서만 확인했습니다.
+> 현재 단계: **0.1.1.0-Claude 프리릴리즈** (2026-12-08). 에뮬레이터에서만 확인했습니다.
 
 - 설계 문서·디자인 시안·리서치·기록: [`civilight-pro-artifact`](https://github.com/Lenticualrstone/civilight-pro-artifact)
 - 에이전트 작업 지침: [`AGENTS.md`](AGENTS.md)

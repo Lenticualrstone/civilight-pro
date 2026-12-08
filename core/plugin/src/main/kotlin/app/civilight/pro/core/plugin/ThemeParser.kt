@@ -88,6 +88,8 @@ object ThemeParser {
             inverseSurface = c("inverseSurface"),
             inverseOnSurface = c("inverseOnSurface"),
             inversePrimary = c("inversePrimary", "primary"),
+            accent = c("accent", "primary"),
+            onAccent = c("onAccent", "onPrimary"),
         )
     }
 

@@ -34,6 +34,9 @@ import app.civilight.pro.core.model.ThemeTokens
  */
 @Immutable
 data class CvColors(
+    /** 강조(보라 등): 링크 · 각주 번호 · 화자 링 · 순간 표시처럼 작은 곳만. 주 버튼 · 선택은 colorScheme.primary(먹). */
+    val accent: Color,
+    val onAccent: Color,
     val mark: Color,
     val onMark: Color,
     val band: Color,
@@ -166,6 +169,7 @@ fun CivilightTheme(tokens: ThemeTokens, dark: Boolean, content: @Composable () -
     val cv = remember(tokens, dark) {
         val c = { v: Long -> Color(v.toInt()) }
         CvColors(
+            accent = c(roles.accent), onAccent = c(roles.onAccent),
             mark = c(roles.tertiary), onMark = c(roles.onTertiary),
             band = c(roles.inverseSurface), onBand = c(roles.inverseOnSurface),
             onBandVariant = c(roles.inverseOnSurface).copy(alpha = 0.68f),

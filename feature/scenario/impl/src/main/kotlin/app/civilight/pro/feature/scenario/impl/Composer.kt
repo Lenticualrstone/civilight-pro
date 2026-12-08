@@ -8,6 +8,7 @@
  */
 package app.civilight.pro.feature.scenario.impl
 
+import app.civilight.pro.core.designsystem.CvSegmented
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -45,9 +46,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -148,17 +146,7 @@ private fun ContextBar(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 @Composable
 private fun ModeBar(mode: BlockType, onSelect: (BlockType) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SingleChoiceSegmentedButtonRow(Modifier.width(216.dp)) {
-            Modes.forEachIndexed { i, m ->
-                SegmentedButton(
-                    selected = mode == m,
-                    onClick = { onSelect(m) },
-                    shape = SegmentedButtonDefaults.itemShape(i, Modes.size),
-                    icon = {},
-                    label = { Text(m.label(), maxLines = 1) },
-                )
-            }
-        }
+        CvSegmented(Modes.map { it.label() }, Modes.indexOf(mode), { onSelect(Modes[it]) }, Modifier.width(216.dp), itemHeight = 36.dp)
         Spacer(Modifier.weight(1f))
     }
 }
@@ -241,7 +229,7 @@ private fun InputRow(
 private fun SpeakerButton(speakerId: String?, name: String?, switches: Int, onClick: () -> Unit) {
     val reduced = Cv.reducedMotion
     val ring = remember { Animatable(0f) }
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = Cv.colors.accent
     // 버튼이 새로 그려질 때(장면 → 대사 등)는 링을 띄우지 않는다. 실제로 화자가 바뀐 때만 한 번.
     val seen = remember { intArrayOf(switches) }
     LaunchedEffect(switches) {

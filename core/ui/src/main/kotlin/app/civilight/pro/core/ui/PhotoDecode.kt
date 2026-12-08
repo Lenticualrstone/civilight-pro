@@ -20,7 +20,8 @@ internal object PhotoDecode {
     fun decode(context: Context, uri: Uri): Bitmap? {
         val cr = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // 크기만 읽을 때 decodeStream은 늘 null을 돌려준다. 그래서 스트림을 열었는지만 본다.
+        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds); Unit } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sample = 1

@@ -1,5 +1,6 @@
 package app.civilight.pro.core.ui
 
+import app.civilight.pro.core.designsystem.CvSegmented
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -37,9 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,9 +118,11 @@ fun PortraitEditorSheet(
     LaunchedEffect(picked) {
         val uri = picked ?: run { crop = null; return@LaunchedEffect }
         busy = true
-        val bmp: Bitmap? = withContext(Dispatchers.IO) { runCatching { PhotoDecode.decode(context, uri) }.getOrNull() }
+        val bmp: Bitmap? = withContext(Dispatchers.IO) { runCatching { PhotoDecode.decode(context, uri) }
+            .onFailure { android.util.Log.w("Civilight", "사진 읽기 실패: $uri", it) }.getOrNull() }
         busy = false
         if (bmp == null) {
+            android.util.Log.w("Civilight", "사진을 읽지 못함: $uri")
             picked = null
             error = "사진을 열지 못했어요. 다른 사진을 골라 보세요."
         } else crop = CropState(bmp, use.outW, use.outH)
@@ -148,7 +148,8 @@ fun PortraitEditorSheet(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // 전체 화면: 시스템 막대 밑까지 덮어 뒤 화면이 비치지 않게(안쪽은 safeDrawing 여백).
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -186,16 +187,7 @@ fun PortraitEditorSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                listOf("사진", "아이콘").forEachIndexed { i, label ->
-                                    SegmentedButton(
-                                        selected = tab == i,
-                                        onClick = { tab = i },
-                                        shape = SegmentedButtonDefaults.itemShape(i, 2),
-                                        icon = {},
-                                    ) { Text(label) }
-                                }
-                            }
+                            CvSegmented(listOf("사진", "아이콘"), tab, { tab = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
                             Spacer(Modifier.height(16.dp))
                             val previewMod = if (use == PortraitUse.Cover) Modifier.fillMaxWidth(0.8f).aspectRatio(use.aspect) else Modifier.size(128.dp)
                             if (tab == 0) {

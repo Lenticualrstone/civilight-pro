@@ -403,8 +403,8 @@
     "light": {
       "primary": {
         "$type": "color",
-        "$value": "#4B3AA6",
-        "$description": "버튼·보내기·화자 링·켜진 상태·링크·각주 번호"
+        "$value": "#202020",
+        "$description": "흑백 테마의 주색 = 가장 진한 글자색. 보내기 버튼·화자 링 같은 작은 요소에만 (넓은 면 금지)"
       },
       "onPrimary": {
         "$type": "color",
@@ -412,12 +412,12 @@
       },
       "primaryContainer": {
         "$type": "color",
-        "$value": "#F1EEFB",
-        "$description": "선택 표시(모드 칩·사이드 패널 선택)"
+        "$value": "#e8e8e8",
+        "$description": "선택 표시(옅은 4단계)"
       },
       "onPrimaryContainer": {
         "$type": "color",
-        "$value": "#2E2075"
+        "$value": "#202020"
       },
       "secondary": {
         "$type": "color",
@@ -483,27 +483,36 @@
       },
       "inversePrimary": {
         "$type": "color",
-        "$value": "#C4B8F4"
+        "$value": "#cecece"
+      },
+      "accent": {
+        "$type": "color",
+        "$value": "#4B3AA6",
+        "$description": "강조 전용(작은 곳만): 링크 · 각주 번호 · 화자 링 · 보낸 직후 표시. 주 버튼 · 선택 · 켜진 상태는 먹(mono-ink의 primary)"
+      },
+      "onAccent": {
+        "$type": "color",
+        "$value": "#fcfcfc"
       }
     },
     "dark": {
       "primary": {
         "$type": "color",
-        "$value": "#C4B8F4",
-        "$description": "버튼·보내기·화자 링·켜진 상태·링크·각주 번호"
+        "$value": "#eeeeee",
+        "$description": "흑백 테마의 주색 = 가장 진한 글자색. 보내기 버튼·화자 링 같은 작은 요소에만 (넓은 면 금지)"
       },
       "onPrimary": {
         "$type": "color",
-        "$value": "#1E1A36"
+        "$value": "#111111"
       },
       "primaryContainer": {
         "$type": "color",
-        "$value": "#251F3D",
-        "$description": "선택 표시(모드 칩·사이드 패널 선택)"
+        "$value": "#2a2a2a",
+        "$description": "선택 표시(옅은 4단계)"
       },
       "onPrimaryContainer": {
         "$type": "color",
-        "$value": "#E6E0FF"
+        "$value": "#eeeeee"
       },
       "secondary": {
         "$type": "color",
@@ -569,7 +578,16 @@
       },
       "inversePrimary": {
         "$type": "color",
-        "$value": "#4B3AA6"
+        "$value": "#606060"
+      },
+      "accent": {
+        "$type": "color",
+        "$value": "#C4B8F4",
+        "$description": "강조 전용(작은 곳만): 링크 · 각주 번호 · 화자 링 · 보낸 직후 표시. 주 버튼 · 선택 · 켜진 상태는 먹(mono-ink의 primary)"
+      },
+      "onAccent": {
+        "$type": "color",
+        "$value": "#1E1A36"
       }
     }
   },
@@ -603,5 +621,5 @@
       }
     }
   },
-  "$description": "mono-ink 위에 덮어쓰는 역할은 이 7개뿐. secondary(제목·장면 글자)·면·선은 회색 그대로"
+  "$description": "mono-ink 위에 덮어쓰는 역할은 강조(accent · onAccent, 보라)와 표식(tertiary · onTertiary, 금)뿐. 주 버튼 · 선택 · 면 · 선 · 글자는 흑백 그대로(2026-12-08 사용자: 검정 · 하양이 주색, 회색(은색) · 보라 · 금은 보조 · 강조)"
 }

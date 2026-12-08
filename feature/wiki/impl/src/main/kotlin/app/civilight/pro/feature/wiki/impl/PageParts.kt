@@ -96,7 +96,7 @@ internal fun PageHeader(env: PageEnv) {
                     Icon(CvIcons.category(env.categories.iconOf(aff.kind)), null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
                     Text("소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                    Text(aff.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = cs.primary)
+                    Text(aff.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.accent)
                 }
             }
             if (p.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -239,7 +239,7 @@ private fun InfoRowView(f: InfoField, env: PageEnv) {
         Text(
             f.value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (target != null) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (target != null) cs.primary else cs.onSurface,
+            color = if (target != null) Cv.colors.accent else cs.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -452,7 +452,7 @@ internal fun Footnotes(env: PageEnv) {
         notes.forEach { n ->
             if (!env.editing) {
                 if (n.body.isNotBlank()) Row(Modifier.padding(vertical = 4.dp)) {
-                    Text("[${n.id}]", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = cs.primary, modifier = Modifier.width(40.dp))
+                    Text("[${n.id}]", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.accent, modifier = Modifier.width(40.dp))
                     Text(n.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
             } else Row(verticalAlignment = Alignment.CenterVertically) {

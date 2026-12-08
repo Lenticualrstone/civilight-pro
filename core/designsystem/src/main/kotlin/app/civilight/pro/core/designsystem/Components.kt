@@ -159,11 +159,12 @@ fun MenuButton(onClick: () -> Unit) {
 fun CvFab(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "새 문서", extended: Boolean = false) {
     FloatingActionButton(
         onClick = onClick,
-        modifier = modifier.semantics { contentDescription = label },
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        // 떠 있는 종이: 흰 면 + 머리카락 테 + 옅은 그림자, 글자 먹. 먹 채움은 화면의 주 동작(이어 쓰기 · 보내기)에 양보한다.
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(16.dp),
-        elevation = FloatingActionButtonDefaults.elevation(3.dp, 3.dp, 3.dp, 3.dp),
+        elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 3.dp, 3.dp),
+        modifier = modifier.semantics { contentDescription = label }.border(1.dp, Cv.colors.hairline, RoundedCornerShape(16.dp)),
     ) {
         if (extended) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(CvIcons.Add, null)
@@ -256,6 +257,8 @@ fun CvCard(
     Surface(
         color = bg, contentColor = fg, shape = shape,
         border = BorderStroke(1.dp, Cv.colors.hairline),
+        // 표면 단계: 테 + 아주 옅은 그림자 한 겹(평면 색 덩어리처럼 보이지 않게).
+        shadowElevation = 1.dp,
         modifier = modifier.then(if (onClick != null) Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick) else Modifier),
     ) { Box(Modifier.padding(contentPadding)) { content() } }
 }

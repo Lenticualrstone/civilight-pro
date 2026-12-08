@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.designsystem.CvSegmented
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,9 +51,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -236,16 +234,7 @@ internal fun LibraryContent() {
                     }
                 }
                 item(key = "tabs") {
-                    SingleChoiceSegmentedButtonRow(maxW.padding(bottom = 8.dp)) {
-                        listOf("진행 중 ${active.size}", "보관 ${archived.size}").forEachIndexed { i, label ->
-                            SegmentedButton(
-                                selected = tab == i,
-                                onClick = { tab = i },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                                icon = {},
-                            ) { Text(label) }
-                        }
-                    }
+                    CvSegmented(listOf("진행 중 ${active.size}", "보관 ${archived.size}"), tab, { tab = it }, maxW.padding(bottom = 8.dp))
                 }
                 if (list.isEmpty()) item(key = "empty-$tab") {
                     if (tab == 0) EmptyState(

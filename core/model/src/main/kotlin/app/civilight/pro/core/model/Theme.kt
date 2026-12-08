@@ -40,6 +40,9 @@ data class ColorRoles(
     val inverseSurface: Long,
     val inverseOnSurface: Long,
     val inversePrimary: Long,
+    /** 강조색(링크 · 각주 번호 · 화자 링처럼 작은 곳만). 없으면 [primary]. 주 버튼 · 선택은 [primary]. */
+    val accent: Long = primary,
+    val onAccent: Long = onPrimary,
 )
 
 /** 모서리(dp). */
