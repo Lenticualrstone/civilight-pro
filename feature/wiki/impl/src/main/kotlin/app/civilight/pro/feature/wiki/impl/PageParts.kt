@@ -1,5 +1,9 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.AffiliationField
+import app.civilight.pro.core.ui.affiliationAllowed
+import app.civilight.pro.core.ui.affiliationLabel
+import app.civilight.pro.core.ui.affiliationOptions
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -77,7 +82,14 @@ internal class PageEnv(
     val store: app.civilight.pro.core.data.ProjectStore,
     /** 프로필 고르기 열기(읽기 전용이면 null). */
     val onEditPortrait: (() -> Unit)?,
-)
+    /** 각주 · 관계를 제자리에서 고칠 수 있는지(풀린 문서). */
+    val inline: Boolean = false,
+    /** 머리 · 인포박스 시트 열기(고칠 수 없으면 null). */
+    val onEditHead: (() -> Unit)? = null,
+) {
+    /** 머리 · 인포박스 시트 안: 입력칸 모양. */
+    fun forSheet() = PageEnv(page, pages, byId, categories, true, draft, open, store, onEditPortrait, inline, null)
+}
 
 // ─────────────────────────── 머리 ───────────────────────────
 
@@ -86,11 +98,18 @@ internal class PageEnv(
 internal fun PageHeader(env: PageEnv) {
     val p = env.page
     val cs = MaterialTheme.colorScheme
-    if (!env.editing) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+    if (!env.editing) Row(
+        Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "머리 · 인포박스 고치기", onClick = it) } ?: Modifier),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
+    ) {
         // 프로필이 있을 때만 보인다(없으면 글만).
         if (p.portrait != null) HeaderPortrait(p, env.store, 72.dp, onEdit = null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(p.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                // 즐겨찾기: 제목 옆 작은 금 별.
+                if (p.favorite) Icon(Icons.Filled.Star, "즐겨찾기", Modifier.padding(start = 6.dp).size(18.dp), tint = Cv.colors.mark)
+            }
             if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
             val aff = p.affiliation?.let { env.byId[it] }
             if (aff != null) {
@@ -145,9 +164,10 @@ internal fun PageHeader(env: PageEnv) {
                 label = { Text("태그") }, placeholder = { Text("쉼표로 나눠 적기 · 예: 주인공, 항해사") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            AffiliationField(
+            if (affiliationAllowed(p.kind)) AffiliationField(
                 current = p.affiliation?.let { env.byId[it] },
-                candidates = remember(env.pages, p.id) { affiliationCandidates(env.pages, p.id) },
+                options = remember(env.pages, p.id, p.kind) { affiliationOptions(env.pages, p.kind, p.id) },
+                label = affiliationLabel(p.kind),
                 onPick = { id -> env.draft.edit { it.copy(affiliation = id) } },
             )
         }
@@ -288,6 +308,7 @@ private fun InfoRowView(f: InfoField, env: PageEnv) {
 private fun InfoRowEdit(i: Int, f: InfoField, env: PageEnv, onLink: () -> Unit) {
     val size = env.page.infobox.size
     val target = f.link?.let { env.byId[it] }
+    var confirmRemove by remember { mutableStateOf(false) }
     fun set(change: (InfoField) -> InfoField, typing: Boolean) =
         env.draft.edit(typing) { p -> p.copy(infobox = p.infobox.mapIndexed { j, x -> if (j == i) change(x) else x }) }
     Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
@@ -314,10 +335,17 @@ private fun InfoRowEdit(i: Int, f: InfoField, env: PageEnv, onLink: () -> Unit) 
                 canUp = i > 0, canDown = i < size - 1,
                 onUp = { env.draft.edit { it.copy(infobox = it.infobox.moved(i, i - 1)) } },
                 onDown = { env.draft.edit { it.copy(infobox = it.infobox.moved(i, i + 1)) } },
-                onRemove = { env.draft.edit { p -> p.copy(infobox = p.infobox.filterIndexed { j, _ -> j != i }) } },
+                onRemove = { confirmRemove = true },
             )
         }
     }
+    if (confirmRemove) ConfirmDialog(
+        title = "「${f.label.ifBlank { "항목 ${i + 1}" }}」 행을 지울까요?",
+        body = "인포박스에서 이 행이 사라집니다. 되돌릴 수 없습니다.",
+        confirm = "지우기",
+        onDismiss = { confirmRemove = false },
+        onConfirm = { confirmRemove = false; env.draft.edit { p -> p.copy(infobox = p.infobox.filterIndexed { j, _ -> j != i }) } },
+    )
 }
 
 /** 위로 · 아래로 · 지우기 버튼 묶음. */
@@ -328,172 +356,39 @@ private fun MoveRemoveButtons(what: String, canUp: Boolean, canDown: Boolean, on
     IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "$what 지우기") }
 }
 
-// ─────────────────────────── 섹션 ───────────────────────────
-
-/** 번호 섹션(1. 개요, 2. …). 읽기 모드에서 제목을 누르면 접고 편다(문서에 저장). */
-@Composable
-internal fun Sections(env: PageEnv, onNote: (String) -> Unit) {
-    val p = env.page
-    val noteIds = remember(p.footnotes) { p.footnotes.map { it.id }.toSet() }
-    var removeAt by remember { mutableStateOf<Int?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(if (env.editing) 18.dp else 8.dp)) {
-        p.sections.forEachIndexed { i, s ->
-            if (!env.editing) SectionView(i, s, env, noteIds, onNote)
-            else SectionEdit(
-                i, s, env,
-                onRemove = { if (s.body.isBlank()) env.draft.edit { it.copy(sections = it.sections.filterIndexed { j, _ -> j != i }) } else removeAt = i },
-            )
-        }
-        if (env.editing) TextButton(
-            onClick = { env.draft.edit { it.copy(sections = it.sections + Section("")) } },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Icon(CvIcons.Add, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("섹션 추가")
-        }
-    }
-    removeAt?.let { idx ->
-        val s = p.sections.getOrNull(idx)
-        ConfirmDialog(
-            title = "섹션을 지울까요?",
-            body = "「${idx + 1}. ${s?.heading?.ifBlank { "제목 없음" } ?: ""}」의 본문도 함께 지워집니다. 되돌릴 수 없습니다.",
-            confirm = "지우기",
-            onDismiss = { removeAt = null },
-            onConfirm = {
-                removeAt = null
-                env.draft.edit { it.copy(sections = it.sections.filterIndexed { j, _ -> j != idx }) }
-            },
-        )
-    }
-}
-
-@Composable
-private fun SectionView(i: Int, s: Section, env: PageEnv, noteIds: Set<String>, onNote: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val hasBody = s.body.isNotBlank()
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .then(
-                    if (hasBody) Modifier.clickable(role = Role.Button, onClickLabel = if (s.folded) "펼치기" else "접기") {
-                        env.draft.edit { p -> p.copy(sections = p.sections.mapIndexed { j, x -> if (j == i) x.copy(folded = !x.folded) else x }) }
-                    } else Modifier,
-                )
-                .semantics { heading(); if (hasBody) stateDescription = if (s.folded) "접힘" else "펼침" },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${i + 1}. ${s.heading.ifBlank { "제목 없음" }}",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
-            if (hasBody) Icon(if (s.folded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null, tint = cs.onSurfaceVariant)
-        }
-        Hairline()
-        if (hasBody && !s.folded) {
-            Spacer(Modifier.size(10.dp))
-            RichBody(s.body, env.pages, noteIds, onOpenPage = env.open, onNote = onNote)
-        }
-    }
-}
-
-@Composable
-private fun SectionEdit(i: Int, s: Section, env: PageEnv, onRemove: () -> Unit) {
-    val size = env.page.sections.size
-    fun set(typing: Boolean, change: (Section) -> Section) =
-        env.draft.edit(typing) { p -> p.copy(sections = p.sections.mapIndexed { j, x -> if (j == i) change(x) else x }) }
-
-    // 커서 자리에 링크 · 각주를 넣으려고 선택 범위를 함께 들고 있다.
-    var tfv by remember { mutableStateOf(TextFieldValue(s.body)) }
-    if (tfv.text != s.body) tfv = TextFieldValue(s.body, TextRange(s.body.length))
-    var pickLink by remember { mutableStateOf(false) }
-
-    fun insert(token: String): String {
-        val sel = tfv.selection
-        val start = minOf(sel.start, sel.end).coerceIn(0, tfv.text.length)
-        val end = maxOf(sel.start, sel.end).coerceIn(0, tfv.text.length)
-        val next = tfv.text.substring(0, start) + token + tfv.text.substring(end)
-        tfv = TextFieldValue(next, TextRange(start + token.length))
-        return next
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${i + 1}.", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 8.dp))
-            OutlinedTextField(
-                colors = accentFieldColors(),
-                value = s.heading, onValueChange = { v -> set(true) { it.copy(heading = v) } },
-                label = { Text("섹션 제목") }, singleLine = true, modifier = Modifier.weight(1f),
-            )
-        }
-        OutlinedTextField(
-            colors = accentFieldColors(),
-            value = tfv,
-            onValueChange = { v ->
-                val changed = v.text != tfv.text
-                tfv = v
-                if (changed) set(true) { it.copy(body = v.text) }
-            },
-            label = { Text("본문") },
-            placeholder = { Text("[[문서 이름]]은 링크, [^1]은 각주") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { pickLink = true }) { Icon(Icons.Outlined.Link, "${i + 1}번 섹션에 문서 링크 넣기") }
-            IconButton(onClick = {
-                val id = nextFootnoteId(env.page)
-                val body = insert("[^$id]")
-                env.draft.edit { p ->
-                    p.copy(
-                        sections = p.sections.mapIndexed { j, x -> if (j == i) x.copy(body = body) else x },
-                        footnotes = p.footnotes + Footnote(id, ""),
-                    )
-                }
-            }) { Icon(Icons.Outlined.Superscript, "${i + 1}번 섹션에 각주 넣기") }
-            Spacer(Modifier.weight(1f))
-            MoveRemoveButtons(
-                what = "${i + 1}번 섹션",
-                canUp = i > 0, canDown = i < size - 1,
-                onUp = { env.draft.edit { it.copy(sections = it.sections.moved(i, i - 1)) } },
-                onDown = { env.draft.edit { it.copy(sections = it.sections.moved(i, i + 1)) } },
-                onRemove = onRemove,
-            )
-        }
-    }
-
-    if (pickLink) PagePickerDialog(
-        title = "링크할 문서",
-        pages = env.pages.filter { it.id != env.page.id },
-        categories = env.categories,
-        onDismiss = { pickLink = false },
-        onPick = { target ->
-            pickLink = false
-            if (target != null) {
-                val body = insert("[[${target.title}]]")
-                set(false) { it.copy(body = body) }
-            }
-        },
-    )
-}
-
 // ─────────────────────────── 각주 ───────────────────────────
 
 @Composable
 internal fun Footnotes(env: PageEnv) {
     val p = env.page
     val notes = p.sortedFootnotes()
-    if (!env.editing && notes.none { it.body.isNotBlank() }) return
+    if (!env.inline && notes.none { it.body.isNotBlank() }) return
     val cs = MaterialTheme.colorScheme
+    var removeNote by remember { mutableStateOf<String?>(null) }
+    removeNote?.let { id ->
+        ConfirmDialog(
+            title = "각주 ${id}을(를) 지울까요?",
+            body = "각주 내용과 본문의 [$id] 표시가 함께 지워집니다. 되돌릴 수 없습니다.",
+            confirm = "지우기",
+            onDismiss = { removeNote = null },
+            onConfirm = {
+                removeNote = null
+                val tok = app.civilight.pro.core.format.WikiText.noteToken(id)
+                env.draft.edit { pg ->
+                    pg.copy(
+                        footnotes = pg.footnotes.filter { it.id != id },
+                        blocks = pg.blocks.map { b -> if (tok in b.text) b.copy(text = b.text.replace(tok, "")) else b },
+                    )
+                }
+            },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("각주", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         Hairline()
         Spacer(Modifier.size(4.dp))
         notes.forEach { n ->
-            if (!env.editing) {
+            if (!env.inline) {
                 if (n.body.isNotBlank()) Row(Modifier.padding(vertical = 4.dp)) {
                     Text("[${n.id}]", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = Cv.colors.link, modifier = Modifier.width(40.dp))
                     Text(n.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -506,12 +401,12 @@ internal fun Footnotes(env: PageEnv) {
                     onValueChange = { v -> env.draft.edit(typing = true) { pg -> pg.copy(footnotes = pg.footnotes.map { if (it.id == n.id) it.copy(body = v) else it }) } },
                     label = { Text("각주 ${n.id}") }, modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { env.draft.edit { pg -> pg.copy(footnotes = pg.footnotes.filter { it.id != n.id }) } }) {
+                IconButton(onClick = { removeNote = n.id }) {
                     Icon(Icons.Outlined.Delete, "각주 ${n.id} 지우기")
                 }
             }
         }
-        if (env.editing) {
+        if (env.inline) {
             TextButton(
                 onClick = { env.draft.edit { pg -> pg.copy(footnotes = pg.footnotes + Footnote(nextFootnoteId(pg), "")) } },
                 modifier = Modifier.heightIn(min = 48.dp),
@@ -521,7 +416,7 @@ internal fun Footnotes(env: PageEnv) {
                 Text("각주 추가")
             }
             Text(
-                "본문에 [^번호]를 쓰면 그 각주로 이어집니다. 섹션 아래 각주 버튼을 누르면 커서 자리에 바로 넣습니다.",
+                "본문을 쓰다가 글쇠판 위 「각주」를 누르면 커서 자리에 바로 넣습니다.",
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             )
         }
@@ -536,14 +431,25 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
     val p = env.page
     val out = p.relations.mapIndexedNotNull { i, r -> env.byId[r.to]?.let { Triple(i, r, it) } }
     var adding by remember { mutableStateOf(false) }
+    var removeRel by remember { mutableStateOf<Int?>(null) }
     val cs = MaterialTheme.colorScheme
+    removeRel?.let { idx ->
+        val name = p.relations.getOrNull(idx)?.let { env.byId[it.to]?.title }.orEmpty()
+        ConfirmDialog(
+            title = "「$name」 관계를 지울까요?",
+            body = "이 문서와 「$name」 사이의 관계가 사라집니다(두 문서는 그대로). 되돌릴 수 없습니다.",
+            confirm = "지우기",
+            onDismiss = { removeRel = null },
+            onConfirm = { removeRel = null; env.draft.edit { pg -> pg.copy(relations = pg.relations.filterIndexed { j, _ -> j != idx }) } },
+        )
+    }
 
-    if (env.editing || out.isNotEmpty()) Column {
+    if (env.inline || out.isNotEmpty()) Column {
         Text("관계", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }.padding(bottom = 4.dp))
         if (out.isEmpty()) Text("아직 이은 문서가 없습니다.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
         out.forEach { (i, r, target) ->
             Hairline()
-            if (!env.editing) RelationRow(target.title, r.label) { env.open(target.id) }
+            if (!env.inline) RelationRow(target.title, r.label) { env.open(target.id) }
             else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.45f))
                 Spacer(Modifier.width(8.dp))
@@ -553,12 +459,12 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
                     onValueChange = { v -> env.draft.edit(typing = true) { pg -> pg.copy(relations = pg.relations.mapIndexed { j, x -> if (j == i) x.copy(label = v) else x }) } },
                     label = { Text("관계 이름") }, singleLine = true, modifier = Modifier.weight(0.55f),
                 )
-                IconButton(onClick = { env.draft.edit { pg -> pg.copy(relations = pg.relations.filterIndexed { j, _ -> j != i }) } }) {
+                IconButton(onClick = { removeRel = i }) {
                     Icon(Icons.Outlined.Delete, "${target.title} 관계 지우기")
                 }
             }
         }
-        if (env.editing) TextButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+        if (env.inline) TextButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             Icon(CvIcons.Add, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("관계 추가")

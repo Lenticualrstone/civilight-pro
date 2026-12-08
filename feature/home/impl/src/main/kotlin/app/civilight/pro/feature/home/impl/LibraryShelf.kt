@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EditNote
@@ -88,11 +90,10 @@ internal fun Wordmark(modifier: Modifier = Modifier) {
     )
 }
 
-/** 파일 열기 · 설정 아이콘 단추(48dp). */
+/** 파일 열기 아이콘 단추(48dp). 설정은 서재 패널로 옮겼다(시안 13). */
 @Composable
-internal fun LibraryTools(onOpenFile: () -> Unit, onSettings: () -> Unit) {
+internal fun LibraryTools(onOpenFile: () -> Unit) {
     IconButton(onClick = onOpenFile) { Icon(Icons.Outlined.FileOpen, contentDescription = "파일 열기") }
-    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "설정") }
 }
 
 /** 큰 제목 「서재」 + 「진행 중 N · 보관 M」. */
@@ -169,7 +170,8 @@ internal fun FramedCover(meta: ProjectMeta, modifier: Modifier, store: ProjectSt
             .padding(3.dp),
     ) {
         PortraitView(
-            portrait = meta.cover,
+            // 선반용 3:4 사진이 있으면 그것(표지 자르기 2/2), 없으면 넓은 표지를 가운데로.
+            portrait = meta.cover?.let { c -> c.shelf?.let { c.copy(image = it) } ?: c },
             fallbackName = meta.title,
             store = s,
             modifier = Modifier.fillMaxSize(),
@@ -181,7 +183,7 @@ internal fun FramedCover(meta: ProjectMeta, modifier: Modifier, store: ProjectSt
 
 // ─────────────────────────── 책장 한 칸 ───────────────────────────
 /**
- * 표지 + 제목(쓰는 중이면 구슬) + 고친 때. 누르면 열고, 길게 누르면 메뉴(이름 · 소개 / 내보내기 / 보관 · 되돌리기 / 지우기).
+ * 표지 + 제목(즐겨찾기면 앞에 금 별, 쓰는 중이면 구슬, 끝에 ⋮) + 고친 때. 누르면 열고, ⋮ 또는 길게 누르면 메뉴.
  * [width]가 null이면 받은 칸 너비를 채운다(격자).
  */
 @Composable
@@ -211,14 +213,29 @@ internal fun ShelfItem(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FramedCover(meta, Modifier.fillMaxWidth().aspectRatio(3f / 4f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            // 폰 선반은 칸이 좁아 ⋮까지 들어가면 제목이 거의 안 보인다 → 제목은 두 줄까지, 별 · 점 · ⋮은 첫 줄에 맞춘다.
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 즐겨찾기 = 제목 앞 작은 금 별(시안 12).
+                if (meta.favorite) Icon(
+                    Icons.Filled.Star, contentDescription = "즐겨찾기", tint = Cv.colors.mark,
+                    modifier = Modifier.padding(top = 7.dp).size(13.dp),
+                )
                 Text(
                     meta.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = true).padding(top = 5.dp),
                 )
-                if (writing) WritingOrb(Modifier.semantics { contentDescription = "쓰는 중" })
+                if (writing) WritingOrb(Modifier.padding(top = 8.dp).semantics { contentDescription = "쓰는 중" })
+                // ⋮(세부) 메뉴. 누르는 자리는 32dp, 둘레까지 넉넉히.
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = "메뉴") { menuOpen = true }
+                        .semantics { contentDescription = "「${meta.title}」 메뉴" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.MoreVert, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             MetaText(formatWhen(meta.updatedAt), Modifier.padding(bottom = 2.dp))
         }

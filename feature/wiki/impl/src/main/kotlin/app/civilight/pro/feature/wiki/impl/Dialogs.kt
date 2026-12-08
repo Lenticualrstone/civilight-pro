@@ -84,118 +84,6 @@ internal fun affiliationCandidates(pages: List<WikiPage>, excludeId: String? = n
         .sortedWith(compareBy({ if (it.kind == Category.Nation) 0 else 1 }, { it.title }))
 
 /**
- * 새 문서 대화상자. [fixedKind]가 있으면 그 분류로 바로 만들고, 없으면 맨 위에서 분류를 고른다.
- * 인물이면 소속(국가 · 세력)을 고를 수 있다(선택).
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun NewPageDialog(
-    categories: List<Category>,
-    fixedKind: String?,
-    pages: List<WikiPage>,
-    onDismiss: () -> Unit,
-    onCreate: (kind: String, title: String, subtitle: String, affiliation: String?) -> Unit,
-) {
-    var kind by rememberSaveable { mutableStateOf(fixedKind ?: categories.firstOrNull()?.id ?: Category.Character) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var subtitle by rememberSaveable { mutableStateOf("") }
-    var affiliation by rememberSaveable { mutableStateOf<String?>(null) }
-    val candidates = remember(pages) { affiliationCandidates(pages) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val canCreate = name.isNotBlank()
-    val create = {
-        if (canCreate) onCreate(kind, name.trim(), subtitle.trim(), affiliation.takeIf { kind == Category.Character })
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (fixedKind != null) "새 ${categories.nameOf(fixedKind)} 문서" else "새 문서") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (fixedKind == null) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        categories.forEach { c ->
-                            FilterChip(
-                                selected = kind == c.id,
-                                onClick = { kind = c.id },
-                                label = { Text(c.name) },
-                                leadingIcon = { Icon(CvIcons.category(c.icon), null, Modifier.size(18.dp)) },
-                                colors = subtleChipColors(), border = subtleChipBorder(kind == c.id),
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    colors = accentFieldColors(),
-                    value = name, onValueChange = { name = it },
-                    label = { Text("이름") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                )
-                OutlinedTextField(
-                    colors = accentFieldColors(),
-                    value = subtitle, onValueChange = { subtitle = it },
-                    label = { Text("한 줄 설명 (선택)") }, placeholder = { Text("예: 견습 항해사") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { create() }),
-                )
-                if (kind == Category.Character) {
-                    AffiliationField(
-                        current = affiliation?.let { id -> pages.firstOrNull { it.id == id } },
-                        candidates = candidates,
-                        onPick = { affiliation = it },
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = create, enabled = canCreate) { Text("만들기") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
-    )
-}
-
-/** 소속 고르기 칸(펼침 메뉴). 국가 · 세력 문서만 나온다. */
-@Composable
-internal fun AffiliationField(current: WikiPage?, candidates: List<WikiPage>, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.DropdownList, onClickLabel = "소속 고르기") { open = true },
-        ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("소속 (선택)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        current?.title ?: if (candidates.isEmpty()) "국가 · 세력 문서가 아직 없습니다" else "없음",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (current != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(Icons.Outlined.ArrowDropDown, null)
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
-            DropdownMenuItem(text = { Text("없음") }, onClick = { onPick(null); open = false })
-            candidates.forEach { p ->
-                DropdownMenuItem(
-                    text = { Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(CvIcons.category(if (p.kind == Category.Nation) "flag" else "shield"), null) },
-                    onClick = { onPick(p.id); open = false },
-                )
-            }
-        }
-    }
-}
-
-/**
  * 문서 고르기(찾기 + 목록). [allowNone]이면 맨 위에 「연결 없음」.
  * 인포박스 연결 · 소속 · 본문 링크 넣기에 쓴다.
  */
@@ -368,13 +256,13 @@ internal fun RelationDialog(
 
 /** 되돌릴 수 없는 일 확인. */
 @Composable
-internal fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit, destructive: Boolean = true) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirm, color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = onConfirm) { Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     )

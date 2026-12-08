@@ -1,0 +1,352 @@
+package app.civilight.pro.feature.home.impl
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.data.ProjectRepository
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvIcons
+import app.civilight.pro.core.designsystem.CvTopBar
+import app.civilight.pro.core.designsystem.EmptyState
+import app.civilight.pro.core.designsystem.SerifFamily
+import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.PortraitEditorSheet
+import app.civilight.pro.core.ui.PortraitUse
+import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.feature.home.api.ProjectFavoritesKey
+import app.civilight.pro.feature.home.api.ProjectSettingsKey
+import app.civilight.pro.feature.wiki.api.PageKey
+import kotlinx.coroutines.launch
+
+/*
+ * 프로젝트 설정(시안 13 · 2부 ②): 서재 메뉴 · 개요에 흩어져 있던 것(이름 · 소개, 표지, 분류, 내보내기, 보관)을
+ * 한 화면에 모으고 즐겨찾기 · 가리기 · 지우기를 더한다. 가리기는 먹 단추 확인(3부 ①), 지우기만 빨강.
+ */
+@Composable
+internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
+    val app = LocalAppContainer.current
+    val nav = LocalNavigator.current
+    val scope = rememberCoroutineScope()
+    val store = rememberProjectStore(key.projectId)
+    val meta by store.meta.collectAsState()
+    val pages by store.pages.collectAsState()
+    val readOnly = remember(store) { store.readOnly }
+    val snackbar = remember { SnackbarHostState() }
+
+    var renaming by remember { mutableStateOf(false) }
+    var cover by rememberSaveable { mutableStateOf(false) }
+    var categories by remember { mutableStateOf(false) }
+    var hiding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberDocLauncher("settings-export") { uri, _ ->
+        scope.launch {
+            runCatching { app.projects.exportCvlt(key.projectId, uri) }
+                .onSuccess { snackbar.showSnackbar("파일로 내보냈어요") }
+                .onFailure { snackbar.showSnackbar("내보내지 못했어요. 다른 곳에 저장해 보세요.") }
+        }
+    }
+
+    Scaffold(
+        topBar = { CvTopBar(title = "프로젝트 설정", navigation = ProjectNavButton(root = false)) },
+        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+        contentWindowInsets = WindowInsets(0),
+    ) { inner ->
+        val m = meta ?: return@Scaffold
+        Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            Column(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 720.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
+            ) {
+                // 머리: 선반 표지 · 이름 · 소개.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    FramedCover(m, Modifier.size(72.dp, 96.dp), store)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(m.title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp))
+                        if (m.logline.isNotBlank()) Text(m.logline, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                SettingsDivider()
+                SettingRow(Icons.Outlined.Edit, "이름 · 한 줄 소개", enabled = !readOnly) { renaming = true }
+                SettingRow(Icons.Outlined.Image, "표지", "넓은 16:9 → 선반 3:4 이어서", enabled = !readOnly) { cover = true }
+                SettingRow(Icons.Outlined.Category, "분류", "추가 · 이름 · 아이콘", enabled = !readOnly) { categories = true }
+                SettingRow(
+                    if (m.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, "즐겨찾기",
+                    if (m.favorite) "켜짐 — 서재 책장 맨 앞" else "꺼짐", enabled = !readOnly && !m.archived,
+                    iconTint = Cv.colors.mark, chevron = false,
+                ) { scope.launch { app.projects.setFavorite(m.id, !m.favorite) } }
+                SettingRow(Icons.Outlined.IosShare, "파일로 내보내기") {
+                    exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(m.title)}.${ProjectRepository.FILE_EXTENSION}", m.id)
+                }
+                SettingRow(Icons.Outlined.Lock, "가리기", "서재와 검색에서 숨기고 잠금") { hiding = true }
+                if (!m.archived) SettingRow(Icons.Outlined.Archive, "보관", "서재 「보관」 책장으로 옮기기", enabled = !readOnly) {
+                    scope.launch { app.projects.setArchived(m.id, true); nav.toLibrary() }
+                } else SettingRow(Icons.Outlined.Unarchive, "되돌리기", "보관에서 진행 중으로", enabled = !readOnly) {
+                    scope.launch { app.projects.setArchived(m.id, false); snackbar.showSnackbar("진행 중으로 옮겼어요") }
+                }
+                SettingRow(Icons.Outlined.DeleteForever, "프로젝트 지우기", danger = true) { deleting = true }
+            }
+        }
+    }
+
+    val m = meta ?: return
+    if (renaming) RenameProjectDialog(
+        meta = m,
+        onDismiss = { renaming = false },
+        onSave = { title, logline -> renaming = false; scope.launch { app.projects.rename(m.id, title, logline) } },
+    )
+    if (cover) PortraitEditorSheet(
+        current = m.cover,
+        fallbackName = m.title,
+        store = store,
+        use = PortraitUse.Cover,
+        onDismiss = { cover = false },
+        onSave = { p -> cover = false; scope.launch { store.updateMeta { it.copy(cover = p) } } },
+    )
+    if (categories) CategoriesDialog(store, pages, onDismiss = { categories = false })
+    if (hiding) ConfirmDialog(
+        title = "이 프로젝트를 가릴까요?",
+        body = "서재 · 즐겨찾기 · 찾기에서 사라지고, 서재 패널의 「가린 항목」에서 지문 · PIN으로만 열려요.\n" +
+            "앱 안의 잠금일 뿐 파일을 암호화하지는 않아요. 이미 내보낸 파일은 가려지지 않아요.",
+        confirmLabel = "가리기",
+        inkButton = true,
+        lead = { ProjectChip(m) },
+        onConfirm = { app.settings.setHidden(m.id, true); nav.toLibrary() },
+        onDismiss = { hiding = false },
+    )
+    if (deleting) ConfirmDialog(
+        title = "「${m.title}」${objParticle(m.title)} 지울까요?",
+        body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.\n남겨 두려면 먼저 「파일로 내보내기」로 저장하세요.",
+        confirmLabel = "영구히 지우기",
+        onConfirm = {
+            val id = m.id
+            nav.toLibrary()
+            app.scope.launch {
+                if (app.settings.settings.value.lastProjectId == id) app.settings.setLastProject(null)
+                runCatching { app.projects.delete(id) }.onSuccess { app.settings.setHidden(id, false) }
+            }
+        },
+        onDismiss = { deleting = false },
+    )
+}
+
+@Composable
+private fun SettingsDivider() = androidx.compose.material3.HorizontalDivider(color = Cv.colors.hairline)
+
+/** 설정 한 줄: 네모 아이콘 · 이름 · 설명 · ›. [danger]면 빨강(지우기만). */
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    sub: String? = null,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    iconTint: androidx.compose.ui.graphics.Color? = null,
+    chevron: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val color = if (danger) cs.error else cs.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(36.dp).background(cs.surfaceContainerHigh, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(18.dp), tint = if (!enabled) cs.onSurfaceVariant else iconTint ?: color) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp), color = if (enabled) color else cs.onSurfaceVariant)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        if (chevron) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+    }
+    SettingsDivider()
+}
+
+/** 분류: 눌러 이름 · 아이콘 고치기(비어 있는 사용자 분류는 지우기), 끝에 「분류 추가」. */
+@Composable
+private fun CategoriesDialog(store: app.civilight.pro.core.data.ProjectStore, pages: List<WikiPage>, onDismiss: () -> Unit) {
+    val meta by store.meta.collectAsState()
+    var editing by remember { mutableStateOf<Category?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("분류") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                meta?.categories.orEmpty().forEach { c ->
+                    val n = pages.count { it.kind == c.id && !it.archived }
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { editing = c }.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(CvIcons.category(c.icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(c.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$n", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { adding = true }.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(20.dp))
+                    Text("분류 추가")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+    )
+    if (adding) CategoryDialog(
+        initial = null, canDelete = false,
+        onDismiss = { adding = false },
+        onSave = { name, icon -> adding = false; store.addCategory(name, icon) },
+        onDelete = {},
+    )
+    editing?.let { c ->
+        val used = pages.any { it.kind == c.id }
+        CategoryDialog(
+            initial = c,
+            canDelete = !used && !c.builtin,
+            onDismiss = { editing = null },
+            onSave = { name, icon -> editing = null; store.updateCategory(c.copy(name = name.trim(), icon = icon)) },
+            onDelete = { editing = null; store.removeCategory(c.id) },
+        )
+    }
+}
+
+// ─────────────────────────── 프로젝트 즐겨찾기(분류별) ───────────────────────────
+/** 프로젝트 패널 › 즐겨찾기: 별을 붙인 위키 문서를 분류별로(시안 12 · 2부 ④). */
+@Composable
+internal fun ProjectFavoritesContent(key: ProjectFavoritesKey) {
+    val nav = LocalNavigator.current
+    val store = rememberProjectStore(key.projectId)
+    val meta by store.meta.collectAsState()
+    val pages by store.pages.collectAsState()
+    val cats = meta?.categories.orEmpty()
+    val favs = pages.filter { it.favorite && !it.archived }
+    val groups = cats.mapNotNull { c -> favs.filter { it.kind == c.id }.sortedWith(compareBy(koreanCollator()) { it.title }).takeIf { it.isNotEmpty() }?.let { c to it } }
+
+    Scaffold(
+        topBar = { CvTopBar(title = "즐겨찾기", navigation = ProjectNavButton(root = true)) },
+        contentWindowInsets = WindowInsets(0),
+    ) { inner ->
+        Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            if (favs.isEmpty()) {
+                EmptyState("별을 붙인 문서가 없어요", "위키 문서 위 막대의 별을 누르면 여기에 분류별로 모여요. 분류 목록에서도 맨 앞에 놓여요.")
+                return@Box
+            }
+            LazyColumn(
+                Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
+            ) {
+                item { MetaText("이 프로젝트에서 별을 붙인 문서 ${favs.size} · 분류별로", Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp)) }
+                groups.forEach { (c, list) ->
+                    item(key = "h-${c.id}") {
+                        Text(
+                            c.name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Cv.colors.accent,
+                            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(list, key = { it.id }) { p ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { nav.go(PageKey(key.projectId, p.id)) }
+                                .heightIn(min = 60.dp)
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            PageThumb(p, c, store, size = 36.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(p.title, style = MaterialTheme.typography.titleSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp))
+                                if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Filled.Star, contentDescription = "즐겨찾기", Modifier.size(18.dp), tint = Cv.colors.mark)
+                        }
+                        SettingsDivider()
+                    }
+                }
+            }
+        }
+    }
+}

@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +82,8 @@ internal fun WikiListScreen(key: WikiKey) {
             .filter { chip == null || it.kind == chip }
             .filter { it.matches(query) }
             .sortedByDescending { it.updatedAt }
+            // 별을 붙인 문서가 맨 앞(시안 12).
+            .sortedByDescending { it.favorite }
             .toList()
     }
 
@@ -168,16 +171,14 @@ internal fun WikiListScreen(key: WikiKey) {
     }
 
     if (creating) {
-        NewPageDialog(
-            categories = categories,
+        app.civilight.pro.core.ui.NewDocSheet(
+            store = store,
             fixedKind = chip,
-            pages = allPages,
+            allowChapter = false,
             onDismiss = { creating = false },
-            onCreate = { kind, title, subtitle, affiliation ->
+            onCreated = { _, id ->
                 creating = false
-                val p = store.createPage(kind, title, affiliation)
-                if (subtitle.isNotBlank()) store.updatePage(p.copy(subtitle = subtitle))
-                nav.go(PageKey(key.projectId, p.id))
+                nav.go(PageKey(key.projectId, id))
             },
         )
     }
@@ -197,11 +198,18 @@ private fun WikiCard(page: WikiPage, icon: String, kindName: String, affiliation
                 Text(kindName, style = MaterialTheme.typography.labelMedium, color = Cv.colors.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
-            Text(
-                page.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    page.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (page.favorite) Icon(
+                    androidx.compose.material.icons.Icons.Filled.Star, "즐겨찾기",
+                    Modifier.padding(start = 4.dp).size(15.dp), tint = Cv.colors.mark,
+                )
+            }
             Text(
                 page.subtitle.ifBlank { " " },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

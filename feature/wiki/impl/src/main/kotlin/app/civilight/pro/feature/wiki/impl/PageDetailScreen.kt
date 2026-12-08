@@ -1,41 +1,61 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.affiliationAllowed
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -44,7 +64,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +78,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvCard
@@ -63,7 +88,10 @@ import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.designsystem.EmptyState
 import app.civilight.pro.core.designsystem.SaveStatus
 import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.Ids
+import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.ImageCropDialog
 import app.civilight.pro.core.ui.PortraitEditorSheet
 import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
@@ -78,7 +106,17 @@ private val SideMax = 320.dp
 private val ReadingMax = 680.dp
 /** 이 너비부터 두 칸(나무위키 태블릿처럼). 사이드 패널을 뺀, 이 화면이 받은 칸 너비 기준. */
 private val TwoPaneMin = 600.dp
+/** 블록 넣기 판의 기본 높이(글쇠판 높이를 아직 모를 때). */
+private val SheetFallback = 280.dp
 
+/** 사진 자르기 요청: 새 이미지 블록 · 사진 바꾸기 · 다시 자르기. */
+private sealed interface CropReq {
+    data class Insert(val after: String?) : CropReq
+    data class Replace(val blockId: String) : CropReq
+    data class Recrop(val blockId: String) : CropReq
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun PageDetailScreen(key: PageKey) {
     val store = rememberProjectStore(key.projectId)
@@ -88,6 +126,7 @@ internal fun PageDetailScreen(key: PageKey) {
     val allPages by store.pages.collectAsState()
     val loaded by store.loaded.collectAsState()
     val save by store.saveState.collectAsState()
+    val map by store.map.collectAsState()
     val categories = meta?.categories ?: Category.Defaults
 
     val storePage = allPages.firstOrNull { it.id == key.pageId }
@@ -95,37 +134,112 @@ internal fun PageDetailScreen(key: PageKey) {
     LaunchedEffect(storePage) { storePage?.let(draft::adopt) }
     DisposableEffect(draft) { onDispose { draft.finish() } }
 
-    var editing by rememberSaveable(key.pageId) { mutableStateOf(false) }
+    val editor = remember(key.pageId) { EditorState() }
     var leaving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var changingKind by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var noteShown by rememberSaveable { mutableStateOf<String?>(null) }
     var editingPortrait by rememberSaveable { mutableStateOf(false) }
+    var headSheet by rememberSaveable { mutableStateOf(false) }
+    var crop by remember { mutableStateOf<CropReq?>(null) }
+    var deleteBlock by rememberSaveable { mutableStateOf<String?>(null) }
+    var scopeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var enlarge by rememberSaveable { mutableStateOf<String?>(null) }
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val readOnly = store.readOnly
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
 
     val page = draft.page
     val missing = loaded && storePage == null && !leaving
     val byId = remember(allPages) { allPages.associateBy { it.id } }
     val open: (String) -> Unit = { id -> if (id != key.pageId) { draft.finish(); nav.go(PageKey(key.projectId, id)) } }
+    val locked = page?.locked == true
+    val canEdit = !readOnly
 
-    fun setEditing(on: Boolean) {
-        val p = draft.page ?: return
-        if (on && p.infobox.isEmpty()) draft.edit { it.copy(infobox = defaultInfobox(it, byId)) }
-        if (!on) draft.finish()
-        editing = on
+    // ── 글쇠판 · 막대 ─────────────────────────────────
+    // 글쇠판 여백은 이 화면 맨 바깥 한 곳에서만 준다(아래 windowInsetsPadding). adjustPan은 쓰지 않는다.
+    val imeVisible = WindowInsets.isImeVisible
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val imeTarget = WindowInsets.imeAnimationTarget.getBottom(density)
+    val navBottom = WindowInsets.navigationBars.getBottom(density)
+    LaunchedEffect(imeBottom, imeTarget) {
+        // 다 올라온 글쇠판 높이를 기억해 둔다(블록 넣기 판을 같은 높이로).
+        if (imeBottom == imeTarget && imeBottom > navBottom + 80) editor.sheetHeightPx = imeBottom - navBottom
+    }
+    // 글쇠판 애니메이션이 끝난 뒤 한 번만 커서를 띠 안으로.
+    val imeSettled = imeBottom == imeTarget
+    LaunchedEffect(imeSettled, imeTarget) { if (imeSettled && imeTarget > 0) editor.handle()?.bringCursor?.invoke() }
+    // 글쇠판이 내려가면(뒤로 · 내리기) 떠 있던 후보 · 「열기」도 닫고, 잠긴 문서의 「이 블록 고치기」도 끝낸다.
+    LaunchedEffect(imeVisible) {
+        if (!imeVisible) {
+            if (editor.popup is Popup.Links || editor.popup is Popup.OpenLink || editor.popup is Popup.Change) editor.popup = null
+            if (!editor.sheet && editor.popup == null && editor.lockedEdit != null) {
+                editor.lockedEdit = null
+                editor.activeField = null
+                focusManager.clearFocus()
+            }
+        }
+    }
+    val chrome = canEdit && page != null && (editor.sheet || (editor.activeField != null && (imeVisible || editor.popup != null)))
+
+    fun hideKeyboard() {
+        editor.popup = null
+        editor.lockedEdit = null
+        editor.activeField = null
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    fun openSheet(after: String?) {
+        editor.insertAfter = after ?: editor.activeBlockId
+        editor.popup = null
+        keyboard?.hide()
+        editor.sheet = true
+    }
+
+    fun insertBlock(type: String, nodeScope: String?, target: String?) {
+        val anchor = editor.insertAfter ?: editor.activeBlockId
+        editor.sheet = false
+        editor.insertAfter = null
+        if (type == PageBlock.Image) { crop = CropReq.Insert(anchor); return }
+        val nb = PageBlock(
+            Ids.pageBlock(), type,
+            kind = if (type == PageBlock.Callout) PageBlock.Memo else null,
+            scope = if (type == PageBlock.Node) nodeScope ?: PageBlock.ScopePage else null,
+            target = target,
+        )
+        draft.editBlocks { l ->
+            val i = anchor?.let { id -> l.indexOfFirst { it.id == id } } ?: -1
+            l.toMutableList().apply { add(if (i >= 0) i + 1 else size, nb) }
+        }
+        if (type != PageBlock.Node) {
+            if (locked) editor.lockedEdit = nb.id
+            editor.focus(nb.id, 0)
+        }
+    }
+
+    fun toggleLock() {
+        hideKeyboard()
+        draft.edit { it.copy(locked = !it.locked) }
     }
 
     fun archive() {
         val p = draft.page ?: return
-        editing = false
+        hideKeyboard()
         draft.edit { it.copy(archived = true) }
         scope.launch {
             val r = snackbar.showSnackbar("「${p.title}」을(를) 보관했습니다", actionLabel = "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) draft.edit { it.copy(archived = false) }
             else if (draft.page?.archived == true && nav.current == key) nav.back()
         }
+    }
+
+    BackHandler(enabled = editor.sheet || editor.popup != null) {
+        if (editor.sheet) editor.sheet = false else editor.popup = null
     }
 
     Scaffold(
@@ -137,11 +251,18 @@ internal fun PageDetailScreen(key: PageKey) {
                 actions = {
                     SaveStatus(save.name)
                     if (page != null && !missing) {
-                        if (!readOnly) IconToggleButton(
-                            checked = editing,
-                            onCheckedChange = { setEditing(it) },
-                            colors = IconButtonDefaults.iconToggleButtonColors(checkedContentColor = Cv.colors.accent),
-                        ) { Icon(Icons.Outlined.Edit, if (editing) "편집 끝내기" else "편집") }
+                        if (!readOnly) {
+                            // 즐겨찾기: 켜지면 금으로 채운 별.
+                            IconButton(onClick = { draft.edit { it.copy(favorite = !it.favorite) } }) {
+                                if (page.favorite) Icon(Icons.Filled.Star, "즐겨찾기 끄기", tint = Cv.colors.mark)
+                                else Icon(Icons.Outlined.StarOutline, "즐겨찾기")
+                            }
+                            // 자물쇠: 풀림(기본) = 누르면 바로 고침, 잠김 = 보기 모드.
+                            IconButton(onClick = { toggleLock() }) {
+                                if (locked) Icon(Icons.Outlined.Lock, "잠김 · 보기 모드 — 누르면 풀기", tint = Cv.colors.accent)
+                                else Icon(Icons.Outlined.LockOpen, "풀림 · 누르면 잠그기(보기 모드)")
+                            }
+                        }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "문서 메뉴") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -185,35 +306,188 @@ internal fun PageDetailScreen(key: PageKey) {
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner)) {
-            when {
-                missing -> {
-                    EmptyState(
-                        "문서를 찾을 수 없습니다",
-                        "지워졌거나 없는 문서입니다. 잠시 뒤 앞 화면으로 돌아갑니다.",
-                        action = { TextButton(onClick = { if (nav.current == key) nav.back() }) { Text("돌아가기") } },
-                    )
-                    LaunchedEffect(Unit) {
-                        draft.kill()
-                        delay(1500)
-                        if (nav.current == key) nav.back()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .consumeWindowInsets(inner)
+                // 글쇠판 · 내비게이션 막대 여백: 이 한 곳에서만.
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)),
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    missing -> {
+                        EmptyState(
+                            "문서를 찾을 수 없습니다",
+                            "지워졌거나 없는 문서입니다. 잠시 뒤 앞 화면으로 돌아갑니다.",
+                            action = { TextButton(onClick = { if (nav.current == key) nav.back() }) { Text("돌아가기") } },
+                        )
+                        LaunchedEffect(Unit) {
+                            draft.kill()
+                            delay(1500)
+                            if (nav.current == key) nav.back()
+                        }
+                    }
+                    page == null -> Unit // 아직 읽는 중
+                    else -> {
+                        val env = PageEnv(
+                            page, allPages, byId, categories, false, draft, open,
+                            store = store, onEditPortrait = if (readOnly) null else ({ editingPortrait = true }),
+                            inline = canEdit && !locked,
+                            onEditHead = if (canEdit && !locked) ({ hideKeyboard(); headSheet = true }) else null,
+                        )
+                        val cs = MaterialTheme.colorScheme
+                        val rich = RichCtx(
+                            byId = byId, pages = allPages,
+                            noteIds = remember(page.footnotes) { page.footnotes.map { it.id }.toSet() },
+                            link = Cv.colors.link, linkPress = Cv.colors.linkContainer, muted = cs.onSurfaceVariant,
+                            ink = cs.onSurface, spoilerOpen = Cv.colors.subtleContainer,
+                        )
+                        val all = page.blocks
+                        val ctx = BlockCtx(
+                            env = env, editor = editor, rich = rich,
+                            editable = { b -> canEdit && (!locked || editor.lockedEdit == b.id) },
+                            numbers = remember(all) { headingNumbers(all) },
+                            revealed = revealed, onReveal = { revealed = revealed + it },
+                            onNote = { noteShown = it },
+                            onEnlarge = { enlarge = it },
+                            onOpenNodes = { draft.finish(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) },
+                            map = map,
+                            hasContent = { i -> i >= 0 && headingRange(all, i).let { it.last > it.first } },
+                            indexOf = { id -> all.indexOfFirst { it.id == id } },
+                        )
+                        PageBody(
+                            env = env, ctx = ctx, canEdit = canEdit, locked = locked,
+                            incoming = remember(allPages, key.pageId) { incomingRelations(key.pageId, allPages) },
+                            readOnly = readOnly,
+                            onUnarchive = { draft.edit { it.copy(archived = false) } },
+                            onCommand = { cmd ->
+                                when (cmd) {
+                                    is BlockCommand.InsertBelow -> openSheet(cmd.blockId)
+                                    is BlockCommand.ReplacePhoto -> crop = CropReq.Replace(cmd.blockId)
+                                    is BlockCommand.Recrop -> crop = CropReq.Recrop(cmd.blockId)
+                                    is BlockCommand.ChangeScope -> scopeFor = cmd.blockId
+                                    is BlockCommand.Delete -> deleteBlock = cmd.blockId
+                                }
+                            },
+                        )
                     }
                 }
-                page == null -> Unit // 아직 읽는 중
-                else -> PageBody(
-                    env = PageEnv(
-                        page, allPages, byId, categories, editing && !readOnly, draft, open,
-                        store = store, onEditPortrait = if (readOnly) null else ({ editingPortrait = true }),
-                    ),
-                    incoming = remember(allPages, key.pageId) { incomingRelations(key.pageId, allPages) },
-                    readOnly = readOnly,
-                    onStartEdit = { setEditing(true) },
-                    onUnarchive = { draft.edit { it.copy(archived = false) } },
-                    onNote = { noteShown = it },
-                )
+            }
+            if (chrome && page != null) {
+                val env = PageEnv(page, allPages, byId, categories, false, draft, open, store, null, inline = !locked)
+                val cs = MaterialTheme.colorScheme
+                val rich = RichCtx(byId, allPages, page.footnotes.map { it.id }.toSet(), Cv.colors.link, Cv.colors.linkContainer, cs.onSurfaceVariant, cs.onSurface, Cv.colors.subtleContainer)
+                if (!editor.sheet) EditorPopup(editor, env, rich)
+                if (editor.sheet) {
+                    val h = if (editor.sheetHeightPx > 0) pxToDp(editor.sheetHeightPx) else SheetFallback
+                    BlockSheet(
+                        height = h.coerceAtLeast(220.dp), env = env,
+                        belowCursor = editor.activeField != null && editor.insertAfter == editor.activeBlockId,
+                        onClose = { editor.sheet = false; editor.insertAfter = null; editor.handle()?.focus?.invoke() },
+                        onPick = { t, s, tg -> insertBlock(t, s, tg) },
+                    )
+                } else EditorToolbar(editor, env, onBlocks = { openSheet(null) }, onHideKeyboard = { hideKeyboard() })
             }
         }
     }
+
+    // ── 대화상자 · 시트 ─────────────────────────────────
+    if (headSheet && !readOnly) page?.let { p ->
+        ModalBottomSheet(onDismissRequest = { headSheet = false; draft.flush() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            val env = PageEnv(p, allPages, byId, categories, true, draft, open, store, onEditPortrait = { editingPortrait = true })
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Text("머리 · 인포박스", style = MaterialTheme.typography.titleMedium)
+                PageHeader(env)
+                Infobox(env)
+            }
+        }
+    }
+
+    crop?.let { req ->
+        val target = when (req) {
+            is CropReq.Replace -> page?.blocks?.firstOrNull { it.id == req.blockId }
+            is CropReq.Recrop -> page?.blocks?.firstOrNull { it.id == req.blockId }
+            is CropReq.Insert -> null
+        }
+        ImageCropDialog(
+            store = store, outW = 1600, outH = 1200,
+            recropPath = (req as? CropReq.Recrop)?.let { target?.image },
+            onDismiss = { crop = null },
+            onSaved = { path ->
+                crop = null
+                when (req) {
+                    is CropReq.Insert -> {
+                        val nb = PageBlock(Ids.pageBlock(), PageBlock.Image, image = path)
+                        draft.editBlocks { l ->
+                            val i = req.after?.let { id -> l.indexOfFirst { it.id == id } } ?: -1
+                            l.toMutableList().apply { add(if (i >= 0) i + 1 else size, nb) }
+                        }
+                        // 자른 뒤 바로 한 줄 캡션.
+                        if (locked) editor.lockedEdit = nb.id
+                        editor.focus(nb.id, 0)
+                    }
+                    is CropReq.Replace, is CropReq.Recrop -> {
+                        val id = target?.id ?: return@ImageCropDialog
+                        val old = target.image
+                        draft.editBlock(id) { it.copy(image = path) }
+                        if (old != null && old != path) store.deleteImageIfUnused(old)
+                    }
+                }
+            },
+        )
+    }
+
+    deleteBlock?.let { id ->
+        val b = page?.blocks?.firstOrNull { it.id == id }
+        if (b == null) { deleteBlock = null; return@let }
+        val name = blockTypeName(b.shownType)
+        val preview = store.plainText(b.text).trim().take(24)
+        ConfirmDialog(
+            title = "$name 블록을 지울까요?",
+            body = buildString {
+                if (preview.isNotEmpty()) append("「$preview${if (b.text.length > 24) "…" else ""}」\n")
+                when (b.shownType) {
+                    PageBlock.Section, PageBlock.Subsection -> append("제목만 지워지고 아래 글은 앞 섹션에 붙습니다. ")
+                    PageBlock.Image -> append("다른 곳에서 쓰지 않는 사진 파일도 함께 지웁니다. ")
+                }
+                append("되돌릴 수 없습니다.")
+            },
+            confirm = "지우기",
+            onDismiss = { deleteBlock = null },
+            onConfirm = {
+                deleteBlock = null
+                if (editor.activeBlockId == id) hideKeyboard()
+                draft.editBlocks { l -> l.filter { it.id != id } }
+                if (b.shownType == PageBlock.Image) b.image?.let(store::deleteImageIfUnused)
+            },
+        )
+    }
+
+    scopeFor?.let { id ->
+        val b = page?.blocks?.firstOrNull { it.id == id }
+        if (b == null) { scopeFor = null; return@let }
+        AlertDialog(
+            onDismissRequest = { scopeFor = null },
+            title = { Text("노드 창 범위") },
+            text = {
+                page?.let { p ->
+                    NodeScopePicker(
+                        env = PageEnv(p, allPages, byId, categories, false, draft, open, store, null),
+                        current = b.scope,
+                        onPick = { s, t -> scopeFor = null; draft.editBlock(id) { it.copy(scope = s, target = t) } },
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { scopeFor = null }) { Text("취소") } },
+        )
+    }
+
+    enlarge?.let { path -> ImageViewer(path, store) { enlarge = null } }
 
     if (editingPortrait && !readOnly) page?.let { p ->
         PortraitEditorSheet(
@@ -231,7 +505,7 @@ internal fun PageDetailScreen(key: PageKey) {
     if (changingKind) page?.let { p ->
         CategoryDialog(categories, p.kind, onDismiss = { changingKind = false }, onPick = { kind ->
             changingKind = false
-            draft.edit { it.copy(kind = kind) }
+            draft.edit { it.copy(kind = kind, affiliation = if (affiliationAllowed(kind)) it.affiliation else null) }
         })
     }
 
@@ -262,69 +536,84 @@ internal fun PageDetailScreen(key: PageKey) {
     }
 }
 
-/** 본문 배치: 넓으면 두 칸(왼쪽 섹션 · 오른쪽 인포박스와 관계), 좁으면 한 줄(인포박스 먼저). */
+/**
+ * 본문 배치: 넓으면 두 칸(왼쪽 본문 · 오른쪽 인포박스와 관계), 좁으면 한 줄(인포박스 먼저).
+ * 글을 쓰는 스크롤은 본문 하나뿐이고, 커서 띠 규칙([CursorBandSpec])을 그 스크롤에 건다.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PageBody(
     env: PageEnv,
+    ctx: BlockCtx,
+    canEdit: Boolean,
+    locked: Boolean,
     incoming: List<IncomingRelation>,
     readOnly: Boolean,
-    onStartEdit: () -> Unit,
     onUnarchive: () -> Unit,
-    onNote: (String) -> Unit,
+    onCommand: (BlockCommand) -> Unit,
 ) {
     val p = env.page
-    val empty = !env.editing && p.infobox.all { it.value.isBlank() } && p.sections.all { it.body.isBlank() } &&
-        p.relations.isEmpty() && p.footnotes.isEmpty() && incoming.isEmpty()
+    val lineMargin = with(LocalDensity.current) { 32.dp.toPx() }
+    val band = remember(lineMargin) { CursorBandSpec(lineMargin) }
 
     val top: @Composable () -> Unit = {
         if (p.archived) ArchivedNote(readOnly, onUnarchive)
         PageHeader(env)
     }
-    val emptyHint: @Composable () -> Unit = { if (empty) EmptyHint(readOnly, onStartEdit) }
+    val headChip: @Composable () -> Unit = {
+        env.onEditHead?.let { edit ->
+            AssistChip(
+                onClick = edit,
+                label = { Text("머리 · 인포박스") },
+                leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)) },
+            )
+        }
+    }
+    val blocks: @Composable () -> Unit = { BlockList(ctx, canEdit = canEdit, locked = locked, onCommand = onCommand) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= TwoPaneMin) {
-            val side = (maxWidth * 0.4f).coerceAtMost(SideMax)
-            Row(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides band) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= TwoPaneMin) {
+                val side = (maxWidth * 0.4f).coerceAtMost(SideMax)
+                Row(Modifier.fillMaxSize()) {
                     Column(
-                        Modifier.widthIn(max = ReadingMax).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Column(
+                            Modifier.widthIn(max = ReadingMax).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            top()
+                            headChip()
+                            blocks()
+                            Footnotes(env)
+                            Spacer(Modifier.height(48.dp))
+                        }
+                    }
+                    VerticalDivider(color = Cv.colors.hairline)
+                    Column(
+                        Modifier.width(side).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        top()
-                        emptyHint()
-                        Sections(env, onNote)
-                        Footnotes(env)
+                        Box(Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "인포박스 고치기", onClick = it) } ?: Modifier)) { Infobox(env) }
+                        Relations(env, incoming)
                         Spacer(Modifier.height(48.dp))
                     }
                 }
-                VerticalDivider(color = Cv.colors.hairline)
+            } else {
                 Column(
-                    Modifier.width(side).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Infobox(env)
+                    top()
+                    Infobox(env, showHeader = false)
+                    headChip()
+                    blocks()
+                    Footnotes(env)
                     Relations(env, incoming)
                     Spacer(Modifier.height(48.dp))
                 }
-            }
-        } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                top()
-                Infobox(env, showHeader = false)
-                emptyHint()
-                Sections(env, onNote)
-                Footnotes(env)
-                Relations(env, incoming)
-                Spacer(Modifier.height(48.dp))
             }
         }
     }
@@ -344,23 +633,3 @@ private fun ArchivedNote(readOnly: Boolean, onUnarchive: () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun EmptyHint(readOnly: Boolean, onStartEdit: () -> Unit) {
-    CvCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("아직 내용이 없습니다", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (readOnly) "이 프로젝트는 읽기 전용입니다."
-                else "위 막대의 연필을 누르면 인포박스 · 섹션 · 각주 · 관계를 채울 수 있습니다. 쓰는 대로 저장됩니다.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!readOnly) FilledTonalButton(onClick = onStartEdit) {
-                Icon(Icons.Outlined.Edit, null)
-                Spacer(Modifier.width(8.dp))
-                Text("편집 시작")
-            }
-        }
-    }
-}
-

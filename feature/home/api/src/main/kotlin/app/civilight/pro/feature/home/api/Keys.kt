@@ -26,3 +26,23 @@ data class CategoryKey(override val projectId: String, val categoryId: String) :
 data class ArchiveKey(override val projectId: String) : ProjectKey {
     override val destination get() = Destination.Overview
 }
+
+/** 서재 패널 › 즐겨찾기: 즐겨찾기한 프로젝트. */
+@Serializable
+data object FavoritesKey : NavKey
+
+/** 서재 패널 › 가린 항목: 기기 잠금(지문 · PIN)으로 연 뒤 가린 프로젝트 목록. */
+@Serializable
+data object HiddenKey : NavKey
+
+/** 프로젝트 설정: 이름 · 소개, 표지, 분류, 즐겨찾기, 내보내기, 가리기, 보관, 지우기. */
+@Serializable
+data class ProjectSettingsKey(override val projectId: String) : ProjectKey {
+    override val destination get() = Destination.Overview
+}
+
+/** 프로젝트 패널 › 즐겨찾기: 별을 붙인 위키 문서(분류별). */
+@Serializable
+data class ProjectFavoritesKey(override val projectId: String) : ProjectKey {
+    override val destination get() = Destination.Favorites
+}

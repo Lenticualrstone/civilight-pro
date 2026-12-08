@@ -21,6 +21,8 @@ data class ProjectMeta(
     val openedAt: Long = 0,
     /** 표지: 사진(자른 것) 또는 아이콘 + 색. null이면 제목 첫 글자. */
     val cover: Portrait? = null,
+    /** 즐겨찾기: 서재 책장 맨 앞, 서재 패널 「즐겨찾기」. */
+    val favorite: Boolean = false,
 )
 
 /**
@@ -34,6 +36,8 @@ data class Portrait(
     val image: String? = null,
     val icon: String? = null,
     val color: String? = null,
+    /** 프로젝트 표지만: 서재 책장용 3:4 사진(16:9 [image]를 자른 뒤 이어서 자른 것). 없으면 [image]를 가운데로 잘라 보인다. */
+    val shelf: String? = null,
 )
 
 /** 아이콘 바탕색: 원색 대신 먹 · 옅은 톤만 (「조용한 잉크」). 값은 라이트/다크에서 화면이 정한다. */
@@ -92,14 +96,72 @@ data class WikiPage(
     /** 소속: 국가 또는 세력 문서 id. 분류 페이지에서 이것으로 묶는다. */
     val affiliation: String? = null,
     val infobox: List<InfoField> = emptyList(),
+    /** 형식 1의 섹션. 읽을 때 [blocks]로 옮기고(`PageMigration`) 저장할 때는 비운다. */
     val sections: List<Section> = emptyList(),
+    /** 본문(형식 2). 섹션 = [PageBlock.Section] 블록 + 다음 섹션 제목까지의 블록. */
+    val blocks: List<PageBlock> = emptyList(),
     val footnotes: List<Footnote> = emptyList(),
     val relations: List<Relation> = emptyList(),
     val archived: Boolean = false,
     val updatedAt: Long = 0,
     /** 프로필(카드 · 대사 아바타): 사진 또는 아이콘 + 색. null이면 이름 첫 글자. */
     val portrait: Portrait? = null,
+    /** 보기 모드(위 막대 자물쇠). 잠기면 꾹 눌러 「이 블록 고치기」로만 고친다. 새 문서는 풀림. */
+    val locked: Boolean = false,
+    /** 즐겨찾기: 분류 목록 맨 앞, 즐겨찾기 화면. */
+    val favorite: Boolean = false,
 )
+
+/**
+ * 위키 본문 블록 하나. 종류마다 쓰는 칸이 다른 평평한 모양(모르는 종류도 읽다가 문서 전체를 잃지 않게).
+ * - [text]: 문단 · 제목 · 인용 · 콜아웃 본문, 이미지 캡션. 링크 `[[page:id]]` · `[[page:id|글]]`, 각주 `[^n]`,
+ *   서식 `**굵게**` `*기울임*` `~~취소선~~` `||스포일러||`.
+ */
+@Serializable
+data class PageBlock(
+    val id: String,
+    /** [Paragraph] · [Section] · [Subsection] · [Quote] · [Callout] · [Image] · [Node]. 모르는 값은 문단으로 본다. */
+    val type: String = Paragraph,
+    val text: String = "",
+    /** 섹션 제목 · 콜아웃: 읽을 때 접어 둠. */
+    val folded: Boolean = false,
+    /** 인용 출처(선택). */
+    val source: String? = null,
+    /** 콜아웃 종류: [Memo] · [Warn] · [Todo]. */
+    val kind: String? = null,
+    /** 콜아웃 제목(선택). */
+    val title: String? = null,
+    /** 이미지: 프로젝트 안 경로 `media/<sha256>.webp`. */
+    val image: String? = null,
+    /** 노드 창 범위: [ScopePage] · [ScopeNode] · [ScopeView]. */
+    val scope: String? = null,
+    /** 노드 창: [ScopeNode]면 노드 id, [ScopeView]면 `x,y,zoom`. */
+    val target: String? = null,
+) {
+    companion object {
+        const val Paragraph = "paragraph"
+        const val Section = "section"
+        const val Subsection = "subsection"
+        const val Quote = "quote"
+        const val Callout = "callout"
+        const val Image = "image"
+        const val Node = "node"
+        val Types = listOf(Paragraph, Section, Subsection, Quote, Callout, Image, Node)
+        /** 글을 쓰는 블록(바꾸기로 서로 바꿀 수 있는 것). */
+        val TextTypes = listOf(Paragraph, Section, Subsection, Quote, Callout)
+
+        const val Memo = "memo"
+        const val Warn = "warn"
+        const val Todo = "todo"
+
+        const val ScopePage = "page"
+        const val ScopeNode = "node"
+        const val ScopeView = "view"
+    }
+
+    /** 화면이 쓰는 종류: 모르는 값은 문단. */
+    val shownType: String get() = if (type in Types) type else Paragraph
+}
 
 @Serializable
 data class InfoField(val label: String, val value: String, val link: String? = null)

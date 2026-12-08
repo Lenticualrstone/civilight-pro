@@ -3,12 +3,13 @@ package app.civilight.pro.core.navigation
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
 
-/** 프로젝트 안 목적지 4개 (사이드 패널). 독은 없다. */
+/** 프로젝트 안 목적지(사이드 패널): 개요 · 원고 · 노드 · 위키 · 즐겨찾기. 독은 없다. */
 enum class Destination(val label: String) {
     Overview("개요"),
     Manuscript("원고"),
     Nodes("노드"),
     Wiki("위키"),
+    Favorites("즐겨찾기"),
 }
 
 /** 프로젝트 안 화면의 키. 앱 껍데기가 이것을 보고 사이드 패널을 두른다. */

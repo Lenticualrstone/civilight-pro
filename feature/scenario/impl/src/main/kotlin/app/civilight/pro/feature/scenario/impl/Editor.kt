@@ -90,6 +90,18 @@ import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.launch
 
 /** 왼쪽 장 목록 칸을 둘 만큼 넓은지(화면이 받은 칸 너비 기준). */
@@ -165,6 +177,35 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     val reduced = Cv.reducedMotion
 
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<Block?>(null) }
+    // 끌어 옮기기: 끄는 블록 id, 손가락이 움직인 거리, 끌기 시작 때 블록 위치(화면 기준), 보이는 블록들의 위치 · 높이.
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+    var dragStartTop by remember { mutableFloatStateOf(0f) }
+    val tops = remember { mutableStateMapOf<String, Float>() }
+    val heights = remember { mutableStateMapOf<String, Int>() }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    var listHeight by remember { mutableIntStateOf(0) }
+    val dropLine = Cv.colors.accent
+    val edgePx = with(LocalDensity.current) { 64.dp.toPx() }
+    // 끌어서 화면 끝에 가까이 가면 원고가 따라 넘어간다(가까울수록 빠르게).
+    LaunchedEffect(dragId) {
+        val id = dragId ?: return@LaunchedEffect
+        while (dragId == id) {
+            withFrameNanos { }
+            val h = heights[id] ?: continue
+            val center = dragStartTop + dragDy + h / 2f
+            val top = listTop + edgePx
+            val bottom = listTop + listHeight - edgePx
+            // 뒤집힌 목록: 앞으로(+) 넘기면 위쪽(앞 블록)이 보인다.
+            val delta = when {
+                center < top -> ((top - center) / edgePx).coerceIn(0f, 1f) * 22f
+                center > bottom -> -((center - bottom) / edgePx).coerceIn(0f, 1f) * 22f
+                else -> 0f
+            }
+            if (delta != 0f) listState.scrollBy(delta)
+        }
+    }
     var momentId by remember { mutableStateOf<String?>(null) }
     var momentCount by remember { mutableIntStateOf(0) }
     var scrollTo by remember { mutableStateOf<String?>(null) }
@@ -269,6 +310,34 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         if (i < 0 || j !in list.indices) return
         store.moveBlock(cid, b.id, j)
         flash(b.id)
+    }
+
+    /** 끄는 블록 가운데와 가장 가까운 놓을 자리(0..n, 그 블록 앞)와 그 선의 화면 높이. 제자리면 null. */
+    fun dropTarget(): Pair<Int, Float>? {
+        val id = dragId ?: return null
+        val list = blocks
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        val h = heights[id] ?: return null
+        val center = dragStartTop + dragDy + h / 2f
+        val slots = (0..list.size).mapNotNull { s ->
+            val y = if (s < list.size) tops[list[s].id] else list.lastOrNull()?.let { l -> tops[l.id]?.plus(heights[l.id] ?: 0) }
+            y?.let { s to it }
+        }
+        val best = slots.minByOrNull { kotlin.math.abs(it.second - center) } ?: return null
+        return if (best.first == i || best.first == i + 1) null else best
+    }
+
+    fun endDrag(dragged: Boolean) {
+        val id = dragId
+        val t = if (dragged) dropTarget() else null
+        dragId = null
+        dragDy = 0f
+        if (id == null || t == null) return
+        val i = blocks.indexOfFirst { it.id == id }
+        if (i < 0) return
+        store.moveBlock(cid, id, if (t.first > i) t.first - 1 else t.first)
+        flash(id)
     }
 
     fun delete(b: Block) {
@@ -380,11 +449,28 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                     else -> LazyColumn(
                         state = listState,
                         reverseLayout = true,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { listTop = it.positionInRoot().y; listHeight = it.size.height }
+                            .drawWithContent {
+                                drawContent()
+                                // 놓을 자리 = 보라 선.
+                                if (dragId != null) dropTarget()?.let { (_, y) ->
+                                    val ly = y - listTop - 4.dp.toPx()
+                                    drawLine(dropLine, Offset(0f, ly), Offset(size.width, ly), strokeWidth = 3.dp.toPx())
+                                }
+                            },
                         contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
                     ) {
                         items(reversed, key = { it.id }, contentType = { it.type }) { b ->
+                            // 끄는 블록은 화면 밖으로 넘어가도 붙잡아 둔다(끌기가 끊기지 않게).
+                            val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
+                            DisposableEffect(dragId == b.id) {
+                                val handle = if (dragId == b.id) pinnable?.pin() else null
+                                onDispose { handle?.release() }
+                            }
+                            DisposableEffect(b.id) { onDispose { tops.remove(b.id); heights.remove(b.id) } }
                             BlockItem(
                                 block = b,
                                 speakerName = if (b.type == BlockType.Dialogue) nameOf(b.speaker) else null,
@@ -395,7 +481,18 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                                 onOpenLink = openLink,
                                 onEdit = { startEdit(b) },
                                 onMenu = { menuFor = b.id },
-                                modifier = if (reduced) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem(),
+                                lifted = menuFor == b.id || dragId == b.id,
+                                dragDy = if (dragId == b.id) dragStartTop + dragDy - (tops[b.id] ?: dragStartTop) else 0f,
+                                onDragStart = {
+                                    menuFor = null
+                                    dragStartTop = tops[b.id] ?: 0f
+                                    dragDy = 0f
+                                    dragId = b.id
+                                },
+                                onDrag = { dy -> if (dragId == b.id) dragDy += dy },
+                                onDragEnd = { dragged -> if (dragId == b.id) endDrag(dragged) },
+                                modifier = (if (reduced || dragId == b.id) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem())
+                                    .onGloballyPositioned { tops[b.id] = it.positionInRoot().y; heights[b.id] = it.size.height },
                                 menu = {
                                     if (menuFor == b.id) BlockMenu(
                                         block = b,
@@ -405,7 +502,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                                         onUp = { menuFor = null; move(b, -1) },
                                         onDown = { menuFor = null; move(b, 1) },
                                         onInsertBelow = { menuFor = null; state.beginInsertAfter(b.id); focusField() },
-                                        onDelete = { menuFor = null; delete(b) },
+                                        onDelete = { menuFor = null; confirmDelete = b },
                                     )
                                 },
                             )
@@ -415,6 +512,19 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
             }
         }
     }
+    }
+
+    confirmDelete?.let { b ->
+        val p = preview(b, pageById)
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("블록을 지울까요?") },
+            text = { Text("「$p」\n지운 뒤 잠깐 「되돌리기」로 되살릴 수 있어요.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null; delete(b) }) { Text("지우기", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("취소") } },
+        )
     }
 
     if (attach) DocumentPickerSheet(

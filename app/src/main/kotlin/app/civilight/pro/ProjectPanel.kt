@@ -5,6 +5,25 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.feature.home.api.FavoritesKey
+import app.civilight.pro.feature.home.api.HiddenKey
+import app.civilight.pro.feature.home.api.LibraryKey
+import app.civilight.pro.feature.home.api.ProjectFavoritesKey
+import app.civilight.pro.feature.home.api.ProjectSettingsKey
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +45,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Dashboard
@@ -72,10 +90,11 @@ import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
 
 /**
- * 사이드 패널(반대 색 띠): 서재로 · 찾기 · 목적지 4개 · 문서 목록(장 · 위키) · 설정.
+ * 프로젝트 패널(반대 색 띠, 시안 13 · 2부): 작품 이름 · 금 선 → 똑같이 나눈 둥근 네모 버튼 셋(서재로 · 프로젝트 설정 · 즐겨찾기)
+ * → 찾기 막대 → 개요 · 원고 · 노드 · 위키 · 즐겨찾기 → 장 · 최근 위키 문서 → 아래 끝 「앱 설정」.
  * 커버에서는 ≡로 여는 덮개, 넓은 화면에서는 늘 보인다.
  * 강조(시안 10 「나」): 지금 항목 = 보라 막대 · 아이콘 + 옅은 면, 다른 아이콘 · 머리말 = 라일락,
- * 제목 밑 짧은 금 선 · 장 번호 = 금, 마지막으로 쓴 장 = 「쓰는 중」 구슬(발광 점 + 금 테).
+ * 제목 밑 짧은 금 선 · 장 번호 · 켜진 즐겨찾기 = 금, 마지막으로 쓴 장 = 「쓰는 중」 구슬(발광 점 + 금 테).
  */
 @Composable
 fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit) {
@@ -83,35 +102,54 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
     val meta by store.meta.collectAsState()
     val chapters by store.chapters.collectAsState()
     val pages by store.pages.collectAsState()
+    val app = LocalAppContainer.current
+    val scope = rememberCoroutineScope()
     val band = Cv.colors.band
     val onBand = Cv.colors.onBand
     val current = navigator.current
+    val readOnly = remember(store) { store.readOnly }
 
     fun nav(block: () -> Unit) { block(); onNavigated() }
 
     Surface(color = band, contentColor = onBand, modifier = Modifier.fillMaxHeight()) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 8.dp)) {
-            // 서재로 + 프로젝트 이름
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 8.dp)) {
+            // 작품 이름 + 금 머리카락 선.
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)) {
+                Text(
+                    meta?.title ?: "", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.padding(top = 8.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
+            }
+            // 둥근 네모 버튼 셋(글자 없이 아이콘, 이름은 읽어 주기로).
+            val fav = meta?.favorite == true
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PanelSquare(Icons.Outlined.Home, "서재로", Modifier.weight(1f)) { nav { navigator.toLibrary() } }
+                PanelSquare(Icons.Outlined.Settings, "프로젝트 설정", Modifier.weight(1f)) { nav { navigator.go(ProjectSettingsKey(key.projectId)) } }
+                PanelSquare(
+                    if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    if (fav) "즐겨찾기 해제 (지금 켜짐)" else "즐겨찾기에 추가",
+                    Modifier.weight(1f),
+                    tint = if (fav) Cv.colors.markOnBand else null,
+                    enabled = !readOnly && meta?.archived == false,
+                ) { scope.launch { app.projects.setFavorite(key.projectId, !fav) } }
+            }
+            // 찾기 막대: 누르면 개요의 찾기 칸으로.
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { nav { navigator.toLibrary() } }.padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, onBand.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                    .clickable(role = Role.Button) { nav { navigator.switchTo(OverviewKey(key.projectId, focusSearch = true)) } }
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "서재로", tint = Cv.colors.subtleOnBand, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("서재", style = MaterialTheme.typography.labelMedium, color = Cv.colors.subtleOnBand)
-                    Text(
-                        meta?.title ?: "", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    // 제목 밑 짧은 금 머리카락 선(장식).
-                    Spacer(Modifier.padding(top = 6.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
-                }
+                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = Cv.colors.subtleOnBand)
+                Text("이 프로젝트에서 찾기", style = MaterialTheme.typography.bodyLarge, color = Cv.colors.onBandVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            PanelItem(Icons.Outlined.Search, "찾기", selected = false) {
-                nav { navigator.switchTo(OverviewKey(key.projectId, focusSearch = true)) }
-            }
-            Spacer(Modifier.padding(4.dp))
             val dests = listOf(
                 Triple(Destination.Overview, Icons.Outlined.Dashboard, OverviewKey(key.projectId)),
                 Triple(Destination.Manuscript, Icons.Outlined.EditNote, ManuscriptKey(key.projectId)),
@@ -121,8 +159,12 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
             for ((d, icon, target) in dests) {
                 PanelItem(icon, d.label, selected = key.destination == d) { nav { navigator.switchTo(target) } }
             }
+            val favCount = pages.count { it.favorite && !it.archived }
+            PanelItem(Icons.Outlined.StarOutline, "즐겨찾기", selected = key.destination == Destination.Favorites, trail = if (favCount > 0) "$favCount" else null) {
+                nav { navigator.switchTo(ProjectFavoritesKey(key.projectId)) }
+            }
 
-            LazyColumn(Modifier.weight(1f).padding(top = 8.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                 // 장 번호는 원고 목록과 같은 순서(index)로 센다.
                 val live = chapters.filter { !it.archived }.sortedBy { it.index }
                 if (live.isNotEmpty()) {
@@ -145,13 +187,85 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                     }
                 }
             }
-            PanelItem(Icons.Outlined.Settings, "설정", selected = false) { nav { navigator.go(SettingsKey) } }
+            // 프로젝트 설정과 헷갈리지 않게 「앱 설정」.
+            PanelItem(Icons.Outlined.Tune, "앱 설정", selected = false) { nav { navigator.go(SettingsKey) } }
         }
     }
 }
 
+/**
+ * 서재 패널(시안 13 · 1부): CIVILIGHT · 「서재」 · 금 선 → 서재 · 즐겨찾기 · 조사 노트 → 구분선 → 가린 항목 → 아래 끝 설정.
+ * 조사 노트 안쪽 화면은 아직 시안이 없어 흐리게 두고 누르면 알린다.
+ */
 @Composable
-private fun PanelItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (String) -> Unit) {
+    val app = LocalAppContainer.current
+    val projects by app.projects.projects.collectAsState()
+    val settings by app.settings.settings.collectAsState()
+    val hidden = settings.hiddenProjects.toSet()
+    val visible = projects.filter { it.id !in hidden }
+    val activeCount = visible.count { !it.archived }
+    val favCount = visible.count { it.favorite && !it.archived }
+    val current = navigator.current
+    val band = Cv.colors.band
+    val onBand = Cv.colors.onBand
+
+    fun nav(block: () -> Unit) { block(); onNavigated() }
+
+    Surface(color = band, contentColor = onBand, modifier = Modifier.fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "CIVILIGHT",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 3.sp),
+                    color = Cv.colors.markOnBand,
+                )
+                Text("서재", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
+                Spacer(Modifier.padding(top = 4.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
+            }
+            PanelItem(Icons.Outlined.Home, "서재", selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
+            PanelItem(Icons.Outlined.StarOutline, "즐겨찾기", selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
+                nav { navigator.toLibrary(); navigator.go(FavoritesKey) }
+            }
+            PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, "조사 노트", selected = false, trail = "준비 중", dim = true) {
+                onNotice("조사 노트(일반 문서 · 노드)는 화면 시안을 확인한 뒤에 열려요.")
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
+            PanelItem(Icons.Outlined.Lock, "가린 항목", selected = current == HiddenKey) { nav { navigator.toLibrary(); navigator.go(HiddenKey) } }
+            Spacer(Modifier.weight(1f))
+            PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
+        }
+    }
+}
+
+/** 둥근 네모 아이콘 버튼(높이 40, 누르는 자리는 위아래 여백까지 48). */
+@Composable
+private fun PanelSquare(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier,
+    tint: Color? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val onBand = Cv.colors.onBand
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(onBand.copy(alpha = 0.04f))
+            .border(1.dp, onBand.copy(alpha = 0.16f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = (tint ?: onBand).copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
+
+@Composable
+private fun PanelItem(icon: ImageVector, label: String, selected: Boolean, trail: String? = null, dim: Boolean = false, onClick: () -> Unit) {
     // 지금 항목 = 왼쪽 3dp 보라 막대 + 띠 위 옅은 면 + 보라 아이콘. 글자는 띠 글자색 그대로.
     val c = Cv.colors
     val bar = c.accentOnBand
@@ -175,12 +289,14 @@ private fun PanelItem(icon: ImageVector, label: String, selected: Boolean, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, null, tint = if (selected) c.accentOnBand else c.subtleOnBand, modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = (if (selected) c.accentOnBand else c.subtleOnBand).copy(alpha = if (dim) 0.55f else 1f), modifier = Modifier.size(22.dp))
         Text(
             label,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
-            color = c.onBand,
+            color = c.onBand.copy(alpha = if (dim) 0.55f else 1f),
+            modifier = Modifier.weight(1f),
         )
+        if (trail != null) Text(trail, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.onBandVariant)
     }
 }
 

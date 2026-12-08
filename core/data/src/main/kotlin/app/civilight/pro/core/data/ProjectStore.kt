@@ -117,10 +117,16 @@ class ProjectStore internal constructor(
     // ── 위키 문서 ────────────────────────────────────────
     fun page(id: String): WikiPage? = _pages.value.firstOrNull { it.id == id }
 
-    fun createPage(kind: String, title: String, affiliation: String? = null): WikiPage {
+    fun createPage(kind: String, title: String, affiliation: String? = null, subtitle: String = ""): WikiPage {
         val p = WikiPage(
             id = Ids.page(), kind = kind, title = title.trim().ifEmpty { "제목 없음" }, affiliation = affiliation,
-            sections = listOf(app.civilight.pro.core.model.Section("개요")), updatedAt = System.currentTimeMillis(),
+            subtitle = subtitle.trim(),
+            // 첫 섹션 「개요」 + 빈 문단 하나: 열자마자 글을 누르면 커서가 들어간다.
+            blocks = listOf(
+                app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Section, "개요"),
+                app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Paragraph, ""),
+            ),
+            updatedAt = System.currentTimeMillis(),
         )
         _pages.update { it + p }
         persist { writePage(p) }
@@ -308,7 +314,7 @@ class ProjectStore internal constructor(
             val body = buildString {
                 append(p.subtitle).append(' ')
                 p.infobox.forEach { append(it.value).append(' ') }
-                p.sections.forEach { append(it.heading).append(' ').append(it.body).append(' ') }
+                p.blocks.forEach { append(plainText(it.text)).append(' '); it.title?.let { t -> append(t).append(' ') } }
             }
             when {
                 p.title.contains(q, true) -> hits += SearchHit(SearchHit.Kind.Page, p.id, p.title, p.subtitle)
@@ -353,6 +359,23 @@ class ProjectStore internal constructor(
             if (!f.isFile || f.length() != bytes.size.toLong()) MediaFiles.atomicWrite(f, bytes)
         }
         return rel
+    }
+
+    /** 본문 글에서 기호를 뺀 것(찾기 · 미리보기). id 링크는 그 문서의 지금 제목으로. */
+    fun plainText(text: String): String = app.civilight.pro.core.format.WikiText.plain(text) { id -> page(id)?.title }
+
+    /**
+     * 그림을 더는 아무도 쓰지 않으면 지운다(위키 이미지 블록을 지울 때).
+     * 표지 · 프로필 · 다른 이미지 블록 어디에서도 쓰지 않을 때만. 같은 그림은 이름(sha256)이 같아 여러 곳이 함께 쓸 수 있다.
+     */
+    fun deleteImageIfUnused(path: String) {
+        if (readOnly || !MediaFiles.isSafePath(path)) return
+        val m = _meta.value
+        val used = m?.cover?.image == path || m?.cover?.shelf == path || _pages.value.any { p ->
+            p.portrait?.image == path || p.blocks.any { it.image == path }
+        }
+        if (used) return
+        persist { java.io.File(root, path).delete() }
     }
 
     /** 그림 경로 → 파일. 경로가 `media/` 아래의 안전한 이름이 아니거나 파일이 없으면 null. */

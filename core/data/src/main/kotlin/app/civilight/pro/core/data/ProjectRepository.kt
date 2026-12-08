@@ -80,6 +80,11 @@ class ProjectRepository internal constructor(
         open(projectId).updateMeta { it.copy(archived = archived) }
     }
 
+    /** 즐겨찾기(서재 책장 맨 앞 · 서재 패널 「즐겨찾기」). 프로젝트 파일에 담긴다. */
+    suspend fun setFavorite(projectId: String, favorite: Boolean) {
+        open(projectId).updateMeta { it.copy(favorite = favorite) }
+    }
+
     suspend fun rename(projectId: String, title: String, logline: String? = null) {
         open(projectId).updateMeta { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline?.trim() ?: it.logline) }
     }

@@ -37,6 +37,14 @@ class SettingsRepository internal constructor(context: Context, private val scop
     fun setDarkMode(mode: DarkMode) = update { it.copy(darkMode = mode) }
     fun setAppIcon(id: String) = update { it.copy(appIcon = id) }
     fun setLastProject(id: String?) = update { it.copy(lastProjectId = id) }
+    fun setHidden(projectId: String, hidden: Boolean) = update { s ->
+        val rest = s.hiddenProjects.filter { it != projectId }
+        s.copy(
+            hiddenProjects = if (hidden) rest + projectId else rest,
+            // 가린 프로젝트가 「이어 쓰기」로 드러나지 않게.
+            lastProjectId = if (hidden && s.lastProjectId == projectId) null else s.lastProjectId,
+        )
+    }
 }
 
 /**

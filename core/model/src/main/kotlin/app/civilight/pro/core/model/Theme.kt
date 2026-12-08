@@ -89,4 +89,9 @@ data class AppSettings(
     /** 앱 아이콘 id (core:brand AppIcons). */
     val appIcon: String = "nib-flame-mono",
     val lastProjectId: String? = null,
+    /**
+     * 가린 프로젝트 id. 이 기기의 앱 설정에만 둔다(프로젝트 파일 · 내보낸 파일에는 들어가지 않음).
+     * 서재 · 즐겨찾기에서 빠지고, 서재 패널 「가린 항목」에서 기기 잠금(지문 · PIN)으로만 열린다. 암호화는 아니다.
+     */
+    val hiddenProjects: List<String> = emptyList(),
 )

@@ -73,13 +73,20 @@ internal fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = true,
+    /** 되돌릴 수 있는 일(가리기 · 풀기): 빨강 대신 먹으로 채운 단추(시안 13 · 3부). */
+    inkButton: Boolean = false,
+    lead: (@Composable () -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(body) },
+        text = {
+            if (lead == null) Text(body)
+            else androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { lead(); Text(body) }
+        },
         confirmButton = {
-            TextButton(onClick = { onConfirm(); onDismiss() }) {
+            if (inkButton) androidx.compose.material3.Button(onClick = { onConfirm(); onDismiss() }) { Text(confirmLabel) }
+            else TextButton(onClick = { onConfirm(); onDismiss() }) {
                 Text(confirmLabel, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
         },

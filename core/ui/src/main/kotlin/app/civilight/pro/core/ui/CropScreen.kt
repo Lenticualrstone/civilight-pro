@@ -98,8 +98,31 @@ internal class CropState(val src: Bitmap, val outW: Int, val outH: Int) {
 
     val degrees: Float get() = quarter * 90f + fine
 
+    /** 처음 틀이 놓일 때 한 번 맞출 자리(표지 2/2: 1/2에서 고른 자리의 가운데). */
+    private var preset: Preset? = null
+
+    private class Preset(val quarter: Int, val fine: Float, val srcHeight: Float, val offsetPerScale: Offset, val brightness: Float, val contrast: Float)
+
+    /**
+     * 이 자르기를 [from]이 고른 자리에 맞춰 둔다: 같은 회전 · 다듬기, 틀 높이 = [from] 틀이 덮은 원본 높이,
+     * 틀 가운데 = [from] 틀 가운데. 틀이 놓이면(setFrame) 적용한다.
+     */
+    fun presetFrom(from: CropState) {
+        val sc = from.scale
+        if (sc <= 0f || from.frameRect.height <= 0f) return
+        preset = Preset(from.quarter, from.fine, from.frameRect.height / sc, from.offset / sc, from.brightness, from.contrast)
+    }
+
     fun setFrame(r: Rect) {
         frameRect = r
+        preset?.takeIf { r.width > 0f }?.let { p ->
+            preset = null
+            quarter = p.quarter; fine = p.fine; brightness = p.brightness; contrast = p.contrast
+            zoom = 1f
+            val base = scale
+            zoom = (r.height / p.srcHeight / base).coerceIn(1f, MAX_ZOOM)
+            offset = p.offsetPerScale * scale
+        }
         clamp()
     }
 
@@ -220,15 +243,19 @@ internal fun CropScreen(
     error: String?,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    title: String = "사진 자르기",
+    doneLabel: String = "완료",
+    hint: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         EditorBar(
-            title = "사진 자르기",
+            title = title,
             closeLabel = "자르기 취소",
             onClose = onCancel,
-            action = { TextButton(onClick = onDone, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (busy) "저장 중…" else "완료") } },
+            action = { TextButton(onClick = onDone, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (busy) "저장 중…" else doneLabel) } },
         )
+        if (hint != null) Text(hint, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (error != null) Text(error, color = cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (maxWidth >= 600.dp) {

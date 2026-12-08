@@ -78,6 +78,11 @@ enum class PortraitUse(val outW: Int, val outH: Int, val maxEdge: Int) {
 }
 
 /** 표지 · 프로필이 화면에 보일 모양. */
+/** 서재 책장 표지(3:4) 크기. */
+private const val ShelfW = 600
+private const val ShelfH = 800
+private const val ShelfMaxEdge = 1200
+
 fun PortraitUse.shape(): Shape = if (this == PortraitUse.Profile) CircleShape else RoundedCornerShape(12.dp)
 
 /**
@@ -109,6 +114,9 @@ fun PortraitEditorSheet(
     // 고른 사진(접기 · 펼치기로 화면이 다시 만들어져도 남는다) → 읽은 그림 → 자르기.
     var picked by rememberSaveable { mutableStateOf<Uri?>(null) }
     var crop by remember { mutableStateOf<CropState?>(null) }
+    // 표지는 두 단계: 1/2 넓은 표지 16:9(개요 머리) → 2/2 선반 표지 3:4(서재 책장), 2는 1의 가운데에 미리 놓인다.
+    var shelfCrop by remember { mutableStateOf<CropState?>(null) }
+    var widePath by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -130,15 +138,23 @@ fun PortraitEditorSheet(
 
     fun finishCrop(state: CropState) {
         if (busy) return
+        val shelfStep = state === shelfCrop
         scope.launch {
             busy = true
             error = null
             runCatching {
                 val out = withContext(Dispatchers.Default) { state.render() }
-                store.saveImage(out, use.maxEdge).also { out.recycle() }
+                store.saveImage(out, if (shelfStep) ShelfMaxEdge else use.maxEdge).also { out.recycle() }
             }.onSuccess { path ->
                 busy = false
-                onSave(Portrait(image = path))
+                when {
+                    shelfStep -> onSave(Portrait(image = widePath, shelf = path))
+                    use == PortraitUse.Cover -> {
+                        widePath = path
+                        shelfCrop = CropState(state.src, ShelfW, ShelfH).apply { presetFrom(state) }
+                    }
+                    else -> onSave(Portrait(image = path))
+                }
             }.onFailure {
                 busy = false
                 error = "저장하지 못했어요. 저장 공간을 확인하고 다시 해 보세요."
@@ -153,9 +169,27 @@ fun PortraitEditorSheet(
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val shelfing = shelfCrop
+                if (shelfing != null) {
+                    // 2/2에서 뒤로 = 1/2로(넓은 표지는 다시 자르면 새로 저장).
+                    BackHandler { shelfCrop = null; widePath = null }
+                    CropScreen(
+                        state = shelfing,
+                        circle = false,
+                        busy = busy,
+                        error = error,
+                        onCancel = { shelfCrop = null; widePath = null },
+                        onDone = { finishCrop(shelfing) },
+                        title = "표지 자르기 · 2/2 선반 표지 3:4",
+                        doneLabel = "완료",
+                        hint = "서재 책장에 보일 세로 표지예요. 1에서 고른 자리의 가운데에 미리 놓았어요 — 그대로 두려면 「완료」만 누르세요.",
+                    )
+                    return@Box
+                }
                 val cropping = crop
                 if (cropping != null) {
                     BackHandler { picked = null }
+                    val cover = use == PortraitUse.Cover
                     CropScreen(
                         state = cropping,
                         circle = use == PortraitUse.Profile,
@@ -163,6 +197,9 @@ fun PortraitEditorSheet(
                         error = error,
                         onCancel = { picked = null },
                         onDone = { finishCrop(cropping) },
+                        title = if (cover) "표지 자르기 · 1/2 넓은 표지 16:9" else "사진 자르기",
+                        doneLabel = if (cover) "다음" else "완료",
+                        hint = if (cover) "개요 머리에 보일 넓은 표지예요. 틀을 끌어 옮기고, 두 손가락으로 확대하세요." else null,
                     )
                     return@Box
                 }
@@ -201,7 +238,7 @@ fun PortraitEditorSheet(
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Text(
-                                    if (use == PortraitUse.Cover) "사진을 고르면 16:9로 자르고 밝기 · 대비를 다듬을 수 있어요."
+                                    if (use == PortraitUse.Cover) "사진을 고르면 넓은 표지(16:9), 이어서 선반 표지(3:4) 순서로 자르고 밝기 · 대비를 다듬어요."
                                     else "사진을 고르면 원 안에 맞춰 자르고 밝기 · 대비를 다듬을 수 있어요.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

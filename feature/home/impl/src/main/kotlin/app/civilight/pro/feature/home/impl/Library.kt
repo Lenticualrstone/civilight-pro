@@ -83,7 +83,12 @@ import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
-import app.civilight.pro.feature.settings.api.SettingsKey
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.MenuButton
+import app.civilight.pro.core.ui.LocalProjectChrome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -120,7 +125,14 @@ internal fun LibraryContent() {
     val app = LocalAppContainer.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val projects by app.projects.projects.collectAsState()
+    val allProjects by app.projects.projects.collectAsState()
+    val settings by app.settings.settings.collectAsState()
+    // 가린 프로젝트는 서재에 나오지 않는다(서재 패널 › 가린 항목에서만).
+    val projects = remember(allProjects, settings.hiddenProjects) {
+        val hidden = settings.hiddenProjects.toSet()
+        allProjects.filter { it.id !in hidden }
+    }
+    val chrome = LocalProjectChrome.current
     val snackbar = remember { SnackbarHostState() }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -133,7 +145,8 @@ internal fun LibraryContent() {
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(400); settled = true }
 
-    val active = projects.filter { !it.archived }
+    // 즐겨찾기한 것이 책장 맨 앞(시안 12).
+    val active = projects.filter { !it.archived }.sortedByDescending { it.favorite }
     val archived = projects.filter { it.archived }
     val recent = active.maxByOrNull { it.openedAt }
 
@@ -172,9 +185,12 @@ internal fun LibraryContent() {
         }
     }
 
+    // 보관 책장에서 뒤로 = 진행 중 책장으로(앱을 닫지 않게).
+    BackHandler(enabled = tab == 1) { tab = 0 }
+
     val firstRun = settled && projects.isEmpty()
     val onOpenFile = { if (!busy) openLauncher.open("*/*") }
-    val onSettings = { nav.go(SettingsKey) }
+    val onPanel: (() -> Unit)? = chrome?.let { c -> { c.openPanel() } }
 
     // 지금 보이는 책장(진행 중 또는 보관)과 머리.
     val list = if (tab == 0) active else archived
@@ -193,6 +209,7 @@ internal fun LibraryContent() {
                 meta = meta,
                 expanded = expanded,
                 onDismiss = dismiss,
+                onFavorite = { scope.launch { app.projects.setFavorite(meta.id, !meta.favorite) } },
                 onRename = { renaming = meta },
                 onExport = { exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(meta.title)}.${ProjectRepository.FILE_EXTENSION}", meta.id) },
                 onArchive = { archive(meta) },
@@ -232,13 +249,14 @@ internal fun LibraryContent() {
             if (!wide || firstRun || projects.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
                     // 위 줄은 늘 보인다(첫 실행 · 읽는 중에도 파일 열기 · 설정).
+                    // 위 줄: ☰(서재 패널) · 글자표 · 파일 열기. 설정은 패널로 옮겼다(시안 13).
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.fillMaxWidth().padding(start = if (onPanel != null) 4.dp else 20.dp, end = 4.dp, top = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Wordmark()
-                        Row { LibraryTools(onOpenFile, onSettings) }
+                        if (onPanel != null) MenuButton(onPanel)
+                        Wordmark(Modifier.weight(1f).padding(start = if (onPanel != null) 4.dp else 0.dp))
+                        LibraryTools(onOpenFile)
                     }
                     if (firstRun) {
                         FirstRun(
@@ -297,7 +315,10 @@ internal fun LibraryContent() {
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Wordmark()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (onPanel != null) Box(Modifier.padding(end = 4.dp)) { MenuButton(onPanel) }
+                                Wordmark()
+                            }
                             LibraryTitle(active.size, archived.size)
                         }
                         if (recent != null) ContinueHero(recent, pillar = true, modifier = Modifier.weight(1f).fillMaxWidth(), onOpen = openRecent)
@@ -305,7 +326,7 @@ internal fun LibraryContent() {
                     }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp, end = 4.dp), horizontalArrangement = Arrangement.End) {
-                            LibraryTools(onOpenFile, onSettings)
+                            LibraryTools(onOpenFile)
                         }
                         ShelfSectionHead(sectionTitle, sectionAction, toggleTab, Modifier.padding(end = 20.dp))
                         LazyVerticalGrid(
@@ -388,12 +409,13 @@ private fun FirstRun(busy: Boolean, onNew: () -> Unit, onSample: () -> Unit) {
 
 
 // ─────────────────────────── 프로젝트 메뉴(표지를 길게 누르면) ───────────────────────────
-/** 진행 중: 이름 · 소개 / 내보내기 / 보관. 보관한 것: 이름 · 소개 / 내보내기 / 되돌리기 / 지우기. */
+/** 진행 중: 즐겨찾기 / 이름 · 소개 / 내보내기 / 보관. 보관한 것: 이름 · 소개 / 내보내기 / 되돌리기 / 지우기. 표지 아래 ⋮ 또는 길게 누르면. */
 @Composable
 private fun ProjectMenu(
     meta: ProjectMeta,
     expanded: Boolean,
     onDismiss: () -> Unit,
+    onFavorite: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
     onArchive: () -> Unit,
@@ -401,6 +423,14 @@ private fun ProjectMenu(
     onDelete: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!meta.archived) DropdownMenuItem(
+            text = { Text(if (meta.favorite) "즐겨찾기 해제" else "즐겨찾기에 추가") },
+            leadingIcon = {
+                if (meta.favorite) Icon(Icons.Filled.Star, null, tint = Cv.colors.mark)
+                else Icon(Icons.Outlined.StarOutline, null, tint = Cv.colors.mark)
+            },
+            onClick = { onDismiss(); onFavorite() },
+        )
         DropdownMenuItem(text = { Text("이름 · 소개 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { onDismiss(); onRename() })
         DropdownMenuItem(text = { Text("파일로 내보내기") }, leadingIcon = { Icon(Icons.Outlined.IosShare, null) }, onClick = { onDismiss(); onExport() })
         if (!meta.archived) {
@@ -467,7 +497,7 @@ private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, log
 
 // ─────────────────────────── 이름 · 소개 바꾸기 ───────────────────────────
 @Composable
-private fun RenameProjectDialog(meta: ProjectMeta, onDismiss: () -> Unit, onSave: (title: String, logline: String) -> Unit) {
+internal fun RenameProjectDialog(meta: ProjectMeta, onDismiss: () -> Unit, onSave: (title: String, logline: String) -> Unit) {
     var title by rememberSaveable(meta.id) { mutableStateOf(meta.title) }
     var logline by rememberSaveable(meta.id) { mutableStateOf(meta.logline) }
     AlertDialog(

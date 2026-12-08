@@ -2,6 +2,23 @@ package app.civilight.pro
 
 import android.net.Uri
 import android.widget.Toast
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import app.civilight.pro.core.ui.HiddenSession
+import app.civilight.pro.core.ui.LocalHiddenSession
+import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.feature.home.api.FavoritesKey
+import app.civilight.pro.feature.home.api.HiddenKey
+import app.civilight.pro.feature.home.api.ProjectFavoritesKey
+import app.civilight.pro.feature.home.api.ProjectSettingsKey
+import app.civilight.pro.feature.home.impl.FavoritesScreen
+import app.civilight.pro.feature.home.impl.HiddenScreen
+import app.civilight.pro.feature.home.impl.ProjectFavoritesScreen
+import app.civilight.pro.feature.home.impl.ProjectSettingsScreen
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -113,8 +130,19 @@ fun CivilightRoot(container: AppContainer, playIntro: Boolean, pendingOpen: Uri?
                 onOpenHandled()
             }
 
-            CompositionLocalProvider(LocalNavigator provides navigator) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val session = remember { HiddenSession() }
+            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        // 만질 때마다 「쓰는 중」(가린 항목 5분 잠금). 이벤트는 가로채지 않는다.
+                        .pointerInput(session) {
+                            awaitPointerEventScope {
+                                while (true) { awaitPointerEvent(PointerEventPass.Initial); session.touch() }
+                            }
+                        },
+                ) {
                     if (introDone) AppShell(stack, navigator)
                     else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
                 }
@@ -123,60 +151,104 @@ fun CivilightRoot(container: AppContainer, playIntro: Boolean, pendingOpen: Uri?
     }
 }
 
-/** 프로젝트 안이면 사이드 패널을 두르고, 서재 · 설정이면 화면만. */
+/**
+ * 프로젝트 안이면 프로젝트 패널, 서재 · 즐겨찾기 · 가린 항목이면 서재 패널(시안 13)을 두른다. 설정 화면은 화면만.
+ * 넓은 화면에서 프로젝트 패널은 늘 보이고, 서재 패널은 어디서나 ☰로 여는 덮개.
+ * 가린 프로젝트 · 가린 항목 화면은 캡처 · 최근 앱 미리보기를 막고(FLAG_SECURE), 잠기면 가린 항목으로 돌아간다.
+ */
 @Composable
 private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val top = stack.last()
     val projectKey = top as? ProjectKey
+    val libraryContext = top == LibraryKey || top == FavoritesKey || top == HiddenKey
     val width = rememberWidthClass()
     val permanent = width == WidthClass.Expanded
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val app = LocalAppContainer.current
+    val session = LocalHiddenSession.current
+    val settings by app.settings.settings.collectAsState()
+    val hiddenProject = projectKey != null && projectKey.projectId in settings.hiddenProjects
+    val ctx = LocalContext.current
 
-    val chrome = remember(permanent, drawer) { ProjectChrome(permanent) { scope.launch { drawer.open() } } }
+    // 캡처 · 최근 앱 미리보기 막기.
+    val secure = top == HiddenKey || hiddenProject
+    val activity = LocalActivity.current
+    DisposableEffect(secure, activity) {
+        val w = activity?.window
+        if (secure) w?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { }
+    }
+    // 가린 프로젝트 안인데 잠겼으면(5분 · 자물쇠) 가린 항목으로 돌아가 다시 인증.
+    LaunchedEffect(hiddenProject, session.unlocked) {
+        if (hiddenProject && !session.unlocked) { navigator.toLibrary(); navigator.go(HiddenKey) }
+    }
+    // 5분 동안 쓰지 않으면 다시 잠근다.
+    LaunchedEffect(session.unlocked) {
+        while (session.unlocked) {
+            delay(5_000)
+            if (session.expired()) session.lock()
+        }
+    }
+    // 가린 프로젝트를 고치는 것도 「쓰는 중」으로 센다(글쇠판 입력은 손가락 이벤트가 아니므로).
+    if (hiddenProject && projectKey != null) {
+        val store = rememberProjectStore(projectKey.projectId)
+        LaunchedEffect(store) { store.meta.collect { session.touch() } }
+    }
+
+    val projectChrome = remember(permanent, drawer) { ProjectChrome(permanent) { scope.launch { drawer.open() } } }
+    val libraryChrome = remember(drawer) { ProjectChrome(false) { scope.launch { drawer.open() } } }
+    val chrome = when {
+        projectKey != null -> projectChrome
+        libraryContext -> libraryChrome
+        else -> null
+    }
+    val panelInDrawer = libraryContext || (projectKey != null && !permanent)
     val content: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalProjectChrome provides (if (projectKey != null) chrome else null)) {
+        CompositionLocalProvider(LocalProjectChrome provides chrome) {
             Screens(stack, navigator)
             // NavDisplay보다 뒤에 등록해야 뒤로 가기가 패널 닫기를 먼저 한다.
-            BackHandler(enabled = !permanent && drawer.isOpen) { scope.launch { drawer.close() } }
+            BackHandler(enabled = panelInDrawer && drawer.isOpen) { scope.launch { drawer.close() } }
         }
     }
 
-    if (permanent) {
-        Row(Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visible = projectKey != null,
-                enter = if (Cv.reducedMotion) fadeIn(tween(0)) else slideInHorizontally(tween(CvMotion.Medium, easing = CvMotion.EmphasizedDecelerate)) { -it },
-                exit = if (Cv.reducedMotion) fadeOut(tween(0)) else slideOutHorizontally(tween(200, easing = CvMotion.EmphasizedAccelerate)) { -it },
+    // 덮개 패널이 없는 화면(설정 · 넓은 화면의 프로젝트)으로 가면 닫는다.
+    LaunchedEffect(panelInDrawer) { if (!panelInDrawer) drawer.snapTo(DrawerValue.Closed) }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = panelInDrawer,
+        drawerContent = {
+            // 패널 틀은 늘 둔다: 폭이 0이 되면 닫힘 위치를 잃어 다음에 패널이 열린 채 시작한다.
+            val last = remember { mutableStateOf<ProjectKey?>(null) }
+            if (projectKey != null) last.value = projectKey
+            ModalDrawerSheet(
+                drawerContainerColor = Cv.colors.band,
+                drawerContentColor = Cv.colors.onBand,
+                modifier = Modifier.width(300.dp),
             ) {
-                val last = remember { mutableStateOf<ProjectKey?>(null) }
-                if (projectKey != null) last.value = projectKey
-                last.value?.let { k ->
-                    Box(Modifier.width(280.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
-                }
+                val close = { scope.launch { drawer.close() }; Unit }
+                if (libraryContext || last.value == null) {
+                    LibraryPanel(navigator, onNavigated = close, onNotice = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
+                } else last.value?.let { k -> ProjectPanel(k, navigator, onNavigated = close) }
             }
-            Box(Modifier.weight(1f)) { content() }
-        }
-    } else {
-        // 프로젝트 밖으로 나가면 패널을 닫는다.
-        LaunchedEffect(projectKey == null) { if (projectKey == null) drawer.snapTo(DrawerValue.Closed) }
-        ModalNavigationDrawer(
-            drawerState = drawer,
-            gesturesEnabled = projectKey != null,
-            drawerContent = {
-                // 서재에서도 패널 틀은 늘 둔다: 폭이 0이 되면 닫힘 위치를 잃어 프로젝트에 들어갈 때 패널이 열린 채 시작한다.
-                val last = remember { mutableStateOf<ProjectKey?>(null) }
-                if (projectKey != null) last.value = projectKey
-                ModalDrawerSheet(
-                    drawerContainerColor = Cv.colors.band,
-                    drawerContentColor = Cv.colors.onBand,
-                    modifier = Modifier.width(300.dp),
+        },
+    ) {
+        if (permanent) {
+            Row(Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = projectKey != null,
+                    enter = if (Cv.reducedMotion) fadeIn(tween(0)) else slideInHorizontally(tween(CvMotion.Medium, easing = CvMotion.EmphasizedDecelerate)) { -it },
+                    exit = if (Cv.reducedMotion) fadeOut(tween(0)) else slideOutHorizontally(tween(200, easing = CvMotion.EmphasizedAccelerate)) { -it },
                 ) {
-                    last.value?.let { k -> ProjectPanel(k, navigator, onNavigated = { scope.launch { drawer.close() } }) }
+                    val last = remember { mutableStateOf<ProjectKey?>(null) }
+                    if (projectKey != null) last.value = projectKey
+                    last.value?.let { k ->
+                        Box(Modifier.width(280.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
+                    }
                 }
-            },
-            content = content,
-        )
+                Box(Modifier.weight(1f)) { content() }
+            }
+        } else content()
     }
 }
 
@@ -210,6 +282,10 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<NodesKey> { NodesScreen(it) }
             entry<WikiKey> { WikiScreen(it) }
             entry<PageKey> { PageScreen(it) }
+            entry<FavoritesKey> { FavoritesScreen() }
+            entry<HiddenKey> { HiddenScreen() }
+            entry<ProjectSettingsKey> { ProjectSettingsScreen(it) }
+            entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
             entry<SettingsKey> { SettingsScreen() }
             entry<AppIconKey> { AppIconScreen() }
         },

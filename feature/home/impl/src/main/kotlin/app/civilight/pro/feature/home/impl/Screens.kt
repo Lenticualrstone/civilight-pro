@@ -18,3 +18,15 @@ import app.civilight.pro.feature.home.api.OverviewKey
 
 /** 보관한 문서: 숨긴 장 · 위키 문서를 되돌리거나 영구 삭제. */
 @Composable fun ArchiveScreen(key: ArchiveKey) = ArchiveContent(key)
+
+/** 서재 패널 › 즐겨찾기: 즐겨찾기한 프로젝트. */
+@Composable fun FavoritesScreen() = FavoritesContent()
+
+/** 서재 패널 › 가린 항목: 기기 인증 뒤 가린 프로젝트 목록. */
+@Composable fun HiddenScreen() = HiddenContent()
+
+/** 프로젝트 설정. */
+@Composable fun ProjectSettingsScreen(key: app.civilight.pro.feature.home.api.ProjectSettingsKey) = ProjectSettingsContent(key)
+
+/** 프로젝트 즐겨찾기: 별을 붙인 위키 문서(분류별). */
+@Composable fun ProjectFavoritesScreen(key: app.civilight.pro.feature.home.api.ProjectFavoritesKey) = ProjectFavoritesContent(key)

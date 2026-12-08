@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,7 +90,8 @@ internal data class TierGroup(val head: WikiPage?, val direct: List<WikiPage>, v
 internal fun groupByAffiliation(items: List<WikiPage>, all: List<WikiPage>): List<TierGroup> {
     val byId = all.associateBy { it.id }
     val collator = koreanCollator()
-    val byTitle = compareBy<WikiPage, String>(collator) { it.title }
+    // 별을 붙인 문서가 묶음 안에서 맨 앞(시안 12), 그다음 가나다.
+    val byTitle = compareByDescending<WikiPage> { it.favorite }.thenBy(collator) { it.title }
 
     data class Place(val tier1: WikiPage?, val tier2: WikiPage?)
     fun place(p: WikiPage): Place {
@@ -334,7 +336,10 @@ internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, store: 
         ) {
             PageThumb(page, category, store)
             Column(Modifier.weight(1f)) {
-                Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (page.favorite) Icon(Icons.Filled.Star, "즐겨찾기", Modifier.padding(start = 4.dp).size(14.dp), tint = app.civilight.pro.core.designsystem.Cv.colors.mark)
+                }
                 if (page.subtitle.isNotBlank()) Text(
                     page.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

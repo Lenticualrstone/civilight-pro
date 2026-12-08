@@ -128,6 +128,7 @@ internal fun OverviewContent(key: OverviewKey) {
     val snackbar = remember { SnackbarHostState() }
 
     var showNew by rememberSaveable { mutableStateOf(false) }
+    var addingFromSheet by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<ProjectStore.SearchHit>?>(null) }
     val searchFocus = remember { FocusRequester() }
@@ -218,6 +219,20 @@ internal fun OverviewContent(key: OverviewKey) {
         fixedKind = null,
         onDismiss = { showNew = false },
         onCreated = { k -> showNew = false; nav.go(k) },
+        onAddCategory = { showNew = false; addingFromSheet = true },
+    )
+    // 시트의 「그 밖 ▾ › 분류 추가」: 분류를 만들고 시트를 다시 연다.
+    if (addingFromSheet) CategoryDialog(
+        initial = null,
+        canDelete = false,
+        onDismiss = { addingFromSheet = false; showNew = true },
+        onSave = { name, icon ->
+            addingFromSheet = false
+            store.addCategory(name, icon)
+            scope.launch { snackbar.showSnackbar("「$name」 분류를 만들었어요") }
+            showNew = true
+        },
+        onDelete = {},
     )
 }
 
@@ -639,7 +654,7 @@ private val IconNames = mapOf(
 )
 
 @Composable
-private fun CategoryDialog(
+internal fun CategoryDialog(
     initial: Category?,
     canDelete: Boolean,
     onDismiss: () -> Unit,

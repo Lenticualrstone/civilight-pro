@@ -7,7 +7,9 @@ import app.civilight.pro.core.model.Footnote
 import app.civilight.pro.core.model.InfoField
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.Relation
-import app.civilight.pro.core.model.Section
+import app.civilight.pro.core.format.WikiText
+import app.civilight.pro.core.model.Ids
+import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
 
 /**
@@ -20,9 +22,13 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
     // 읽기를 마치기 전에 바꾸면 읽은 내용이 덮어쓴다. 먼저 기다린다.
     store.awaitLoaded()
 
+    fun sec(t: String) = PageBlock(Ids.pageBlock(), PageBlock.Section, t)
+    fun para(t: String) = PageBlock(Ids.pageBlock(), PageBlock.Paragraph, t)
+    fun link(p: WikiPage) = WikiText.linkToken(p.id)
+
     fun page(kind: String, title: String, subtitle: String, body: String, affiliation: String? = null): WikiPage {
         val p = store.createPage(kind, title, affiliation)
-        val filled = p.copy(subtitle = subtitle, sections = listOf(Section("개요", body)))
+        val filled = p.copy(subtitle = subtitle, blocks = listOf(sec("개요"), para(body)))
         store.updatePage(filled)
         return filled
     }
@@ -41,9 +47,9 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
 
     // 장소 · 용어
     val port = page(Category.Place, "북항", "이야기가 시작되는 항구", "북해 연합의 큰 항구. 등대선 「여름별」이 여기서 떠난다.", affiliation = north.id)
-    page(Category.Place, "안개해", "지도가 통하지 않는 바다", "늘 안개가 덮인 바다. 유리등 없이는 길을 잃는다.")
+    val fog = page(Category.Place, "안개해", "지도가 통하지 않는 바다", "늘 안개가 덮인 바다. 유리등 없이는 길을 잃는다.")
     val lamp = page(Category.Term, "유리등", "기억을 태우는 등", "기억을 조금씩 태워 안개를 밝히는 등. 꺼지면 배는 길을 잃는다.")
-    page(Category.Term, "잔향", "대답하면 안 되는 목소리", "안개 속에서 이름을 부르는 목소리. 대답하면 발자국이 남는다.")
+    val echo = page(Category.Term, "잔향", "대답하면 안 되는 목소리", "안개 속에서 이름을 부르는 목소리. 대답하면 발자국이 남는다.")
 
     // 관계
     // 하늬 문서는 인포박스 · 본문 링크 · 각주를 모두 보여 주는 예시로 채운다.
@@ -51,9 +57,15 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
         haneui.copy(
             tags = listOf("주인공", "여름별"),
             infobox = listOf(InfoField("나이", "17"), InfoField("배", "등대선 「여름별」"), InfoField("고향", port.title, link = port.id)),
-            sections = listOf(
-                Section("개요", "등대선 「여름별」의 견습 항해사. 안개 속 목소리를 처음 들은 사람."),
-                Section("이야기", "[[북항]]에서 자라 열넷에 [[등불조합]]에 들어갔다. 어머니가 [[안개해]]에서 사라진 뒤로 [[유리등]]을 혼자 지킨다.[^1]"),
+            blocks = listOf(
+                sec("개요"),
+                para("등대선 「여름별」의 **견습 항해사**. 안개 속 목소리를 처음 들은 사람."),
+                sec("이야기"),
+                para("${link(port)}에서 자라 열넷에 ${link(guild)}에 들어갔다. 어머니가 ${link(fog)}에서 사라진 뒤로 ${link(lamp)}을 혼자 지킨다.[^1]"),
+                PageBlock(Ids.pageBlock(), PageBlock.Quote, "대답하지 마. 이름을 부르는 건 바다가 아니야.", source = "무진"),
+                PageBlock(Ids.pageBlock(), PageBlock.Subsection, "잔향"),
+                para("하늬가 들은 목소리는 ${link(echo)}이다. ||그 목소리는 어머니의 것이다.||"),
+                PageBlock(Ids.pageBlock(), PageBlock.Callout, "2장에서 하늬가 잔향에 대답하는지 정하기.", kind = PageBlock.Todo, title = "미정"),
             ),
             footnotes = listOf(Footnote("1", "어머니의 목소리가 잔향으로 들린다는 것은 하늬만 안다.")),
             relations = listOf(Relation(mujin.id, "스승"), Relation(port.id, "고향")),

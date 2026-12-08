@@ -112,6 +112,10 @@ private object PortraitCache {
     }
 }
 
+/** 프로젝트 `media/` 그림을 읽는다(캐시 공유). 위키 이미지 블록도 쓴다. */
+@Composable
+fun rememberProjectImage(store: ProjectStore?, path: String?): ImageBitmap? = rememberPortraitImage(store, path)
+
 @Composable
 private fun rememberPortraitImage(store: ProjectStore?, path: String?): ImageBitmap? {
     if (store == null || path == null) return null

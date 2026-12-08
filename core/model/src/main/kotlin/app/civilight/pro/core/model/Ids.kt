@@ -16,6 +16,7 @@ object Ids {
     fun page() = new("pg")
     fun chapter() = new("ch")
     fun block() = new("b")
+    fun pageBlock() = new("k")
     fun node() = new("n")
     fun edge() = new("e")
     fun category() = new("cat")

@@ -31,12 +31,16 @@ class ProjectFolder(val root: File) {
     fun readPages(): List<WikiPage> {
         val dir = File(root, Layout.PAGES)
         if (!dir.isDirectory) return emptyList()
-        return dir.walkTopDown().filter { it.isFile && it.extension == "json" }.mapNotNull { f ->
+        val pages = dir.walkTopDown().filter { it.isFile && it.extension == "json" }.mapNotNull { f ->
             runCatching { CvltJson.decodeFromString(WikiPage.serializer(), f.readText()) }.getOrNull()
         }.toList()
+        // 형식 1 문서(섹션 · 제목 링크)는 읽을 때 블록 · id 링크로 옮긴다. 저장은 다음에 고칠 때.
+        return PageMigration.migrate(pages)
     }
 
-    fun writePage(page: WikiPage) {
+    fun writePage(input: WikiPage) {
+        // 형식 2: 본문은 blocks만. 아직 옮기지 않은 문서가 들어와도 섹션을 블록으로 바꿔 쓴다.
+        val page = PageMigration.toBlocks(input).copy(sections = emptyList())
         require(Ids.isSafe(page.id) && Ids.isSafe(page.kind)) { "잘못된 id" }
         // 분류가 바뀌었으면 이전 파일을 지운다.
         File(root, Layout.PAGES).listFiles()?.forEach { dir ->

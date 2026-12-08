@@ -1,14 +1,9 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +30,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -51,6 +44,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.ScriptText
@@ -69,7 +63,9 @@ internal sealed interface LinkTarget {
 
 /**
  * 원고 블록 하나. 좌/우로 나누지 않고 모두 같은 방향.
- * - 옆으로 밀면 수정(입력란으로 옮겨 감), 길게 누르면 블록 메뉴([menu]).
+ * - 꾹 누르면 블록이 살짝 들리고(짧은 진동) 블록 메뉴([menu]). 손을 떼면 메뉴가 남는다.
+ * - 누른 채 움직이면 메뉴가 닫히고 끌기([onDragStart] · [onDrag] · [onDragEnd]). 그냥 누르면 아무 일도 없다(링크만 열림).
+ * - 밀기 · ⋮ 없음(시안 12 · 3차).
  * - [momentToken]이 바뀌면 저장 순간(0.9초 한 번 옅어지는 바탕)을 보여 준다.
  */
 @Composable
@@ -84,15 +80,15 @@ internal fun BlockItem(
     onEdit: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    lifted: Boolean = false,
+    dragDy: Float = 0f,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: (dragged: Boolean) -> Unit = {},
     menu: @Composable () -> Unit = {},
 ) {
     val reduced = Cv.reducedMotion
-    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val threshold = with(density) { 72.dp.toPx() }
-    val maxShift = with(density) { 104.dp.toPx() }
-    var dx by remember { mutableFloatStateOf(0f) }
-    var crossed by remember { mutableStateOf(false) }
 
     // 저장 순간: 발광 보라를 아주 옅게 깔았다가 0.9초에 걸쳐 걷는다(빛 · 그라데이션 없음).
     val moment = remember { Animatable(0f) }
@@ -104,11 +100,26 @@ internal fun BlockItem(
     }
     val tint = Cv.colors.glow
     val outline = Cv.colors.accent
+    val cbOnMenu by androidx.compose.runtime.rememberUpdatedState(onMenu)
+    val cbDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
+    val cbDrag by androidx.compose.runtime.rememberUpdatedState(onDrag)
+    val cbDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
 
     Box(
         modifier
             .fillMaxWidth()
+            .zIndex(if (lifted) 1f else 0f)
+            .graphicsLayer {
+                translationY = dragDy
+                if (lifted) {
+                    shadowElevation = 8.dp.toPx()
+                    scaleX = 1.01f; scaleY = 1.01f
+                    shape = RoundedCornerShape(12.dp)
+                    clip = false
+                }
+            }
             .clip(RoundedCornerShape(12.dp))
+            .then(if (lifted) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
             // 블록 위에 덮어 칠한다(장면 띠 위에서도 보이게).
             .drawWithContent {
                 drawContent()
@@ -125,47 +136,31 @@ internal fun BlockItem(
                 }
             },
     ) {
-        // 밀었을 때 드러나는 연필(수정 표시).
-        if (dx != 0f) {
-            val p = (abs(dx) / threshold).coerceIn(0f, 1f)
-            Box(Modifier.matchParentSize().padding(horizontal = 16.dp), contentAlignment = if (dx > 0) Alignment.CenterStart else Alignment.CenterEnd) {
-                Icon(
-                    Icons.Outlined.Edit, null,
-                    Modifier.size(22.dp).graphicsLayer { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = 0.6f + 0.4f * p },
-                    tint = if (p >= 1f) Cv.colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         Box(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = dx }
                 .then(
-                    if (!enabled) Modifier else Modifier
-                        .draggable(
-                            orientation = Orientation.Horizontal,
-                            state = rememberDraggableState { d ->
-                                // 끝으로 갈수록 덜 움직인다(고무줄).
-                                val next = (dx + d * (1f - abs(dx) / maxShift * 0.6f)).coerceIn(-maxShift, maxShift)
-                                dx = next
-                                val over = abs(next) >= threshold
-                                if (over && !crossed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                crossed = over
-                            },
-                            onDragStopped = {
-                                val go = abs(dx) >= threshold
-                                crossed = false
-                                if (go) onEdit()
-                                if (reduced) dx = 0f
-                                else animate(dx, 0f, animationSpec = tween(CvMotion.Short, easing = CvMotion.Standard)) { v, _ -> dx = v }
-                            },
-                        )
-                        .pointerInput(block.id) {
-                            detectTapGestures(onLongPress = {
+                    if (!enabled) Modifier else Modifier.pointerInput(block.id) {
+                        // 꾹 = 메뉴, 이어서 움직이면 끌기. 움직임이 손 떨림 범위를 넘을 때 끌기로 본다.
+                        val slop = viewConfiguration.touchSlop
+                        var moved = 0f
+                        var dragged = false
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                moved = 0f; dragged = false
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onMenu()
-                            })
-                        },
+                                cbOnMenu()
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                moved += amount.y
+                                if (!dragged && kotlin.math.abs(moved) > slop) { dragged = true; cbDragStart(); cbDrag(moved) }
+                                else if (dragged) cbDrag(amount.y)
+                            },
+                            onDragEnd = { cbDragEnd(dragged); dragged = false },
+                            onDragCancel = { cbDragEnd(false); dragged = false },
+                        )
+                    },
                 )
                 .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
