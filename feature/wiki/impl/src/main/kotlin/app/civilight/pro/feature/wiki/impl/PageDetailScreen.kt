@@ -355,10 +355,13 @@ internal fun PageDetailScreen(key: PageKey) {
                             map = map,
                             hasContent = { i -> i >= 0 && headingRange(all, i).let { it.last > it.first } },
                             indexOf = { id -> all.indexOfFirst { it.id == id } },
+                            hidden = remember(all, locked, page.kind) { emptyEventSections(page, locked) },
+                            hints = remember(all, page.kind) { templateHintsFor(page, store.templateHints(page.kind)) },
                         )
                         PageBody(
                             env = env, ctx = ctx, canEdit = canEdit, locked = locked,
                             incoming = remember(allPages, key.pageId) { incomingRelations(key.pageId, allPages) },
+                            appearsIn = remember(allPages, key.pageId) { eventsMentioning(key.pageId, allPages) },
                             readOnly = readOnly,
                             onUnarchive = { draft.edit { it.copy(archived = false) } },
                             onCommand = { cmd ->
@@ -505,7 +508,17 @@ internal fun PageDetailScreen(key: PageKey) {
     if (changingKind) page?.let { p ->
         CategoryDialog(categories, p.kind, onDismiss = { changingKind = false }, onPick = { kind ->
             changingKind = false
-            draft.edit { it.copy(kind = kind, affiliation = if (affiliationAllowed(kind)) it.affiliation else null) }
+            // 사건 ↔ 다른 분류: 소속(속한 사건 / 국가 · 세력)은 후보가 달라 비우고, 때는 사건일 때만 둔다.
+            val toEvent = kind == Category.Event
+            draft.edit {
+                val sameFamily = (it.kind == Category.Event) == toEvent
+                it.copy(
+                    kind = kind,
+                    affiliation = if (affiliationAllowed(kind) && sameFamily) it.affiliation else null,
+                    time = if (toEvent) it.time ?: app.civilight.pro.core.model.EventTime() else null,
+                    order = if (toEvent) it.order else null,
+                )
+            }
         })
     }
 
@@ -548,6 +561,7 @@ private fun PageBody(
     canEdit: Boolean,
     locked: Boolean,
     incoming: List<IncomingRelation>,
+    appearsIn: List<app.civilight.pro.core.model.WikiPage>,
     readOnly: Boolean,
     onUnarchive: () -> Unit,
     onCommand: (BlockCommand) -> Unit,
@@ -587,6 +601,7 @@ private fun PageBody(
                             top()
                             headChip()
                             blocks()
+                            EventChildren(env)
                             Footnotes(env)
                             Spacer(Modifier.height(48.dp))
                         }
@@ -598,6 +613,7 @@ private fun PageBody(
                     ) {
                         Box(Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "인포박스 고치기", onClick = it) } ?: Modifier)) { Infobox(env) }
                         Relations(env, incoming)
+                        EventAppearances(env, appearsIn)
                         Spacer(Modifier.height(48.dp))
                     }
                 }
@@ -610,8 +626,10 @@ private fun PageBody(
                     Infobox(env, showHeader = false)
                     headChip()
                     blocks()
+                    EventChildren(env)
                     Footnotes(env)
                     Relations(env, incoming)
+                    EventAppearances(env, appearsIn)
                     Spacer(Modifier.height(48.dp))
                 }
             }

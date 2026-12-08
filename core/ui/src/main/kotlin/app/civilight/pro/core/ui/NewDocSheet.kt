@@ -66,14 +66,16 @@ import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.EventTime
 import app.civilight.pro.core.model.WikiPage
 import kotlinx.coroutines.delay
 
 /*
  * 새 문서 시트 하나(시안 15 · 1부). 개요의 +, 분류 페이지의 +, 위키 목록의 + 가 모두 이 시트를 연다.
- * 긴 캡슐(장 · 인물 · 국가 · 세력 · 장소 · 용어 · 「그 밖 ▾」) → 이름 → 한 줄 설명(선택) → 소속(분류에 따라).
+ * 긴 캡슐(장 · 인물 · 국가 · 세력 · 장소 · 용어 · 사건 · 「그 밖 ▾」) → 이름 → 한 줄 설명(선택) → (사건이면 때) → 소속(분류에 따라).
  * 소속 위계: 1단 국가(또는 나라에 속하지 않은 국가급 세력), 2단 그 나라의 세력.
  * 인물 · 사용자 분류는 「국가 › 세력」 중에서, 세력은 「속한 국가」만, 국가 · 장소 · 용어는 소속 칸 없음.
+ * 사건(시안 16)은 소속 칸이 「속한 사건」(큰 사건만, 두 단까지)이고, 「때」 칸이 더해진다.
  */
 
 /** 새 문서 시트의 「장」 선택값(위키 분류 id와 겹치지 않는 값). */
@@ -85,7 +87,11 @@ class AffOption(val page: WikiPage, val parent: WikiPage?)
 /** 소속 칸이 있는 분류: 국가 · 장소 · 용어는 없음, 세력은 「속한 국가」, 인물 · 사용자 분류는 국가 › 세력. */
 fun affiliationAllowed(kind: String) = kind != Category.Nation && kind != Category.Place && kind != Category.Term && kind != KindChapter
 
-fun affiliationLabel(kind: String) = if (kind == Category.Faction) "속한 국가 (선택)" else "소속 (선택)"
+fun affiliationLabel(kind: String) = when (kind) {
+    Category.Faction -> "속한 국가 (선택)"
+    Category.Event -> "속한 사건 (선택)"
+    else -> "소속 (선택)"
+}
 
 /**
  * 소속 후보(단계). 1단 = 국가 또는 국가급 세력(속한 국가가 없는 세력), 2단 = 그 국가에 속한 세력.
@@ -215,6 +221,9 @@ fun NewDocSheet(
     var name by rememberSaveable { mutableStateOf("") }
     var subtitle by rememberSaveable { mutableStateOf("") }
     var affiliation by rememberSaveable { mutableStateOf<String?>(null) }
+    var yearText by rememberSaveable { mutableStateOf("") }
+    var approx by rememberSaveable { mutableStateOf(false) }
+    var timeText by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -230,7 +239,8 @@ fun NewDocSheet(
             val c = store.createChapter(name.trim())
             onCreated(KindChapter, c.id)
         } else {
-            val p = store.createPage(kind, name.trim(), affiliation.takeIf { affiliationAllowed(kind) }, subtitle.trim())
+            val time = if (kind == Category.Event) EventTime(parseEventYear(yearText), approx, timeText.trim()) else null
+            val p = store.createPage(kind, name.trim(), affiliation.takeIf { affiliationAllowed(kind) }, subtitle.trim(), time)
             onCreated(kind, p.id)
         }
     }
@@ -258,7 +268,8 @@ fun NewDocSheet(
                 categories = categories,
                 allowChapter = allowChapter,
                 selected = kind,
-                onSelect = { kind = it; if (!affiliationAllowed(it)) affiliation = null },
+                // 분류를 바꾸면 소속은 비운다(사건의 「속한 사건」과 다른 분류의 소속은 후보가 다르다).
+                onSelect = { if (it != kind) affiliation = null; kind = it },
                 onAddCategory = onAddCategory,
             )
 
@@ -285,7 +296,17 @@ fun NewDocSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (affiliationAllowed(kind)) {
+            if (kind == Category.Event) {
+                EventTimeField(
+                    yearText = yearText, approx = approx, text = timeText,
+                    onYearText = { yearText = it }, onApprox = { approx = it }, onText = { timeText = it },
+                )
+                EventParentField(
+                    current = affiliation?.let { id -> pages.firstOrNull { it.id == id } },
+                    options = remember(pages) { eventParentOptions(pages) },
+                    onPick = { affiliation = it },
+                )
+            } else if (affiliationAllowed(kind)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AffiliationField(
                         current = affiliation?.let { id -> pages.firstOrNull { it.id == id } },
@@ -314,12 +335,13 @@ private fun subtitlePlaceholder(kind: String) = when (kind) {
     Category.Faction -> "예: 안개 속 항로를 파는 사람들"
     Category.Place -> "예: 북해 연합의 큰 항구"
     Category.Term -> "예: 안개 속에서 들리는 목소리"
+    Category.Event -> "예: 겨울 내내 항구가 막힘"
     else -> ""
 }
 
 /**
  * 긴 캡슐(확정 시안의 분류 막대). 칸을 고르게 나누고 고른 칸만 흰 면 + 테.
- * 기본 분류(인물 · 국가 · 세력 · 장소 · 용어) 앞에 「장」, 사용자 분류는 끝의 「그 밖 ▾」 한 칸에.
+ * 기본 분류(인물 · 국가 · 세력 · 장소 · 용어 · 사건) 앞에 「장」, 사용자 분류는 끝의 「그 밖 ▾」 한 칸에.
  */
 @Composable
 private fun KindCapsule(

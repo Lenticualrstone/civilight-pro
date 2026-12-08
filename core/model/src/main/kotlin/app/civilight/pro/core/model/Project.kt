@@ -23,6 +23,11 @@ data class ProjectMeta(
     val cover: Portrait? = null,
     /** 즐겨찾기: 서재 책장 맨 앞, 서재 패널 「즐겨찾기」. */
     val favorite: Boolean = false,
+    /**
+     * 기본 분류 「사건」이 생기기 전 「분류 추가」로 만든 사용자 「사건」 분류의 문서를 옮길지 이미 물었는지(한 번만 묻는다).
+     * null = 아직 묻지 않음(물을 것이 없으면 묻지 않는다).
+     */
+    val eventMergeAsked: Boolean? = null,
 )
 
 /**
@@ -47,7 +52,7 @@ object PortraitColor {
 
 /**
  * 위키 분류. 코드가 아니라 데이터(이름 · 아이콘)다.
- * 기본: 인물 · 국가 · 세력 · 장소 · 용어. 「분류 추가」로 종족 · 사건 · 물건 등을 만든다.
+ * 기본: 인물 · 국가 · 세력 · 장소 · 용어 · 사건(2026-12-09, 시안 16). 「분류 추가」로 종족 · 물건 등을 만든다.
  */
 @Serializable
 data class Category(
@@ -63,6 +68,8 @@ data class Category(
         const val Faction = "faction"
         const val Place = "place"
         const val Term = "term"
+        /** 사건: 「때」([WikiPage.time])가 있고, 분류 페이지가 곧 연표. 소속 칸은 「속한 사건」(두 단까지). */
+        const val Event = "event"
 
         val Defaults = listOf(
             Category(Character, "인물", CategoryIcon.Person, builtin = true),
@@ -70,6 +77,7 @@ data class Category(
             Category(Faction, "세력", CategoryIcon.Shield, builtin = true),
             Category(Place, "장소", CategoryIcon.Pin, builtin = true),
             Category(Term, "용어", CategoryIcon.Book, builtin = true),
+            Category(Event, "사건", CategoryIcon.Event, builtin = true),
         )
     }
 }
@@ -81,7 +89,8 @@ object CategoryIcon {
     const val Pin = "pin"
     const val Book = "book"
     const val Generic = "label"
-    val All = listOf(Person, Flag, Shield, Pin, Book, Generic, "star", "event", "pets", "diamond")
+    const val Event = "event"
+    val All = listOf(Person, Flag, Shield, Pin, Book, Generic, "star", Event, "pets", "diamond")
 }
 
 /** 위키 문서. `pages/<분류>/<id>.json`. */
@@ -93,7 +102,7 @@ data class WikiPage(
     val title: String,
     val subtitle: String = "",
     val tags: List<String> = emptyList(),
-    /** 소속: 국가 또는 세력 문서 id. 분류 페이지에서 이것으로 묶는다. */
+    /** 소속: 국가 또는 세력 문서 id. 분류 페이지에서 이것으로 묶는다. 사건이면 「속한 사건」(큰 사건 id). */
     val affiliation: String? = null,
     val infobox: List<InfoField> = emptyList(),
     /** 형식 1의 섹션. 읽을 때 [blocks]로 옮기고(`PageMigration`) 저장할 때는 비운다. */
@@ -108,8 +117,35 @@ data class WikiPage(
     val portrait: Portrait? = null,
     /** 보기 모드(위 막대 자물쇠). 잠기면 꾹 눌러 「이 블록 고치기」로만 고친다. 새 문서는 풀림. */
     val locked: Boolean = false,
-    /** 즐겨찾기: 분류 목록 맨 앞, 즐겨찾기 화면. */
+    /** 즐겨찾기: 분류 목록 맨 앞, 즐겨찾기 화면. 조사 노트의 메모에서는 「맨 위에 고정」. */
     val favorite: Boolean = false,
+    /** 사건의 때(저장 이름 `when`). 사건이 아니면 null. 연도가 없으면 연표의 「때 모름」. */
+    @SerialName("when") val time: EventTime? = null,
+    /** 연표에서 같은 연도 안의 순서(작을수록 위). 끌어서 바꾼다. 없으면 이름 순. */
+    val order: Int? = null,
+    /** 조사 노트의 메모: 프로젝트로 보낸 기록(복사). 위키 문서에서는 null. */
+    val sentTo: SentTo? = null,
+)
+
+/**
+ * 사건의 때(시안 16). 달 · 일 · 끝 연도 · 사용자 달력은 없다.
+ * - [year]: 정수 연도(음수 = 기준 앞, 「전 120년」으로 보인다). null = 때 모름.
+ * - [approx]: 「~경」.
+ * - [text]: 대신 보일 글(예: 「제국력 312년 봄」, 「298–301년」). 정렬은 늘 [year].
+ */
+@Serializable
+data class EventTime(
+    val year: Int? = null,
+    val approx: Boolean = false,
+    val text: String = "",
+)
+
+/** 조사 노트 메모를 프로젝트로 보낸 기록. 메모 위에 「…로 보냄 · 열기」 한 줄. */
+@Serializable
+data class SentTo(
+    val projectId: String,
+    val pageId: String,
+    val at: Long,
 )
 
 /**

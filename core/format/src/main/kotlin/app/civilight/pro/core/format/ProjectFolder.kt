@@ -20,7 +20,8 @@ class ProjectFolder(val root: File) {
     // ── 프로젝트 ─────────────────────────────────────────
     private val projectFile get() = File(root, Layout.PROJECT)
 
-    fun readProject(): ProjectMeta = CvltJson.decodeFromString(ProjectMeta.serializer(), projectFile.readText())
+    /** 읽을 때 기본 분류 「사건」이 없으면 더한다([ProjectMigration]). 저장은 다음에 고칠 때. */
+    fun readProject(): ProjectMeta = ProjectMigration.migrate(CvltJson.decodeFromString(ProjectMeta.serializer(), projectFile.readText()))
 
     fun writeProject(meta: ProjectMeta) {
         root.mkdirs()

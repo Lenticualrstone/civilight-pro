@@ -35,6 +35,16 @@ class ProjectChrome(
 val LocalProjectChrome = staticCompositionLocalOf<ProjectChrome?> { null }
 
 /**
+ * 목록-상세 두 칸의 오른쪽 칸(펼친 화면): 앱이 화면 키를 받아 그 화면을 칸 안에 그린다.
+ * 기능 모듈끼리 서로의 impl을 부르지 않게 앱(`Root`)이 넣어 준다. null이면 두 칸을 쓰지 않는다.
+ * 쓰는 곳: 연표(사건 분류 페이지) → 사건 문서, 조사 노트 목록 → 메모.
+ */
+val LocalDetailPane = staticCompositionLocalOf<(@Composable (androidx.navigation3.runtime.NavKey) -> Unit)?> { null }
+
+/** 이 화면이 다른 화면의 오른쪽 칸 안에 그려지는지. 위 막대 ←를 그리지 않는다. */
+val LocalInPane = staticCompositionLocalOf { false }
+
+/**
  * 위 막대 왼쪽 버튼: 목적지 첫 화면이면 ≡(커버) 또는 없음(넓은 화면), 그 아래 화면이면 ←.
  * [root] = 이 화면이 목적지의 첫 화면인지.
  */
@@ -43,6 +53,8 @@ fun ProjectNavButton(root: Boolean): (@Composable () -> Unit)? {
     val chrome = LocalProjectChrome.current
     val nav = LocalNavigator.current
     return when {
+        // 목록-상세의 오른쪽 칸 안: 뒤로 갈 곳은 왼쪽 목록이므로 버튼을 그리지 않는다.
+        LocalInPane.current -> null
         !root -> ({ BackButton { nav.back() } })
         chrome != null && !chrome.panelPermanent -> ({ MenuButton { chrome.openPanel() } })
         else -> null

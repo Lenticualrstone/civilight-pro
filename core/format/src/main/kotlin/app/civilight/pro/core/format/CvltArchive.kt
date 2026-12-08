@@ -17,8 +17,11 @@ import java.util.zip.ZipOutputStream
  */
 object CvltArchive {
     const val MIME = "application/vnd.civilight.project+zip"
-    /** 2 = 위키 본문 블록 · id 링크(2026-12-08). 1만 아는 앱은 2를 읽기 전용으로 연다. */
-    const val FORMAT_VERSION = 2
+    /**
+     * 2 = 위키 본문 블록 · id 링크(2026-12-08). 1만 아는 앱은 2를 읽기 전용으로 연다.
+     * 3 = 기본 분류 「사건」 · 사건의 때(`when`) · 같은 해 순서(`order`)(2026-12-09). 2만 아는 앱이 때를 모르고 덮어쓰지 않게 읽기 전용으로.
+     */
+    const val FORMAT_VERSION = 3
 
     /** 풀 때 한 파일 · 전체 크기 상한 (zip 폭탄 방지). */
     private const val MAX_ENTRY = 64L * 1024 * 1024

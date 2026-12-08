@@ -4,6 +4,12 @@ import app.civilight.pro.core.ui.AffiliationField
 import app.civilight.pro.core.ui.affiliationAllowed
 import app.civilight.pro.core.ui.affiliationLabel
 import app.civilight.pro.core.ui.affiliationOptions
+import app.civilight.pro.core.ui.EventParentField
+import app.civilight.pro.core.ui.EventTimeField
+import app.civilight.pro.core.ui.displayText
+import app.civilight.pro.core.ui.eventParentOptions
+import app.civilight.pro.core.ui.parseEventYear
+import app.civilight.pro.core.model.EventTime
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -105,6 +111,12 @@ internal fun PageHeader(env: PageEnv) {
         // 프로필이 있을 때만 보인다(없으면 글만).
         if (p.portrait != null) HeaderPortrait(p, env.store, 72.dp, onEdit = null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 사건: 제목 위에 때(금 — 장 번호와 같은 「번호 · 차례」 역할).
+            if (p.isEvent) Text(
+                p.time.displayText() ?: "때 모름",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (p.time.displayText() != null) Cv.colors.mark else cs.onSurfaceVariant,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
                 // 즐겨찾기: 제목 옆 작은 금 별.
@@ -124,7 +136,7 @@ internal fun PageHeader(env: PageEnv) {
                 ) {
                     Icon(CvIcons.category(env.categories.iconOf(aff.kind)), null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
-                    Text("소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text(if (p.isEvent) "속한 사건 " else "소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     // 다른 문서 링크: 남보라 글자 + 밑줄.
                     Text(
                         aff.title,
@@ -164,7 +176,23 @@ internal fun PageHeader(env: PageEnv) {
                 label = { Text("태그") }, placeholder = { Text("쉼표로 나눠 적기 · 예: 주인공, 항해사") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            if (affiliationAllowed(p.kind)) AffiliationField(
+            if (p.isEvent) {
+                // 연도 칸 글은 따로 들고 있다(「-」만 친 동안에도 칸이 지워지지 않게).
+                var yearText by rememberSaveable(p.id) { mutableStateOf(p.time?.year?.toString().orEmpty()) }
+                val t = p.time ?: EventTime()
+                EventTimeField(
+                    yearText = yearText, approx = t.approx, text = t.text,
+                    onYearText = { v -> yearText = v; env.draft.edit(typing = true) { it.copy(time = (it.time ?: EventTime()).copy(year = parseEventYear(v))) } },
+                    onApprox = { v -> env.draft.edit { it.copy(time = (it.time ?: EventTime()).copy(approx = v)) } },
+                    onText = { v -> env.draft.edit(typing = true) { it.copy(time = (it.time ?: EventTime()).copy(text = v)) } },
+                )
+                EventParentField(
+                    current = p.affiliation?.let { env.byId[it] },
+                    options = remember(env.pages, p.id) { eventParentOptions(env.pages, p.id) },
+                    hasChildren = env.pages.any { it.isEvent && it.affiliation == p.id && !it.archived },
+                    onPick = { id -> env.draft.edit { it.copy(affiliation = id) } },
+                )
+            } else if (affiliationAllowed(p.kind)) AffiliationField(
                 current = p.affiliation?.let { env.byId[it] },
                 options = remember(env.pages, p.id, p.kind) { affiliationOptions(env.pages, p.kind, p.id) },
                 label = affiliationLabel(p.kind),
@@ -188,12 +216,18 @@ private fun TagChip(tag: String) {
 
 // ─────────────────────────── 인포박스 ───────────────────────────
 
-/** 인포박스. 읽기 모드에서 값이 빈 행은 숨기고, 보일 행이 없으면 상자도 그리지 않는다. */
+/**
+ * 인포박스. 읽기 모드에서 값이 빈 행은 숨기고, 보일 행이 없으면 상자도 그리지 않는다.
+ * 사건: 맨 위 「때」 행은 저장하지 않고 머리의 때를 그대로 보인다(둘이 어긋나지 않게). 풀린 사건 문서는
+ * 템플릿이 깐 빈 행도 「비어 있음」으로 보여 채울 자리를 알린다(시안 16 2부).
+ */
 @Composable
 internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Boolean = true) {
     val p = env.page
-    val visible = p.infobox.filter { it.value.isNotBlank() }
-    if (!env.editing && visible.isEmpty()) return
+    val eventTime = if (p.isEvent) p.time.displayText() else null
+    val showBlank = p.isEvent && env.inline
+    val visible = p.infobox.filter { it.value.isNotBlank() || (showBlank && it.label.isNotBlank()) }
+    if (!env.editing && visible.isEmpty() && eventTime == null) return
     // 머리 띠: 테마가 반대 색 띠로 정했으면 그 띠 + 띠 위 금, 아니면 금의 옅은 면 + 금 라벨.
     val headOnBand = Cv.surfaces.infoboxHeader == "inverse"
     val (headBg, headFg) = if (headOnBand) Cv.surfaceColors("infoboxHeader") else Cv.colors.markContainer to MaterialTheme.colorScheme.onSurface
@@ -233,11 +267,20 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
             }
             if (showHeader) Hairline()
             if (!env.editing) {
+                if (eventTime != null) InfoRowView(InfoField("때", eventTime), env, mark = true)
                 visible.forEachIndexed { i, f ->
-                    if (i > 0) Hairline(Modifier.padding(horizontal = 14.dp))
+                    if (i > 0 || eventTime != null) Hairline(Modifier.padding(horizontal = 14.dp))
                     InfoRowView(f, env)
                 }
             } else {
+                if (p.isEvent) {
+                    Text(
+                        "때 · ${eventTime ?: "때 모름"} — 위 「때」 칸을 따라갑니다",
+                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                    Hairline(Modifier.padding(horizontal = 14.dp))
+                }
                 p.infobox.forEachIndexed { i, f ->
                     if (i > 0) Hairline(Modifier.padding(horizontal = 14.dp))
                     InfoRowEdit(i, f, env, onLink = { linkFor = i })
@@ -276,7 +319,7 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
 }
 
 @Composable
-private fun InfoRowView(f: InfoField, env: PageEnv) {
+private fun InfoRowView(f: InfoField, env: PageEnv, mark: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val target = f.link?.let { env.byId[it] }
     // 연결된 값은 누르는 동안에만 낱말 뒤에 옅은 남보라 면(회색 물결 대신).
@@ -290,15 +333,22 @@ private fun InfoRowView(f: InfoField, env: PageEnv) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(f.label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.width(84.dp))
+        // 사건의 「관련 인물 · 세력」이 한 줄에 들어가게 조금 넓게.
+        Text(f.label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.width(if (env.page.isEvent) 104.dp else 84.dp))
         Spacer(Modifier.width(8.dp))
+        val blank = f.value.isBlank()
         Text(
-            f.value,
+            if (blank) "비어 있음" else f.value,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (target != null) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (target != null || mark) FontWeight.SemiBold else FontWeight.Normal,
                 textDecoration = if (target != null) TextDecoration.Underline else null,
             ),
-            color = if (target != null) Cv.colors.link else cs.onSurface,
+            color = when {
+                blank -> cs.onSurfaceVariant
+                target != null -> Cv.colors.link
+                mark -> Cv.colors.mark
+                else -> cs.onSurface
+            },
             modifier = Modifier.weight(1f, fill = false).linkTint(active),
         )
     }

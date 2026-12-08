@@ -1,0 +1,16 @@
+{
+  "format": "civilight-template/1",
+  "id": "event",
+  "kind": "event",
+  "name": "사건",
+  "infobox": [
+    { "label": "장소" },
+    { "label": "관련 인물 · 세력" }
+  ],
+  "sections": [
+    { "heading": "개요", "hint": "무슨 일이었는지 두세 줄로." },
+    { "heading": "배경", "hint": "왜 일어났는지." },
+    { "heading": "전개", "hint": "어떻게 흘러갔는지." },
+    { "heading": "결과", "hint": "무엇이 바뀌었는지." }
+  ]
+}

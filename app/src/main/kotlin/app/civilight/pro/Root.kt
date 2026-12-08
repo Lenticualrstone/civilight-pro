@@ -66,6 +66,7 @@ import app.civilight.pro.core.navigation.Navigator
 import app.civilight.pro.core.navigation.ProjectKey
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalProjectChrome
+import app.civilight.pro.core.ui.LocalDetailPane
 import app.civilight.pro.core.ui.ProjectChrome
 import app.civilight.pro.core.ui.WidthClass
 import app.civilight.pro.core.ui.rememberWidthClass
@@ -205,7 +206,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     }
     val panelInDrawer = libraryContext || (projectKey != null && !permanent)
     val content: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalProjectChrome provides chrome) {
+        CompositionLocalProvider(LocalProjectChrome provides chrome, LocalDetailPane provides DetailPane) {
             Screens(stack, navigator)
             // NavDisplay보다 뒤에 등록해야 뒤로 가기가 패널 닫기를 먼저 한다.
             BackHandler(enabled = panelInDrawer && drawer.isOpen) { scope.launch { drawer.close() } }
@@ -249,6 +250,17 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
                 Box(Modifier.weight(1f)) { content() }
             }
         } else content()
+    }
+}
+
+/**
+ * 목록-상세의 오른쪽 칸에 그릴 화면(기능 모듈끼리 impl을 부르지 않게 앱이 이어 준다).
+ * 연표(사건 분류 페이지) → 사건 문서.
+ */
+private val DetailPane: @Composable (NavKey) -> Unit = { key ->
+    when (key) {
+        is PageKey -> PageScreen(key)
+        else -> Unit
     }
 }
 

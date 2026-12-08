@@ -93,6 +93,10 @@ internal class BlockCtx(
     val hasContent: (Int) -> Boolean,
     /** 블록 순서(전체 목록에서의 번호). */
     val indexOf: (String) -> Int,
+    /** 그리지 않을 블록(잠근 사건 문서의 빈 섹션). */
+    val hidden: Set<String> = emptySet(),
+    /** 빈 문단에 흐리게 보일 템플릿 도움말(블록 id → 글). */
+    val hints: Map<String, String> = emptyMap(),
 )
 
 internal fun PageDraft.editBlock(id: String, typing: Boolean = false, change: (PageBlock) -> PageBlock) =
@@ -165,7 +169,7 @@ private fun ParagraphBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions
         field = b.id, blockId = b.id, value = b.text,
         onValue = { v -> c.env.draft.editBlock(b.id, typing = true) { it.copy(text = v) } },
         ctx = c.rich, editor = c.editor, style = style,
-        placeholder = if (c.env.page.blocks.size <= 2) "여기에 쓰기 · [[로 링크" else null,
+        placeholder = c.hints[b.id] ?: if (c.env.page.blocks.size <= 2) "여기에 쓰기 · [[로 링크" else null,
         onEmptyBackspace = { removeEmpty(b, c) },
         actions = actions,
         modifier = modifier.fillMaxWidth().heightIn(min = 28.dp),

@@ -36,6 +36,17 @@ class ProjectRepository internal constructor(
 
     private val stores = mutableMapOf<String, ProjectStore>()
 
+    /**
+     * 앱에 들어 있는 페이지 템플릿(데이터 파일 `assets/templates/*.template.json`), 분류 id → 템플릿.
+     * 새 문서를 만들 때 미리 까는 인포박스 행 · 섹션과 빈 문단의 도움말. 지금은 사건 하나.
+     */
+    val templates: Map<String, app.civilight.pro.core.model.PageTemplate> by lazy {
+        val am = context.assets
+        am.list("templates").orEmpty().filter { it.endsWith(".template.json") }.sorted().mapNotNull { name ->
+            runCatching { app.civilight.pro.core.plugin.TemplateParser.parse(am.open("templates/$name").bufferedReader().readText()) }.getOrNull()
+        }.associateBy { it.kind }
+    }
+
     init {
         scope.launch(Io) { reload() }
     }

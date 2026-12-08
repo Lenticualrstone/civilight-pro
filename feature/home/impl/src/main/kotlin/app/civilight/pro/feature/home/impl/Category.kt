@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -61,6 +62,8 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.CategoryIcon
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalDetailPane
+import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.CategoryKey
@@ -146,6 +149,10 @@ internal fun CategoryContent(key: CategoryKey) {
     }
     val groups = remember(shown, pages) { groupByAffiliation(shown, pages) }
     val open: (WikiPage) -> Unit = { nav.go(PageKey(key.projectId, it.id)) }
+    // 사건 분류 페이지 = 연표(시안 16 3부). 펼친 화면은 왼쪽 연표 + 오른쪽 사건 문서.
+    val isEvent = key.categoryId == Category.Event
+    val pane = LocalDetailPane.current
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -156,7 +163,8 @@ internal fun CategoryContent(key: CategoryKey) {
             )
         },
         floatingActionButton = {
-            if (loaded && category != null && !readOnly) CvFab(
+            // 연표는 + 를 연표 칸 안에 둔다(펼친 화면에서 문서 칸을 가리지 않게).
+            if (loaded && category != null && !readOnly && !isEvent) CvFab(
                 onClick = { showNew = true }, label = "새 $name", extended = true,
                 modifier = Modifier.navigationBarsPadding().imePadding(),
             )
@@ -174,6 +182,14 @@ internal fun CategoryContent(key: CategoryKey) {
             if (!loaded) return@Column
             if (category == null) {
                 EmptyState("분류를 찾을 수 없어요", "지워진 분류일 수 있어요. 개요로 돌아가 다른 분류를 고르세요.")
+                return@Column
+            }
+            if (isEvent) {
+                EventTimelineContent(
+                    store = store, items = shown, all = pages, total = items.size, query = query, onQuery = { query = it },
+                    name = name, readOnly = readOnly, pane = pane, selected = selected, onSelect = { selected = it },
+                    onOpen = open, onNew = { showNew = true },
+                )
                 return@Column
             }
             PaneWidth(Modifier.fillMaxSize()) { wide ->
@@ -226,6 +242,72 @@ internal fun CategoryContent(key: CategoryKey) {
         onDismiss = { showNew = false },
         onCreated = { k -> showNew = false; nav.go(k) },
     )
+}
+
+/**
+ * 사건 분류 페이지 = 연표. 넓으면(600dp부터) 왼쪽 연표 + 오른쪽 사건 문서(앱이 넣어 준 [pane]),
+ * 좁으면 연표 한 칸(누르면 문서로 넘어감).
+ */
+@Composable
+private fun EventTimelineContent(
+    store: ProjectStore,
+    items: List<WikiPage>,
+    all: List<WikiPage>,
+    total: Int,
+    query: String,
+    onQuery: (String) -> Unit,
+    name: String,
+    readOnly: Boolean,
+    pane: (@Composable (androidx.navigation3.runtime.NavKey) -> Unit)?,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onOpen: (WikiPage) -> Unit,
+    onNew: () -> Unit,
+) {
+    PaneWidth(Modifier.fillMaxSize(), threshold = 600.dp) { wide ->
+        val split = wide && pane != null
+        val side = if (wide) 24.dp else 16.dp
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+        val sel = if (split) (selected?.takeIf { id -> items.any { it.id == id } } ?: items.sortedWith(app.civilight.pro.core.ui.eventComparator()).firstOrNull()?.id) else null
+        val list: @Composable (Modifier) -> Unit = { m ->
+            Box(m) {
+                Column(Modifier.fillMaxSize()) {
+                    SearchField(
+                        value = query, onValueChange = onQuery,
+                        placeholder = "$name 안에서 찾기",
+                        modifier = Modifier.padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
+                    )
+                    if (items.isEmpty()) {
+                        if (total == 0) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 사건을 만드세요. 연도를 적으면 여기에 때 순서로 놓입니다.")
+                        else EmptyState("「${query.trim()}」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
+                    } else Timeline(
+                        items = items, all = all, selectedId = sel,
+                        // 찾는 중에는 일부만 보여 순서를 바꾸지 않는다.
+                        canReorder = !readOnly && query.isBlank(),
+                        contentPadding = PaddingValues(start = side, end = side, bottom = bottom),
+                        onOpen = { if (split) onSelect(it.id) else onOpen(it) },
+                        onReorder = { ids -> store.reorderEvents(ids) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (!readOnly) CvFab(
+                    onClick = onNew, label = "새 $name", extended = true,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).navigationBarsPadding().imePadding(),
+                )
+            }
+        }
+        if (split && pane != null) {
+            Row(Modifier.fillMaxSize()) {
+                list(Modifier.weight(0.42f).fillMaxHeight())
+                androidx.compose.material3.VerticalDivider(color = Cv.colors.hairline)
+                Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                    if (sel != null) androidx.compose.runtime.key(sel) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalInPane provides true) { pane(PageKey(store.projectId, sel)) }
+                    } else EmptyState("사건을 고르세요", "왼쪽 연표에서 사건을 누르면 여기에 문서가 열립니다.")
+                }
+            }
+        } else list(Modifier.fillMaxSize())
+    }
 }
 
 /** 두 줄에 묶음을 나눈다. 항목 수가 비슷해지게 차례로 짧은 쪽에 넣는다. */

@@ -57,7 +57,7 @@ internal sealed interface BlockCommand {
 @Composable
 internal fun BlockList(c: BlockCtx, canEdit: Boolean, locked: Boolean, onCommand: (BlockCommand) -> Unit) {
     val all = c.env.page.blocks
-    val shown = remember(all) { visibleBlocks(all) }
+    val shown = remember(all, c.hidden) { visibleBlocks(all).filter { it.id !in c.hidden } }
     val haptic = LocalHapticFeedback.current
     var menuFor by remember { mutableStateOf<String?>(null) }
     var changeOpen by remember { mutableStateOf(false) }

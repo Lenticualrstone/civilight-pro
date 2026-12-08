@@ -214,6 +214,21 @@ internal fun OverviewContent(key: OverviewKey) {
         }
     }
 
+    // 기본 분류 「사건」이 생기기 전에 직접 만든 「사건」 분류가 있으면 문서를 옮길지 한 번만 묻는다(시안 16).
+    if (loaded && m != null && !readOnly && app.civilight.pro.core.format.ProjectMigration.needsEventMerge(m, pages.map { it.kind })) {
+        val legacy = app.civilight.pro.core.format.ProjectMigration.legacyEventCategory(m)
+        val n = pages.count { it.kind == legacy?.id }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("「사건」이 기본 분류가 되었어요") },
+            text = {
+                Text("직접 만든 「사건」 분류에 문서가 ${n}개 있어요. 기본 「사건」으로 옮기면 사건 분류 페이지(연표)에 때 순서로 놓이고, 비게 된 분류는 지워집니다. 문서 내용은 그대로예요. 연도는 옮긴 뒤 문서마다 적어 주세요.")
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { store.resolveLegacyEvents(move = true) }) { Text("옮기기") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { store.resolveLegacyEvents(move = false) }) { Text("그대로 두기") } },
+        )
+    }
+
     if (showNew && m != null) NewDocSheet(
         store = store,
         fixedKind = null,

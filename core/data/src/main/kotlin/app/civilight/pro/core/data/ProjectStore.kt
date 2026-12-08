@@ -117,15 +117,31 @@ class ProjectStore internal constructor(
     // ── 위키 문서 ────────────────────────────────────────
     fun page(id: String): WikiPage? = _pages.value.firstOrNull { it.id == id }
 
-    fun createPage(kind: String, title: String, affiliation: String? = null, subtitle: String = ""): WikiPage {
+    /**
+     * 새 문서. 분류에 페이지 템플릿(데이터 파일)이 있으면 그 인포박스 행 · 섹션을 미리 깐다(사건: 장소 · 관련 인물 · 세력,
+     * 개요 · 배경 · 전개 · 결과). 없으면 첫 섹션 「개요」 + 빈 문단 하나 — 열자마자 글을 누르면 커서가 들어간다.
+     * [time]은 사건의 때(사건이 아니면 무시).
+     */
+    fun createPage(
+        kind: String,
+        title: String,
+        affiliation: String? = null,
+        subtitle: String = "",
+        time: app.civilight.pro.core.model.EventTime? = null,
+    ): WikiPage {
+        val template = repo.templates[kind]
+        val sections = template?.sections?.map { it.heading }?.takeIf { it.isNotEmpty() } ?: listOf("개요")
         val p = WikiPage(
             id = Ids.page(), kind = kind, title = title.trim().ifEmpty { "제목 없음" }, affiliation = affiliation,
             subtitle = subtitle.trim(),
-            // 첫 섹션 「개요」 + 빈 문단 하나: 열자마자 글을 누르면 커서가 들어간다.
-            blocks = listOf(
-                app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Section, "개요"),
-                app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Paragraph, ""),
-            ),
+            infobox = template?.infobox?.map { app.civilight.pro.core.model.InfoField(it.label, "") }.orEmpty(),
+            blocks = sections.flatMap { h ->
+                listOf(
+                    app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Section, h),
+                    app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Paragraph, ""),
+                )
+            },
+            time = if (kind == app.civilight.pro.core.model.Category.Event) time ?: app.civilight.pro.core.model.EventTime() else null,
             updatedAt = System.currentTimeMillis(),
         )
         _pages.update { it + p }
@@ -142,6 +158,43 @@ class ProjectStore internal constructor(
     }
 
     fun setPageArchived(id: String, archived: Boolean) = page(id)?.let { updatePage(it.copy(archived = archived)) }
+
+    /** 이 분류의 템플릿 도움말: 섹션 제목 → 그 아래 빈 문단에 흐리게 보일 글. */
+    fun templateHints(kind: String): Map<String, String> =
+        repo.templates[kind]?.sections?.filter { it.hint.isNotEmpty() }?.associate { it.heading to it.hint }.orEmpty()
+
+    /**
+     * 연표에서 같은 연도 안의 순서를 바꾼다. [ids] = 그 해 사건들의 새 순서(위에서부터).
+     * 바뀐 문서만 쓴다.
+     */
+    fun reorderEvents(ids: List<String>) {
+        val now = System.currentTimeMillis()
+        val changed = ids.mapIndexedNotNull { i, id -> page(id)?.takeIf { it.order != i }?.copy(order = i, updatedAt = now) }
+        if (changed.isEmpty()) return
+        _pages.update { list -> list.map { p -> changed.firstOrNull { it.id == p.id } ?: p } }
+        persist { changed.forEach { writePage(it) } }
+        touch()
+    }
+
+    /**
+     * 기본 분류 「사건」이 생기기 전 사용자가 만든 「사건」 분류: [move]면 그 문서들을 기본 「사건」으로 옮기고
+     * 빈 사용자 분류는 지운다. 어느 쪽이든 다시 묻지 않게 표시한다.
+     */
+    fun resolveLegacyEvents(move: Boolean) {
+        val m = _meta.value ?: return
+        val legacy = app.civilight.pro.core.format.ProjectMigration.legacyEventCategory(m)
+        if (move && legacy != null) {
+            val now = System.currentTimeMillis()
+            val moved = _pages.value.filter { it.kind == legacy.id }.map {
+                it.copy(kind = app.civilight.pro.core.model.Category.Event, time = it.time ?: app.civilight.pro.core.model.EventTime(), updatedAt = now)
+            }
+            _pages.update { list -> list.map { p -> moved.firstOrNull { it.id == p.id } ?: p } }
+            persist { moved.forEach { writePage(it) } }
+            touch { it.copy(eventMergeAsked = true, categories = it.categories.filter { c -> c.id != legacy.id }) }
+        } else {
+            touch(bumpUpdated = false) { it.copy(eventMergeAsked = true) }
+        }
+    }
 
     /** 영구 삭제. 다른 문서의 관계 · 소속에서 이 문서를 뺀다. */
     fun deletePage(id: String) {

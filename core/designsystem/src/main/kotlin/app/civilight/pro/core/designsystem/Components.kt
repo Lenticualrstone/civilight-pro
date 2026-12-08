@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.Diamond
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Person
@@ -104,7 +104,8 @@ object CvIcons {
         CategoryIcon.Pin -> Icons.Outlined.Place
         CategoryIcon.Book -> Icons.Outlined.AutoStories
         "star" -> Icons.Outlined.Star
-        "event" -> Icons.Outlined.Event
+        // 사건: 모래시계(시안 16).
+        CategoryIcon.Event -> Icons.Outlined.HourglassEmpty
         "pets" -> Icons.Outlined.Pets
         "diamond" -> Icons.Outlined.Diamond
         else -> Icons.AutoMirrored.Outlined.Label
