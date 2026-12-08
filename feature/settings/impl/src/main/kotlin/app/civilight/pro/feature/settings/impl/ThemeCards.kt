@@ -67,13 +67,24 @@ internal fun ThemeCard(
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemePreview(theme)
+            // 체크는 미리보기 오른쪽 위에 얹어 이름 줄을 넓게 둔다(커버 화면에서 지우기 버튼과 함께 있어도 이름이 보이게).
+            Box {
+                ThemePreview(theme)
+                if (selected) Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(cs.surface),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.CheckCircle, contentDescription = "고른 테마", tint = cs.primary, modifier = Modifier.size(22.dp)) }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(theme.nameKo, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
                 }
-                if (selected) Icon(Icons.Filled.CheckCircle, contentDescription = "고른 테마", tint = cs.primary, modifier = Modifier.size(22.dp))
                 if (onDelete != null) IconButton(onClick = onDelete) {
                     Icon(Icons.Outlined.Delete, contentDescription = "「${theme.nameKo}」 테마 지우기", tint = cs.onSurfaceVariant)
                 }
