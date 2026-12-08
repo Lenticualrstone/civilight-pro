@@ -1,5 +1,9 @@
 package app.civilight.pro
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -125,9 +129,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                     item { PanelLabel("장") }
                     itemsIndexed(live, key = { _, c -> "c" + c.id }) { i, c ->
                         val sel = (current as? ChapterKey)?.chapterId == c.id
-                        // 제목이 이미 「N장」으로 시작하면 번호를 겹쳐 쓰지 않는다.
-                        val n = "${i + 1}"
-                        PanelDoc(c.title, sel, number = if (c.title.trimStart().startsWith(n + "장")) "" else n, writing = c.id == meta?.lastChapterId) {
+                        PanelDoc(c.title, sel, number = "${i + 1}", writing = c.id == meta?.lastChapterId) {
                             nav { navigator.switchTo(ManuscriptKey(key.projectId)); navigator.go(ChapterKey(key.projectId, c.id)) }
                         }
                     }
@@ -187,7 +189,10 @@ private fun PanelLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = Cv.colors.subtleOnBand, modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp))
 }
 
-/** 문서 행. [number]가 있으면 앞에 명조 금 번호(장), [writing]이면 끝에 「쓰는 중」 구슬. */
+/**
+ * 문서 행. [number]가 있으면 앞에 명조 금 번호(장), [writing]이면 끝에 「쓰는 중」 구슬.
+ * 제목이 이미 「N장」으로 시작하면 번호를 겹쳐 쓰지 않고 제목의 「N장」을 금 명조로 칠한다(번호 칸은 비워 줄을 맞춘다).
+ */
 @Composable
 private fun PanelDoc(title: String, selected: Boolean, number: String? = null, writing: Boolean = false, onClick: () -> Unit) {
     val c = Cv.colors
@@ -199,15 +204,22 @@ private fun PanelDoc(title: String, selected: Boolean, number: String? = null, w
             .padding(start = 24.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val prefix = number?.let { "${it}장" }?.takeIf { title.trimStart().startsWith(it) }
+        val gold = SpanStyle(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold, color = c.markOnBand)
+        val shown = if (prefix == null) AnnotatedString(title) else buildAnnotatedString {
+            val t = title.trimStart()
+            withStyle(gold) { append(prefix) }
+            append(t.substring(prefix.length))
+        }
         if (number != null) Text(
-            number,
+            if (prefix == null) number else "",
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold),
             color = c.markOnBand,
             maxLines = 1,
             modifier = Modifier.width(26.dp),
         )
         Text(
-            title,
+            shown,
             style = MaterialTheme.typography.bodyMedium,
             color = if (selected) c.onBand else c.onBandVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,

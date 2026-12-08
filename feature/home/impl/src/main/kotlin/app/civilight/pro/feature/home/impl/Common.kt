@@ -56,7 +56,7 @@ internal fun CvSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modif
             snackbarData = data,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            actionColor = MaterialTheme.colorScheme.primary,
+            actionColor = Cv.colors.accent,
             dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             shape = RoundedCornerShape(14.dp),
         )

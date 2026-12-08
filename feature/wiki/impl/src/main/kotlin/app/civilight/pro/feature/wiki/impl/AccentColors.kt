@@ -1,5 +1,14 @@
 package app.civilight.pro.feature.wiki.impl
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.FilterChipDefaults
@@ -50,3 +59,18 @@ internal fun subtleChipBorder(selected: Boolean): BorderStroke =
         selectedBorderColor = Cv.colors.subtle,
         selectedBorderWidth = 1.dp,
     )
+
+/**
+ * 다른 문서로 가는 낱말 링크(나무위키식): 평소엔 남보라 글자 + 밑줄만, 누르거나 초점이 있는 동안에만 낱말 뒤에 옅은 남보라 면.
+ * 행 전체를 누르게 두되 회색 물결 대신 이 표시를 쓴다: `clickable(interactionSource = src, indication = null)` + `Modifier.linkTint(active)`.
+ */
+@Composable
+internal fun linkActive(src: MutableInteractionSource): Boolean {
+    val pressed by src.collectIsPressedAsState()
+    val focused by src.collectIsFocusedAsState()
+    return pressed || focused
+}
+
+@Composable
+internal fun Modifier.linkTint(active: Boolean): Modifier =
+    background(if (active) Cv.colors.linkContainer else Color.Transparent, RoundedCornerShape(3.dp)).padding(horizontal = 2.dp)

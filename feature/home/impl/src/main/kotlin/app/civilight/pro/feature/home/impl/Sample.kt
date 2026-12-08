@@ -3,6 +3,8 @@ package app.civilight.pro.feature.home.impl
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.Footnote
+import app.civilight.pro.core.model.InfoField
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.Relation
 import app.civilight.pro.core.model.Section
@@ -44,7 +46,19 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
     page(Category.Term, "잔향", "대답하면 안 되는 목소리", "안개 속에서 이름을 부르는 목소리. 대답하면 발자국이 남는다.")
 
     // 관계
-    store.updatePage(haneui.copy(relations = listOf(Relation(mujin.id, "스승"), Relation(port.id, "고향"))))
+    // 하늬 문서는 인포박스 · 본문 링크 · 각주를 모두 보여 주는 예시로 채운다.
+    store.updatePage(
+        haneui.copy(
+            tags = listOf("주인공", "여름별"),
+            infobox = listOf(InfoField("나이", "17"), InfoField("배", "등대선 「여름별」"), InfoField("고향", port.title, link = port.id)),
+            sections = listOf(
+                Section("개요", "등대선 「여름별」의 견습 항해사. 안개 속 목소리를 처음 들은 사람."),
+                Section("이야기", "[[북항]]에서 자라 열넷에 [[등불조합]]에 들어갔다. 어머니가 [[안개해]]에서 사라진 뒤로 [[유리등]]을 혼자 지킨다.[^1]"),
+            ),
+            footnotes = listOf(Footnote("1", "어머니의 목소리가 잔향으로 들린다는 것은 하늬만 안다.")),
+            relations = listOf(Relation(mujin.id, "스승"), Relation(port.id, "고향")),
+        ),
+    )
     store.updatePage(mujin.copy(relations = listOf(Relation(haneui.id, "제자"))))
     store.updatePage(guild.copy(relations = listOf(Relation(lamp.id, "지키는 것"))))
     store.updatePage(raon.copy(relations = listOf(Relation(miru.id, "거래 상대"))))
@@ -54,7 +68,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
     val emptyFirst = store.chapters.value.map { it.id }
     val ch = store.createChapter("1장 · 첫 번째 등")
     store.addBlock(ch.id, BlockType.Scene, "선실 복도. 젖은 발자국이 하늬의 방 앞에서 끊겨 있다.")
-    store.addBlock(ch.id, BlockType.Dialogue, "그러니까 더더욱 대답하지 마. 등이 꺼지면 우리도 길을 잃는다.", speaker = mujin.id)
+    store.addBlock(ch.id, BlockType.Dialogue, "그러니까 더더욱 대답하지 마. [[유리등]]이 꺼지면 우리도 길을 잃는다.", speaker = mujin.id)
     store.addBlock(ch.id, BlockType.Direction, "하늬, 발자국을 따라 무릎을 꿇는다.")
     store.addBlock(ch.id, BlockType.Dialogue, "이건… 제 발자국이 아니에요.", speaker = haneui.id)
     emptyFirst.forEach { store.deleteChapter(it) }

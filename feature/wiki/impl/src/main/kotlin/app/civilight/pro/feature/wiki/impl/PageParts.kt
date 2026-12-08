@@ -2,8 +2,6 @@ package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -98,8 +96,7 @@ internal fun PageHeader(env: PageEnv) {
             if (aff != null) {
                 // 누르는 동안에만 낱말 뒤에 옅은 남보라 면(나무위키식 링크). 회색 물결은 쓰지 않는다.
                 val src = remember { MutableInteractionSource() }
-                val pressed by src.collectIsPressedAsState()
-                val focused by src.collectIsFocusedAsState()
+                val active = linkActive(src)
                 Row(
                     Modifier
                         .heightIn(min = 48.dp)
@@ -114,9 +111,7 @@ internal fun PageHeader(env: PageEnv) {
                         aff.title,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline),
                         color = Cv.colors.link,
-                        modifier = Modifier
-                            .background(if (pressed || focused) Cv.colors.linkContainer else Color.Transparent, RoundedCornerShape(3.dp))
-                            .padding(horizontal = 2.dp),
+                        modifier = Modifier.linkTint(active),
                     )
                 }
             }
@@ -163,10 +158,11 @@ internal fun PageHeader(env: PageEnv) {
 private fun TagChip(tag: String) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, Cv.colors.hairline),
+        // 태그 = 보조 정보: 라일락 글자 · 테(시안 10 「나」).
+        border = BorderStroke(1.dp, Cv.colors.subtle.copy(alpha = 0.6f)),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Text("#$tag", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        Text("#$tag", style = MaterialTheme.typography.labelMedium, color = Cv.colors.subtle, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 
@@ -263,10 +259,13 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
 private fun InfoRowView(f: InfoField, env: PageEnv) {
     val cs = MaterialTheme.colorScheme
     val target = f.link?.let { env.byId[it] }
+    // 연결된 값은 누르는 동안에만 낱말 뒤에 옅은 남보라 면(회색 물결 대신).
+    val src = remember { MutableInteractionSource() }
+    val active = linkActive(src) && target != null
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (target != null) Modifier.clickable(role = Role.Button, onClickLabel = "${target.title} 문서 열기") { env.open(target.id) } else Modifier)
+            .then(if (target != null) Modifier.clickable(interactionSource = src, indication = null, role = Role.Button, onClickLabel = "${target.title} 문서 열기") { env.open(target.id) } else Modifier)
             .heightIn(min = if (target != null) 48.dp else 40.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +279,7 @@ private fun InfoRowView(f: InfoField, env: PageEnv) {
                 textDecoration = if (target != null) TextDecoration.Underline else null,
             ),
             color = if (target != null) Cv.colors.link else cs.onSurface,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = false).linkTint(active),
         )
     }
 }

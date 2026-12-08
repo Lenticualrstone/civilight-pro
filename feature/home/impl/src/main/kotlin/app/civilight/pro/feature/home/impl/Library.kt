@@ -274,13 +274,15 @@ internal fun LibraryContent() {
                             ShelfSectionHead(sectionTitle, sectionAction, toggleTab, maxW.padding(start = 16.dp, end = 8.dp))
                         }
                         item(key = "shelf-$tab") {
-                            if (list.isEmpty()) emptyShelf()
+                            // 폰 선반은 위 이어 쓰기 카드의 작품을 빼고 보여 준다(시안 11 「가」). 그 하나뿐이면 그대로 둔다.
+                            val shelf = if (tab == 0 && recent != null && list.size > 1) list.filter { it.id != recent.id } else list
+                            if (shelf.isEmpty()) emptyShelf()
                             else LazyRow(
                                 maxW,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                items(list, key = { it.id }) { meta -> shelfItem(meta, Modifier, 104.dp) }
+                                items(shelf, key = { it.id }) { meta -> shelfItem(meta, Modifier, 104.dp) }
                             }
                         }
                     }
