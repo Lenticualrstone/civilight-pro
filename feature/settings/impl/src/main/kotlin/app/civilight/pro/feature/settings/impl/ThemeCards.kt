@@ -78,7 +78,7 @@ internal fun ThemeCard(
                         .clip(CircleShape)
                         .background(cs.surface),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.CheckCircle, contentDescription = "고른 테마", tint = cs.primary, modifier = Modifier.size(22.dp)) }
+                ) { Icon(Icons.Filled.CheckCircle, contentDescription = "선택한 테마", tint = cs.primary, modifier = Modifier.size(22.dp)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -86,7 +86,7 @@ internal fun ThemeCard(
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
                 }
                 if (onDelete != null) IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "「${theme.nameKo}」 테마 지우기", tint = cs.onSurfaceVariant)
+                    Icon(Icons.Outlined.Delete, contentDescription = "「${theme.nameKo}」 테마 삭제", tint = cs.onSurfaceVariant)
                 }
             }
         }

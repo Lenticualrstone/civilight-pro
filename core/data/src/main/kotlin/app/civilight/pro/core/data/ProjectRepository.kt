@@ -139,7 +139,7 @@ class ProjectRepository internal constructor(
     /** `.cvlt` 파일 가져오기. 같은 id가 이미 있으면 새 id로 복사본을 만든다. */
     suspend fun importCvlt(uri: Uri): ProjectMeta = withContext(Io) {
         val tmp = File(context.cacheDir, "import_${System.nanoTime()}")
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("파일을 열 수 없습니다")
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("파일을 열 수 없어요")
         val unpacked = input.use { CvltArchive.unpack(it, tmp) }
         try {
             var meta = ProjectFolder(tmp).readProject()
@@ -164,7 +164,7 @@ class ProjectRepository internal constructor(
     /** `.cvlt`로 내보내기 ([uri]는 ACTION_CREATE_DOCUMENT로 받은 것). */
     suspend fun exportCvlt(projectId: String, uri: Uri) = withContext(Io) {
         require(Ids.isSafe(projectId))
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("파일에 쓸 수 없습니다")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("파일에 쓸 수 없어요")
         out.use { CvltArchive.pack(File(root, projectId), it) }
     }
 

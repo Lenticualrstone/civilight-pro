@@ -91,7 +91,12 @@ import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.NodeRole
 import app.civilight.pro.core.model.Relation
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.ieyo
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
@@ -99,6 +104,9 @@ import app.civilight.pro.feature.wiki.api.NoteKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
 import kotlin.math.max
+
+/** 노드 노트를 처음 만들 때 저장되는 기본 제목(저장 값 — 화면에서는 copy.noteMap으로 바꿔 보인다). */
+private const val UntitledMapStored = "제목 없는 노드"
 
 /** 넓은 화면 오른쪽 칸을 둘 화면 폭. */
 private val WidePane = 700.dp
@@ -131,6 +139,10 @@ internal fun NodesContent(key: NodesKey) = NodesContent(key.projectId, key.focus
 @Composable
 internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String?) {
     val noteMode = mapId != null
+    val copy = LocalAppCopy.current
+    /** 이 화면의 자리 이름: 프로젝트 캔버스 = copy.nodes, 조사 노트 = copy.noteMap. */
+    val board = if (noteMode) copy.noteMap else copy.nodes
+    val untitled = "제목 없는 $board"
     val store = rememberProjectStore(projectId)
     val nav = LocalNavigator.current
     val density = LocalDensity.current.density
@@ -150,7 +162,7 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
 
     val pageById = remember(pages) { pages.associateBy { it.id } }
     val chapterById = remember(chapters) { chapters.associateBy { it.id } }
-    val nodes = remember(map, pageById, chapterById, categories) { resolveNodes(map, pageById, chapterById, categories) }
+    val nodes = remember(map, pageById, chapterById, categories, copy) { resolveNodes(map, pageById, chapterById, categories, copy.manuscript, copy.archive, copy.memo) }
     val nodeById = remember(nodes) { nodes.associateBy { it.id } }
     val edges = remember(map, nodeById) {
         val bends = edgeBends(map.canvas.edges)
@@ -274,7 +286,7 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
         labelEdit = LabelEdit(e.id, isNew = true)
     }
 
-    /** 선 지우기. 문서 노드 사이면 위키 관계 하나도 같이 지운다(안 지우면 다시 열 때 되살아난다). */
+    /** 선 삭제. 문서 노드 사이면 위키 관계 하나도 같이 지운다(안 지우면 다시 열 때 되살아난다). */
     fun deleteEdge(edgeId: String) {
         val m = current()
         val e = m.canvas.edges.firstOrNull { it.id == edgeId } ?: return
@@ -310,7 +322,7 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
         commit { it.mapEdge(edgeId) { x -> x.copy(label = new.ifEmpty { null }) } }
     }
 
-    /** 노드 빼기. 문서 노드를 빼도 문서와 위키 관계는 그대로(지도는 보기일 뿐). */
+    /** 노드 제거. 문서 노드를 빼도 문서와 위키 관계는 그대로(캔버스는 보기일 뿐). */
     fun removeNodes(ids: Set<String>) {
         commit { it.withoutNodes(ids) }
         if (selectedId in ids) selectedId = null
@@ -384,12 +396,12 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
     // 고른 노드에 할 수 있는 일(아래 막대 · 오른쪽 칸 공통).
     val actions: List<NodeAction> = selected?.let { n ->
         buildList {
-            add(NodeAction(if (n.isText) "고치기" else "열기", if (n.isText) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.OpenInNew, enabled = !n.missing && (!n.isText || editable)) { open(n) })
+            add(NodeAction(if (n.isText) "편집" else "열기", if (n.isText) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.OpenInNew, enabled = !n.missing && (!n.isText || editable)) { open(n) })
             if (editable) {
-                add(NodeAction("잇기", Icons.Outlined.Link, primary = true, enabled = !n.missing) { linkFrom = n.id })
+                add(NodeAction("연결", Icons.Outlined.Link, primary = true, enabled = !n.missing) { linkFrom = n.id })
                 add(NodeAction("각주 달기", Icons.Outlined.Superscript, enabled = !n.missing) { textEdit = TextEdit.New(NodeRole.Footnote, attachTo = n.id) })
                 add(NodeAction("분기 추가", Icons.Outlined.AccountTree, enabled = !n.missing) { textEdit = TextEdit.New(NodeRole.Branch, attachTo = n.id) })
-                add(NodeAction("지우기", Icons.Outlined.DeleteOutline) { confirmNode = n.id })
+                add(NodeAction("삭제", Icons.Outlined.DeleteOutline) { confirmNode = n.id })
             }
         }
     }.orEmpty()
@@ -399,16 +411,16 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
     Scaffold(
         topBar = {
             CvTopBar(
-                title = if (noteMode) mapState?.sidecar?.title?.ifBlank { null } ?: "제목 없는 노드" else "노드",
-                subtitle = if (noteMode) "조사 노트 · 노드" else null,
+                title = if (noteMode) mapState?.sidecar?.title?.takeIf { it.isNotBlank() && it != UntitledMapStored } ?: untitled else board,
+                subtitle = if (noteMode) "${copy.notes} · $board" else null,
                 navigation = ProjectNavButton(root = !noteMode),
                 actions = {
                     SaveStatus(save.name)
                     if (noteMode && editable && mapState != null) Box {
-                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Outlined.MoreVert, "노드 노트 메뉴") }
+                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Outlined.MoreVert, "$board 메뉴") }
                         DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("이름 바꾸기") },
+                                text = { Text("이름 변경") },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                 onClick = { topMenu = false; renaming = true },
                             )
@@ -455,9 +467,10 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
                             onTapEmpty = { if (linkFrom != null) linkFrom = null else selectedId = null },
                             onLongPressEmpty = { x, y -> textEdit = TextEdit.New(NodeRole.Note, at = Offset(x, y)) },
                             onMoveNode = { id, x, y -> commit { it.mapNode(id) { n -> n.copy(x = x, y = y) } } },
+                            boardName = board,
                             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                         )
-                        // 위쪽 떠 있는 것: 잇기 안내 또는 없는 문서 정리 · 맞추기.
+                        // 위쪽 떠 있는 것: 연결 안내 또는 없는 문서 정리 · 맞추기.
                         if (linkNode != null) {
                             LinkBanner(linkNode.title.ifBlank { roleName(linkNode.role) }, Modifier.align(Alignment.TopCenter).padding(12.dp)) { linkFrom = null }
                         } else if (nodes.isNotEmpty()) {
@@ -505,6 +518,7 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
                             actions = actions,
                             conns = selected?.let { connsOf(it.id) }.orEmpty(),
                             counts = nodes.size to edges.size,
+                            boardName = board,
                             editable = editable,
                             onPickConn = { c -> selectedId = c.other.id; centerOnNode(c.other.id) },
                             onEditConn = { c -> labelEdit = LabelEdit(c.edge.id, false) },
@@ -556,10 +570,11 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
         val b = e?.let { nodeById[it.toNode] }
         val rel = !noteMode && a?.role == NodeRole.Page && b?.role == NodeRole.Page && a?.missing == false && b?.missing == false
         ConfirmDialog(
-            title = "선을 지울까요?",
-            body = if (rel) "「${a?.title}」 문서의 관계" + (e?.label?.takeIf { it.isNotBlank() }?.let { " 「$it」" } ?: "") + "도 함께 지워져요."
-            else "선만 지워지고 노드는 그대로예요.",
-            confirm = "지우기",
+            title = copy.say("선을 삭제할까요?", "이 선을 지울까?"),
+            body = if (rel) "「${a?.title}」 문서의 관계" + (e?.label?.takeIf { it.isNotBlank() }?.let { " 「$it」" } ?: "") +
+                copy.say("도 함께 삭제돼요.", "도 함께 지워진다.")
+            else copy.say("선만 삭제되고 노드는 그대로예요.", "선만 지워지고 노드는 그대로 남는다."),
+            confirm = "삭제",
             onDismiss = { confirmEdge = null },
         ) { deleteEdge(id); confirmEdge = null }
     }
@@ -568,21 +583,28 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
         val n = nodeById[id]
         if (n == null) LaunchedEffect(id) { confirmNode = null }
         else ConfirmDialog(
-            title = if (n.isText) "이 ${roleName(n.role)}를 지울까요?" else "「${n.title}」 노드를 뺄까요?",
+            title = if (n.isText) roleName(n.role).eulReul().let { copy.say("이 $it 삭제할까요?", "이 $it 지울까?") }
+            else copy.say("「${n.title}」 노드를 제거할까요?", "「${n.title}」 노드를 뺄까?"),
             body = when {
-                n.isText -> "적은 글과 붙은 선이 지워져요. 되돌릴 수 없어요."
-                n.missing -> "가리키던 문서가 이미 없어요. 노드와 붙은 선을 지워요."
-                noteMode -> "노드에서만 빠져요. 메모는 조사 노트에 그대로 남아요."
-                else -> "지도에서만 빠져요. 문서와 위키 관계는 그대로 남고, 다시 놓으면 관계 선도 돌아와요."
+                n.isText -> copy.say("적은 글과 붙은 선이 삭제돼요. 되돌릴 수 없어요.", "적은 글과 붙은 선이 지워지고, 되돌릴 수 없다.")
+                n.missing -> copy.say("가리키던 문서가 이미 없어요. 노드와 붙은 선을 삭제해요.", "가리키던 문서는 이미 없다. 노드와 붙은 선을 지운다.")
+                noteMode -> copy.say(
+                    "${board}에서만 제거돼요. ${copy.memo.eunNeun()} ${copy.notes}에 그대로 남아요.",
+                    "${board}에서만 빠진다. ${copy.memo.eunNeun()} ${copy.notes}에 그대로 남는다.",
+                )
+                else -> copy.say(
+                    "${board}에서만 제거돼요. 문서와 ${copy.wiki} 관계는 그대로 남고, 다시 추가하면 관계 선도 돌아와요.",
+                    "${board}에서만 빠진다. 문서와 ${copy.wiki} 관계는 그대로 남고, 다시 올리면 관계 선도 돌아온다.",
+                )
             },
-            confirm = if (n.isText || n.missing) "지우기" else "빼기",
+            confirm = if (n.isText || n.missing) "삭제" else "제거",
             onDismiss = { confirmNode = null },
         ) { removeNodes(setOf(id)); confirmNode = null }
     }
 
     if (cleanup) ConfirmDialog(
-        title = "없는 문서 ${stale.size}개를 정리할까요?",
-        body = "지워진 문서를 가리키는 노드와 붙은 선을 지워요.",
+        title = copy.say("없는 문서 ${stale.size}개를 정리할까요?", "없는 문서 ${stale.size}개를 정리할까?"),
+        body = copy.say("삭제된 문서를 가리키는 노드와 붙은 선을 삭제해요.", "지워진 문서를 가리키던 노드와 선을 걷어 낸다."),
         confirm = "정리",
         onDismiss = { cleanup = false },
     ) { removeNodes(stale); cleanup = false }
@@ -599,7 +621,8 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
     if (picking) DocPickerSheet(
         pages = availPages, chapters = availChapters, categories = categories,
         onDismiss = { picking = false },
-        title = if (noteMode) "메모 카드" else "문서 노드",
+        title = if (noteMode) "${copy.memo} 카드" else "문서 노드",
+        noteMode = noteMode,
     ) { docs ->
         picking = false
         val ids = addDocs(docs)
@@ -607,9 +630,9 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
     }
 
     if (renaming && mapId != null) RenameMapDialog(
-        initial = mapState?.sidecar?.title.orEmpty(),
+        initial = mapState?.sidecar?.title?.takeIf { it != UntitledMapStored }.orEmpty(),
         onDismiss = { renaming = false },
-    ) { title -> renaming = false; store.setMapMeta(mapId, title = title.ifBlank { "제목 없는 노드" }) }
+    ) { title -> renaming = false; store.setMapMeta(mapId, title = title.ifBlank { UntitledMapStored }) }
 }
 
 /** 고른 노드에 할 수 있는 일. */
@@ -621,31 +644,47 @@ private class NodeAction(
     val onClick: () -> Unit,
 )
 
-/** 빈 지도 안내. 문서가 있으면 「문서로 시작」, 없으면 위키로 안내. */
+/** 빈 캔버스 안내. 문서가 있으면 「문서로 시작」, 없으면 위키로 안내. */
 @Composable
 private fun EmptyHint(docCount: Int, editable: Boolean, onStart: () -> Unit, onWiki: () -> Unit, noteMode: Boolean = false) {
+    val copy = LocalAppCopy.current
+    val board = if (noteMode) copy.noteMap else copy.nodes
+    val title = copy.say("빈 ${board.ieyo()}", "${board.eunNeun()} 아직 비어 있군.")
     when {
         noteMode -> EmptyState(
-            title = "빈 노드예요",
-            body = "빈 곳을 길게 누르면 메모를 놓을 수 있어요. 오른쪽 아래 + 로 조사 노트의 메모를 카드로 놓고 선으로 이어 보세요.",
+            title = title,
+            body = copy.say(
+                "빈 곳을 길게 누르면 메모를 붙일 수 있어요. 오른쪽 아래 + 로 ${copy.notes}의 ${copy.memo.eulReul()} 카드로 올려 연결해 보세요.",
+                "빈 곳을 길게 눌러 메모를 붙이거나, + 로 ${copy.notes}의 ${copy.memo.eulReul()} 올려 실로 엮어 보자.",
+            ),
         )
         docCount > 0 && editable -> EmptyState(
-            title = "노드가 아직 없어요",
-            body = "문서 ${docCount}개를 분류별로 늘어놓고, 위키에 적어 둔 관계를 선으로 이어 드려요. 빈 곳을 길게 누르면 메모를 놓을 수 있어요.",
+            title = title,
+            body = copy.say(
+                "문서 ${docCount}개를 분류별로 늘어놓고, ${copy.wiki}에 적어 둔 관계를 선으로 연결해 드려요. 빈 곳을 길게 누르면 메모를 붙일 수 있어요.",
+                "문서 ${docCount}개를 분류별로 늘어놓고, ${copy.wiki}에 적어 둔 관계를 선으로 엮어 보자. 빈 곳을 길게 누르면 메모를 붙일 수 있다.",
+            ),
             action = { Button(onClick = onStart) { Text("문서로 시작") } },
         )
         editable -> EmptyState(
-            title = "노드가 아직 없어요",
-            body = "위키에서 인물 · 장소 같은 문서를 만들면 여기서 관계로 이을 수 있어요. 오른쪽 아래 + 로 메모 · 분기를 먼저 놓아도 돼요.",
-            action = { OutlinedButton(onClick = onWiki) { Text("위키로 가기") } },
+            title = title,
+            body = copy.say(
+                "${copy.wiki}에서 인물 · 장소 같은 문서를 만들면 여기서 관계로 연결할 수 있어요. 오른쪽 아래 + 로 메모 · 분기를 먼저 추가해도 돼요.",
+                "${copy.wiki}에서 인물 · 장소 같은 문서를 만들면 여기서 관계로 엮을 수 있다. 우선 + 로 메모나 분기부터 붙여 두자.",
+            ),
+            action = { OutlinedButton(onClick = onWiki) { Text("${copy.wiki.ro()} 가기") } },
         )
-        else -> EmptyState(title = "노드가 없어요", body = "이 프로젝트는 읽기 전용이라 노드를 놓을 수 없어요.")
+        else -> EmptyState(
+            title = title,
+            body = copy.say("이 ${copy.project.eunNeun()} 읽기 전용이라 노드를 추가할 수 없어요.", "읽기 전용이라 노드를 올릴 수 없다."),
+        )
     }
 }
 
-/** 잇기 안내 띠. */
+/** 연결 안내 띠. */
 @Composable
 private fun LinkBanner(fromTitle: String, modifier: Modifier = Modifier, onCancel: () -> Unit) {
+    val copy = LocalAppCopy.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -654,7 +693,7 @@ private fun LinkBanner(fromTitle: String, modifier: Modifier = Modifier, onCance
         border = BorderStroke(1.dp, Cv.colors.accent),
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("「$fromTitle」" + josa(fromTitle, "과", "와", wordOnly = false) + " 이을 노드를 누르세요", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("「$fromTitle」" + josa(fromTitle, "과", "와", wordOnly = false) + copy.say(" 연결할 노드를 누르세요", " 이을 노드를 골라 보자"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = onCancel) { Text("취소") }
         }
     }
@@ -716,6 +755,7 @@ private fun SidePane(
     actions: List<NodeAction>,
     conns: List<Conn>,
     counts: Pair<Int, Int>,
+    boardName: String,
     editable: Boolean,
     onPickConn: (Conn) -> Unit,
     onEditConn: (Conn) -> Unit,
@@ -723,21 +763,23 @@ private fun SidePane(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(modifier.background(cs.surface).verticalScroll(rememberScrollState()).padding(bottom = navBottom + 88.dp)) {
         when {
             linking != null -> {
-                Text("잇는 중", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+                Text("연결 중", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
                 Text(
-                    linking.title.ifBlank { roleName(linking.role) }.let { "「$it」" + josa(it, "과", "와", wordOnly = false) + " 이을 노드를 캔버스에서 누르세요." },
+                    linking.title.ifBlank { roleName(linking.role) }.let { "「$it」" + josa(it, "과", "와", wordOnly = false) + copy.say(" 연결할 노드를 캔버스에서 누르세요.", " 이을 노드를 캔버스에서 골라 보자.") },
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 TextButton(onClick = onCancelLink, modifier = Modifier.padding(8.dp)) { Text("취소") }
             }
             selected == null -> {
-                Text("노드", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+                Text(boardName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
                 Text(
-                    "노드를 누르면 여기에 제목과 연결이 보여요.\n노드 ${counts.first} · 연결 ${counts.second}",
+                    copy.say("노드를 누르면 여기에 제목과 연결이 보여요.", "노드를 누르면 여기에 제목과 연결이 보인다.") +
+                        "\n노드 ${counts.first} · 연결 ${counts.second}",
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
@@ -761,7 +803,7 @@ private fun SidePane(
                 }
                 SectionLabel("연결 ${conns.size}")
                 if (conns.isEmpty()) Text(
-                    "아직 이어진 노드가 없어요.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    copy.say("아직 연결된 노드가 없어요.", "아직 이어진 노드가 없다."), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 conns.forEach { c ->
@@ -773,7 +815,7 @@ private fun SidePane(
                         Text(if (c.outgoing) "→" else "←", color = cs.onSurfaceVariant, modifier = Modifier.width(20.dp))
                         Text(c.other.title.ifBlank { roleName(c.other.role) }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(c.edge.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Cv.colors.link, maxLines = 1)
-                        if (editable) IconButton(onClick = { onEditConn(c) }) { Icon(Icons.Outlined.Edit, "관계 이름 고치기", Modifier.size(18.dp)) }
+                        if (editable) IconButton(onClick = { onEditConn(c) }) { Icon(Icons.Outlined.Edit, "관계 이름 수정", Modifier.size(18.dp)) }
                     }
                 }
             }
@@ -814,14 +856,17 @@ private fun NodeList(
 ) {
     if (nodes.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { emptyHint() }; return }
     val cs = MaterialTheme.colorScheme
-    val groups = remember(nodes, categories) {
+    val copy = LocalAppCopy.current
+    val groups = remember(nodes, categories, copy) {
+        // 묶음 이름 = 화면 이름(n.sub와 같은 값). 순서도 같은 이름으로 맞춘다.
         fun groupOf(n: MapNode): String = when {
             n.missing -> "없는 문서"
-            n.role == NodeRole.Chapter -> "원고"
+            n.role == NodeRole.Chapter -> copy.manuscript
             n.role == NodeRole.Page -> n.sub.substringBefore(" · ")
             else -> roleName(n.role)
         }
-        val order = listOf("원고") + categories.map { it.name } + listOf("문서", "메모", "분기", "각주", "없는 문서")
+        val order = listOf(copy.manuscript) + categories.map { if (it.id == Category.Note) copy.memo else it.name } +
+            listOf("문서", "메모", "분기", "각주", "없는 문서")
         nodes.groupBy(::groupOf).toList().sortedBy { (g, _) -> order.indexOf(g).let { if (it < 0) order.size else it } }
             .map { (g, list) -> g to list.sortedBy { it.title } }
     }
@@ -852,7 +897,7 @@ private fun NodeList(
                     item(key = "e-" + e.id) {
                         val from = n.title.ifBlank { roleName(n.role) }
                         val target = to.title.ifBlank { roleName(to.role) }
-                        val rel = e.label ?: "이어짐"
+                        val rel = e.label ?: "연결됨"
                         Row(
                             Modifier.fillMaxWidth().padding(start = 54.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -870,7 +915,7 @@ private fun NodeList(
                                 Text("→", color = cs.onSurfaceVariant)
                                 Text(target, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (editable) IconButton(onClick = { onEditEdge(e.id) }) { Icon(Icons.Outlined.Edit, "$from → $target 관계 이름 고치기", Modifier.size(18.dp)) }
+                            if (editable) IconButton(onClick = { onEditEdge(e.id) }) { Icon(Icons.Outlined.Edit, "$from → $target 관계 이름 수정", Modifier.size(18.dp)) }
                         }
                     }
                 }

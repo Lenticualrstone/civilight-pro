@@ -100,6 +100,10 @@ import app.civilight.pro.core.ui.PortraitEditorSheet
 import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.SendNoteSheet
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
@@ -143,6 +147,7 @@ internal fun NoteDetailScreen(key: NoteKey) = PageEditor(ProjectRepository.NOTES
 private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Boolean, focusEnd: Boolean = false) {
     val store = rememberProjectStore(projectId)
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val meta by store.meta.collectAsState()
@@ -274,7 +279,8 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         hideKeyboard()
         draft.edit { it.copy(archived = true) }
         scope.launch {
-            val r = snackbar.showSnackbar("「${p.title}」을(를) 보관했습니다", actionLabel = "되돌리기", duration = SnackbarDuration.Short)
+            val t = "「${p.title}」".eulReul()
+            val r = snackbar.showSnackbar(copy.say("$t ${copy.archive}했어요", "$t ${copy.archive}했다."), actionLabel = "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) draft.edit { it.copy(archived = false) }
             else if (draft.page?.archived == true && nav.current == self) nav.back()
         }
@@ -287,26 +293,26 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     Scaffold(
         topBar = {
             if (note) CvTopBar(
-                // 메모: 제목은 본문 첫 줄에 있으므로 위 막대에는 쓰지 않는다.
+                // 메모: 제목은 본문 첫 줄에 있으므로 상단 바에는 쓰지 않는다.
                 title = "",
                 navigation = ProjectNavButton(root = false),
                 actions = {
                     SaveStatus(save.name)
                     if (page != null && !missing) {
                         IconButton(onClick = { draft.edit { it.copy(favorite = !it.favorite) } }) {
-                            if (page.favorite) Icon(Icons.Filled.PushPin, "고정 풀기", tint = Cv.colors.mark)
-                            else Icon(Icons.Outlined.PushPin, "맨 위에 고정")
+                            if (page.favorite) Icon(Icons.Filled.PushPin, "고정 해제", tint = Cv.colors.mark)
+                            else Icon(Icons.Outlined.PushPin, "상단 고정")
                         }
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "메모 메뉴") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "${copy.memo} 메뉴") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("프로젝트로 보내기") },
+                                    text = { Text("${copy.project.ro()} 보내기") },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) },
                                     onClick = { menu = false; hideKeyboard(); draft.finish(); sending = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = { menu = false; confirmDelete = true },
                                 )
@@ -316,7 +322,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                 },
             ) else CvTopBar(
                 title = page?.title?.ifBlank { "제목 없음" } ?: "문서",
-                subtitle = page?.let { "위키 · ${categories.nameOf(it.kind)}" },
+                subtitle = page?.let { "${copy.wiki} · ${categories.nameOf(it.kind)}" },
                 navigation = ProjectNavButton(root = false),
                 actions = {
                     SaveStatus(save.name)
@@ -324,45 +330,45 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                         if (!readOnly) {
                             // 즐겨찾기: 켜지면 금으로 채운 별.
                             IconButton(onClick = { draft.edit { it.copy(favorite = !it.favorite) } }) {
-                                if (page.favorite) Icon(Icons.Filled.Star, "즐겨찾기 끄기", tint = Cv.colors.mark)
-                                else Icon(Icons.Outlined.StarOutline, "즐겨찾기")
+                                if (page.favorite) Icon(Icons.Filled.Star, copy.favoriteRemove, tint = Cv.colors.mark)
+                                else Icon(Icons.Outlined.StarOutline, copy.favoriteAdd)
                             }
                             // 자물쇠: 풀림(기본) = 누르면 바로 고침, 잠김 = 보기 모드.
                             IconButton(onClick = { toggleLock() }) {
-                                if (locked) Icon(Icons.Outlined.Lock, "잠김 · 보기 모드 — 누르면 풀기", tint = Cv.colors.accent)
-                                else Icon(Icons.Outlined.LockOpen, "풀림 · 누르면 잠그기(보기 모드)")
+                                if (locked) Icon(Icons.Outlined.Lock, "잠김 · 보기 모드 — 누르면 잠금 해제", tint = Cv.colors.accent)
+                                else Icon(Icons.Outlined.LockOpen, "잠금 해제됨 · 누르면 잠금(보기 모드)")
                             }
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "문서 메뉴") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("노드에서 보기") },
+                                    text = { Text("${copy.nodes}에서 보기") },
                                     leadingIcon = { Icon(Icons.Outlined.Hub, null) },
                                     onClick = { menu = false; draft.finish(); nav.switchTo(NodesKey(projectId, focusPageId = pageId)) },
                                 )
                                 if (!readOnly) {
                                     DropdownMenuItem(
-                                        text = { Text("프로필 바꾸기") },
+                                        text = { Text("프로필 변경") },
                                         leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) },
                                         onClick = { menu = false; editingPortrait = true },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("분류 바꾸기") },
+                                        text = { Text("분류 변경") },
                                         leadingIcon = { Icon(Icons.Outlined.Category, null) },
                                         onClick = { menu = false; changingKind = true },
                                     )
                                     if (page.archived) DropdownMenuItem(
-                                        text = { Text("보관 해제") },
+                                        text = { Text("${copy.archive} 해제") },
                                         leadingIcon = { Icon(Icons.Outlined.Unarchive, null) },
                                         onClick = { menu = false; draft.edit { it.copy(archived = false) } },
                                     ) else DropdownMenuItem(
-                                        text = { Text("보관") },
+                                        text = { Text(copy.archive) },
                                         leadingIcon = { Icon(Icons.Outlined.Archive, null) },
                                         onClick = { menu = false; archive() },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                                        text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
                                         leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                         onClick = { menu = false; confirmDelete = true },
                                     )
@@ -388,8 +394,8 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                 when {
                     missing -> {
                         EmptyState(
-                            "문서를 찾을 수 없습니다",
-                            "지워졌거나 없는 문서입니다. 잠시 뒤 앞 화면으로 돌아갑니다.",
+                            copy.say("문서를 찾을 수 없어요", "문서가 보이지 않는군."),
+                            copy.say("삭제됐거나 없는 문서예요. 잠시 뒤 앞 화면으로 돌아가요.", "삭제됐거나 처음부터 없던 문서다. 곧 앞 화면으로 돌아간다."),
                             action = { TextButton(onClick = { if (nav.current == self) nav.back() }) { Text("돌아가기") } },
                         )
                         LaunchedEffect(Unit) {
@@ -487,7 +493,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Text("머리 · 인포박스", style = MaterialTheme.typography.titleMedium)
+                Text("기본 정보 · 인포박스", style = MaterialTheme.typography.titleMedium)
                 PageHeader(env)
                 Infobox(env)
             }
@@ -531,19 +537,19 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     deleteBlock?.let { id ->
         val b = page?.blocks?.firstOrNull { it.id == id }
         if (b == null) { deleteBlock = null; return@let }
-        val name = blockTypeName(b.shownType)
+        val name = blockTypeName(b.shownType, copy)
         val preview = store.plainText(b.text).trim().take(24)
         ConfirmDialog(
-            title = "$name 블록을 지울까요?",
+            title = copy.say("$name 블록을 삭제할까요?", "이 $name 블록을 지울까?"),
             body = buildString {
                 if (preview.isNotEmpty()) append("「$preview${if (b.text.length > 24) "…" else ""}」\n")
                 when (b.shownType) {
-                    PageBlock.Section, PageBlock.Subsection -> append("제목만 지워지고 아래 글은 앞 섹션에 붙습니다. ")
-                    PageBlock.Image -> append("다른 곳에서 쓰지 않는 사진 파일도 함께 지웁니다. ")
+                    PageBlock.Section, PageBlock.Subsection -> append(copy.say("제목만 삭제되고 아래 글은 앞 섹션에 붙어요. ", "제목만 지워지고 아래 글은 앞 섹션에 붙는다. "))
+                    PageBlock.Image -> append(copy.say("다른 곳에서 쓰지 않는 이미지 파일도 함께 삭제돼요. ", "다른 곳에서 쓰지 않는 이미지 파일도 함께 지워진다. "))
                 }
-                append("되돌릴 수 없습니다.")
+                append(copy.say("삭제하면 되돌릴 수 없어요.", "한번 지우면 되돌릴 수 없다."))
             },
-            confirm = "지우기",
+            confirm = "삭제",
             onDismiss = { deleteBlock = null },
             onConfirm = {
                 deleteBlock = null
@@ -559,7 +565,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         if (b == null) { scopeFor = null; return@let }
         AlertDialog(
             onDismissRequest = { scopeFor = null },
-            title = { Text("노드 창 범위") },
+            title = { Text("${copy.nodes} 창 범위") },
             text = {
                 page?.let { p ->
                     NodeScopePicker(
@@ -612,18 +618,29 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
             onDismiss = { sending = false },
             onSent = { pid, _ ->
                 sending = false
-                val name = app.projects.projects.value.firstOrNull { it.id == pid }?.title ?: "프로젝트"
-                scope.launch { snackbar.showSnackbar("「$name」(으)로 보냈어요. 메모는 그대로 남아요.", duration = SnackbarDuration.Short) }
+                val name = app.projects.projects.value.firstOrNull { it.id == pid }?.title ?: copy.project
+                val to = "「$name」".ro()
+                val kept = "${copy.notes}의 ${copy.memo.eunNeun()}"
+                scope.launch {
+                    snackbar.showSnackbar(copy.say("$to 보냈어요. $kept 그대로 남아요.", "$to 넘겼다. $kept 그대로 남는다."), duration = SnackbarDuration.Short)
+                }
             },
         )
     }
 
     if (confirmDelete) page?.let { p ->
         ConfirmDialog(
-            title = "「${p.title}」을(를) 지울까요?",
-            body = if (note) "지우면 되돌릴 수 없습니다. 프로젝트로 보낸 문서는 그대로 남습니다."
-            else "지우면 되돌릴 수 없습니다. 다른 문서의 관계와 소속에서도 빠집니다. 목록에서 숨기기만 하려면 「보관」을 쓰세요.",
-            confirm = "지우기",
+            title = "「${p.title}」".eulReul().let { t -> copy.say("$t 삭제할까요?", "$t 지울까?") },
+            body = if (note) copy.say(
+                "삭제하면 되돌릴 수 없어요. ${copy.project.ro()} 보낸 문서는 그대로 남아요.",
+                "지우면 되돌릴 수 없다. ${copy.project.ro()} 보낸 문서는 그대로 남는다.",
+            ) else "「${copy.archive}」".eulReul().let { a ->
+                copy.say(
+                    "삭제하면 되돌릴 수 없어요. 다른 문서의 관계와 소속에서도 빠져요. 목록에서 치워 두기만 하려면 $a 쓰세요.",
+                    "지우면 되돌릴 수 없다. 다른 문서의 관계와 소속에서도 빠진다. 목록에서 치워 두기만 할 거라면 $a 쓰자.",
+                )
+            },
+            confirm = "삭제",
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
@@ -640,7 +657,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         AlertDialog(
             onDismissRequest = { noteShown = null },
             title = { Text("각주 $id") },
-            text = { Text(body.ifBlank { "아직 내용이 없는 각주입니다." }, style = MaterialTheme.typography.bodyLarge) },
+            text = { Text(body.ifBlank { copy.say("아직 내용이 없는 각주예요.", "아직 비어 있는 각주다.") }, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { TextButton(onClick = { noteShown = null }) { Text("닫기") } },
         )
     }
@@ -675,7 +692,7 @@ private fun PageBody(
         env.onEditHead?.let { edit ->
             AssistChip(
                 onClick = edit,
-                label = { Text("머리 · 인포박스") },
+                label = { Text("기본 정보 · 인포박스") },
                 leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)) },
             )
         }
@@ -708,7 +725,7 @@ private fun PageBody(
                         Modifier.width(side).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        Box(Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "인포박스 고치기", onClick = it) } ?: Modifier)) { Infobox(env) }
+                        Box(Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "인포박스 편집", onClick = it) } ?: Modifier)) { Infobox(env) }
                         Relations(env, incoming)
                         EventAppearances(env, appearsIn)
                         Spacer(Modifier.height(48.dp))
@@ -736,15 +753,16 @@ private fun PageBody(
 
 @Composable
 private fun ArchivedNote(readOnly: Boolean, onUnarchive: () -> Unit) {
+    val copy = LocalAppCopy.current
     CvCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Archive, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "보관한 문서입니다. 위키 목록에는 보이지 않습니다.",
+                copy.say("${copy.archive}한 문서예요. ${copy.wiki} 목록에는 보이지 않아요.", "${copy.archive}한 문서다. ${copy.wiki} 목록에는 나오지 않는다."),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )
-            if (!readOnly) TextButton(onClick = onUnarchive) { Text("보관 해제") }
+            if (!readOnly) TextButton(onClick = onUnarchive) { Text("${copy.archive} 해제") }
         }
     }
 }

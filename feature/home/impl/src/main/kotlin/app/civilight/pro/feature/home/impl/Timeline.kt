@@ -51,6 +51,8 @@ import androidx.compose.ui.zIndex
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.SerifFamily
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.eulReul
 import app.civilight.pro.core.ui.eventComparator
 import app.civilight.pro.core.ui.eventYearLabel
 
@@ -83,6 +85,7 @@ internal fun Timeline(
         items.sortedWith(eventComparator()).groupBy { it.time?.year }.map { (y, l) -> YearGroup(y, l) }
     }
     val haptic = LocalHapticFeedback.current
+    val copy = LocalAppCopy.current
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragDy by remember { mutableFloatStateOf(0f) }
     // 꾹 눌러 끈 뒤 손을 뗄 때 문서가 열리지 않게: 끌기가 끝난 때를 기억한다.
@@ -147,7 +150,10 @@ internal fun Timeline(
             }
         }
         if (canReorder && groups.any { it.items.size > 1 }) Text(
-            "같은 해 안의 순서는 꾹 눌러 끌어 바꿉니다. 다른 해로 옮기려면 문서의 때를 고치세요.",
+            copy.say(
+                "같은 해 안의 순서는 길게 눌러 끌어 바꿔요. 다른 해로 옮기려면 문서의 ${copy.time.eulReul()} 편집하세요.",
+                "같은 해 안의 순서는 길게 눌러 끌어 맞춘다. 다른 해로 옮기려면 문서의 ${copy.time.eulReul()} 고쳐 보자.",
+            ),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp, start = 4.dp, end = 4.dp),
         )
@@ -156,9 +162,10 @@ internal fun Timeline(
 
 @Composable
 private fun UnknownHeader(first: Boolean) {
+    val copy = LocalAppCopy.current
     Column(Modifier.padding(top = if (first) 4.dp else 20.dp, bottom = 4.dp)) {
         Text(
-            "때 모름",
+            copy.timeUnknown,
             style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp).semantics { heading() },
         )
@@ -178,6 +185,7 @@ private fun TimelineRow(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val mark = Cv.colors.mark
     val line = Cv.colors.hairline
     val dot = if (parent == null) mark else cs.onSurfaceVariant
@@ -221,7 +229,7 @@ private fun TimelineRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (parent != null) Text(
-                "속한 사건 · ${parent.title}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                "${copy.parentEvent} · ${parent.title}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

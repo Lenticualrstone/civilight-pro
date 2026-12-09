@@ -74,7 +74,16 @@ import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalDetailPane
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.gwaWa
+import app.civilight.pro.core.ui.iGa
+import app.civilight.pro.core.ui.ieyo
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.SendNoteSheet
 import app.civilight.pro.core.ui.rememberProjectStore
@@ -129,6 +138,8 @@ private fun memoPreview(p: WikiPage, store: ProjectStore): String =
 internal fun NotesContent() {
     val store = rememberProjectStore(ProjectRepository.NOTES_ID)
     val nav = LocalNavigator.current
+    val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val pages by store.pages.collectAsState()
     val maps by store.maps.collectAsState()
@@ -168,12 +179,12 @@ internal fun NotesContent() {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "조사 노트",
-                subtitle = "프로젝트 밖 · 메모 · 자료",
+                title = copy.notes,
+                subtitle = "${copy.project} 밖 · ${copy.memo} · 자료",
                 navigation = panelButton(),
                 actions = {
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                        Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "찾기 닫기" else "조사 노트에서 찾기")
+                        Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, if (searching) "검색 닫기" else "${copy.notes} 검색")
                     }
                 },
             )
@@ -191,23 +202,29 @@ internal fun NotesContent() {
                 Column(m) {
                     if (searching) SearchField(
                         value = query, onValueChange = { query = it },
-                        placeholder = "메모 · 노드 이름에서 찾기",
+                        placeholder = "${copy.memo} · ${copy.noteMap} 이름 검색",
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                     )
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
                             !loaded -> Unit
                             all.isEmpty() -> EmptyState(
-                                "아직 조사 노트가 비어 있어요",
-                                "어느 프로젝트에도 넣기 전의 자료를 적어 두는 곳이에요. 아래 「메모 적기」를 누르거나, 다른 앱에서 공유하기로 글 · 링크 · 사진을 보내세요.",
+                                copy.say("아직 모아 둔 ${copy.memo.iGa()} 없어요", "${copy.notes.iGa()} 아직 비어 있군."),
+                                copy.say(
+                                    "${copy.project}에 넣기 전 흩어진 ${copy.memo.gwaWa()} 자료를 적어 두는 ${copy.notes.ieyo()}. 아래 「${copy.memo} 적기」를 누르거나 다른 앱에서 글 · 링크 · 사진을 공유해 보세요.",
+                                    "정리되기 전 ${copy.memo.gwaWa()} 자료를 임시로 적어 두는 곳. 아래 「${copy.memo} 적기」를 누르거나 다른 앱에서 바로 넘겨 보자.",
+                                ),
                             )
-                            shown.isEmpty() -> EmptyState("「$q」에 맞는 메모가 없어요", "다른 낱말로 찾아보세요.")
+                            shown.isEmpty() -> EmptyState(
+                                copy.say("「$q」에 맞는 ${copy.memo.iGa()} 없어요", "「$q」에 걸리는 ${copy.memo.iGa()} 없군."),
+                                copy.say("다른 단어로 검색해 보세요.", "다른 단어로 다시 찾아보자."),
+                            )
                             else -> LazyColumn(
                                 Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                             ) {
                                 if (pinned.isNotEmpty()) {
-                                    item(key = "h-pin") { NotesHeading("맨 위에 고정") }
+                                    item(key = "h-pin") { NotesHeading("상단 고정") }
                                     items(pinned, key = { it.id }) { item ->
                                         NoteRow(item, selected = item.id == sel, menuOpen = menuFor == item.id,
                                             onOpen = { openNote(item, split, nav) { selected = it } },
@@ -220,7 +237,7 @@ internal fun NotesContent() {
                                     }
                                 }
                                 if (rest.isNotEmpty()) {
-                                    item(key = "h-recent") { NotesHeading("최근 고친 순") }
+                                    item(key = "h-recent") { NotesHeading("최근 수정순") }
                                     items(rest, key = { it.id }) { item ->
                                         NoteRow(item, selected = item.id == sel, menuOpen = menuFor == item.id,
                                             onOpen = { openNote(item, split, nav) { selected = it } },
@@ -235,7 +252,7 @@ internal fun NotesContent() {
                             }
                         }
                     }
-                    WriteBar(onMemo = { newMemo(split) }, onMap = { newMap() })
+                    WriteBar(copy.memo, copy.noteMap, onMemo = { newMemo(split) }, onMap = { newMap() })
                 }
             }
 
@@ -246,7 +263,10 @@ internal fun NotesContent() {
                     Box(Modifier.weight(0.58f).fillMaxHeight()) {
                         if (sel != null) key(sel) {
                             CompositionLocalProvider(LocalInPane provides true) { pane(NoteKey(sel, focusEnd = sel == fresh)) }
-                        } else EmptyState("메모를 고르세요", "왼쪽 목록에서 메모를 누르면 여기에 열립니다.")
+                        } else EmptyState(
+                            copy.say("${copy.memo.eulReul()} 선택하세요", "${copy.memo.eulReul()} 하나 골라 보자."),
+                            copy.say("왼쪽 목록에서 ${copy.memo.eulReul()} 누르면 여기에 열려요.", "왼쪽 목록에서 ${copy.memo.eulReul()} 누르면 여기에 열린다."),
+                        )
                     }
                 }
             } else list(Modifier.fillMaxSize())
@@ -259,9 +279,17 @@ internal fun NotesContent() {
         SendNoteSheet(
             noteId = id, noteTitle = memo.title,
             onDismiss = { sending = null },
-            onSent = { _, _ ->
+            onSent = { projectId, _ ->
                 sending = null
-                scope.launch { snackbar.showSnackbar("프로젝트로 보냈어요. 메모는 그대로 남아요.", duration = SnackbarDuration.Short) }
+                val title = app.projects.projects.value.firstOrNull { it.id == projectId }?.title
+                val to = if (title.isNullOrBlank()) copy.project.ro() else "「$title」".ro()
+                val left = "${copy.notes}의 ${copy.memo.eunNeun()}"
+                scope.launch {
+                    snackbar.showSnackbar(
+                        copy.say("$to 보냈어요. $left 그대로 남아요.", "$to 넘겼다. $left 그대로 남는다."),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
             },
         )
     }
@@ -270,10 +298,16 @@ internal fun NotesContent() {
         val item = all.firstOrNull { it.id == id }
         if (item == null) { confirmDelete = null; return@let }
         ConfirmDialog(
-            title = "「${item.title}」을(를) 지울까요?",
-            body = if (item is NoteItem.Nodes) "노드 노트와 그 안의 글 상자 · 선이 지워져요. 카드로 놓은 메모는 그대로 남아요. 되돌릴 수 없어요."
-            else "지우면 되돌릴 수 없어요. 프로젝트로 보낸 문서는 그대로 남아요.",
-            confirmLabel = "지우기",
+            title = copy.say("「${shown(item, copy)}」${objParticle(shown(item, copy))} 삭제할까요?", "「${shown(item, copy)}」${objParticle(shown(item, copy))} 지울까?"),
+            body = if (item is NoteItem.Nodes) copy.say(
+                "${copy.noteMap.gwaWa()} 그 안의 글 상자 · 선이 삭제돼요. 카드로 추가한 ${copy.memo.eunNeun()} 그대로 남아요. 되돌릴 수 없어요.",
+                "${copy.noteMap.gwaWa()} 그 안의 글 상자 · 선이 사라진다. 카드로 올린 ${copy.memo.eunNeun()} 그대로 남는다. 되돌릴 수 없다.",
+            )
+            else copy.say(
+                "삭제하면 되돌릴 수 없어요. ${copy.project.ro()} 보낸 문서는 그대로 남아요.",
+                "한번 지우면 되돌릴 수 없다. ${copy.project.ro()} 보낸 문서는 그대로 남는다.",
+            ),
+            confirmLabel = "삭제",
             onDismiss = { confirmDelete = null },
             onConfirm = {
                 if (selected == id) selected = null
@@ -322,6 +356,7 @@ private fun NoteRow(
     onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val haptic = LocalHapticFeedback.current
     val sent = rememberSentLabel((item as? NoteItem.Memo)?.page?.sentTo)
     Box {
@@ -331,7 +366,7 @@ private fun NoteRow(
                 .then(if (selected) Modifier.background(Cv.colors.accentContainer, RoundedCornerShape(12.dp)) else Modifier)
                 .combinedClickable(
                     role = Role.Button,
-                    onClickLabel = if (item is NoteItem.Nodes) "${item.title} 노드 열기" else "${item.title} 메모 열기",
+                    onClickLabel = if (item is NoteItem.Nodes) "${shown(item, copy)} ${copy.noteMap} 열기" else "${shown(item, copy)} ${copy.memo} 열기",
                     onLongClickLabel = "메뉴",
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                     onClick = onOpen,
@@ -343,11 +378,11 @@ private fun NoteRow(
         ) {
             Icon(
                 if (item is NoteItem.Nodes) Icons.Outlined.Hub else Icons.Outlined.StickyNote2,
-                contentDescription = if (item is NoteItem.Nodes) "노드 노트" else "메모",
+                contentDescription = if (item is NoteItem.Nodes) copy.noteMap else copy.memo,
                 tint = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp).size(20.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shown(item, copy), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val second = when (item) {
                     is NoteItem.Memo -> item.preview
                     is NoteItem.Nodes -> "노드 ${item.count}"
@@ -367,17 +402,17 @@ private fun NoteRow(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
             DropdownMenuItem(
-                text = { Text(if (item.pinned) "고정 풀기" else "맨 위에 고정") },
+                text = { Text(if (item.pinned) "고정 해제" else "상단 고정") },
                 leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
                 onClick = onPin,
             )
             if (item is NoteItem.Memo) DropdownMenuItem(
-                text = { Text("프로젝트로 보내기") },
+                text = { Text("${copy.project.ro()} 보내기") },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) },
                 onClick = onSend,
             )
             DropdownMenuItem(
-                text = { Text("지우기", color = cs.error) },
+                text = { Text("삭제", color = cs.error) },
                 leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = cs.error) },
                 onClick = onDelete,
             )
@@ -388,7 +423,7 @@ private fun NoteRow(
 
 /** 아래 「메모 적기…」 막대: 누르면 새 메모(커서가 바로), 오른쪽 노드 그림 = 새 노드 노트. */
 @Composable
-private fun WriteBar(onMemo: () -> Unit, onMap: () -> Unit) {
+private fun WriteBar(memo: String, noteMap: String, onMemo: () -> Unit, onMap: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(color = cs.surface, modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -402,14 +437,21 @@ private fun WriteBar(onMemo: () -> Unit, onMap: () -> Unit) {
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .background(cs.surfaceContainer, RoundedCornerShape(24.dp))
-                        .combinedClickable(role = Role.Button, onClickLabel = "새 메모 적기", onClick = onMemo)
+                        .combinedClickable(role = Role.Button, onClickLabel = "새 $memo 적기", onClick = onMemo)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("메모 적기…", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                    Text("$memo 적기…", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
                 }
-                IconButton(onClick = onMap) { Icon(Icons.Outlined.Hub, "새 노드 노트") }
+                IconButton(onClick = onMap) { Icon(Icons.Outlined.Hub, "새 $noteMap") }
             }
         }
     }
+}
+
+/** 저장 값(「제목 없는 노드」 · 「제목 없는 메모」)은 그대로 두고, 화면에서만 고른 용어로 보인다. */
+private fun shown(item: NoteItem, copy: AppCopy): String = when {
+    item is NoteItem.Nodes && item.title == "제목 없는 노드" -> "제목 없는 ${copy.noteMap}"
+    item is NoteItem.Memo && item.title == "제목 없는 메모" -> "제목 없는 ${copy.memo}"
+    else -> item.title
 }

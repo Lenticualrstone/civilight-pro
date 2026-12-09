@@ -45,6 +45,7 @@ import app.civilight.pro.core.designsystem.SectionLabel
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.ui.LocalAppCopy
 
 /**
  * 화자 고르기(프로필 자리에서 열리는 작은 메뉴).
@@ -157,6 +158,7 @@ internal fun DocumentPickerSheet(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var query by remember { mutableStateOf("") }
     val catNames = remember(categories) { categories.associate { it.id to it.name } }
@@ -172,20 +174,21 @@ internal fun DocumentPickerSheet(
         Column(Modifier.navigationBarsPadding()) {
             Text("문서 연결", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
             Text(
-                "고른 문서 이름이 [[이름]]으로 들어가요. 블록에서 누르면 그 문서가 열려요.",
+                copy.say("선택한 문서 이름이 [[이름]]으로 들어가요. 블록에서 누르면 그 문서가 열려요.", "선택한 문서 이름이 [[이름]]으로 들어간다. 블록에서 누르면 그 문서가 열린다."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            SearchField(query, { query = it }, "문서 이름 찾기", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            SearchField(query, { query = it }, "문서 이름 검색", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                 if (livePages.isEmpty() && liveChapters.isEmpty()) item {
                     Text(
-                        if (q.isEmpty()) "아직 연결할 문서가 없어요. 위키 문서나 다른 장을 만들면 여기에 나와요." else "「$q」인 문서가 없어요.",
+                        if (q.isEmpty()) copy.say("아직 연결할 문서가 없어요. ${copy.wiki} 문서나 다른 장을 만들면 여기에 나와요.", "아직 이어 줄 문서가 없군. ${copy.wiki} 문서나 다른 장을 만들면 여기에 나타난다.")
+                        else copy.say("「$q」에 맞는 문서가 없어요.", "「$q」에 걸리는 문서가 없군."),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
                     )
                 }
-                if (livePages.isNotEmpty()) item(key = "h-pages") { SectionLabel("위키") }
+                if (livePages.isNotEmpty()) item(key = "h-pages") { SectionLabel(copy.wiki) }
                 items(livePages, key = { "p-" + it.id }) { p ->
                     ListRow(
                         title = p.title,
@@ -194,7 +197,7 @@ internal fun DocumentPickerSheet(
                         onClick = { onPick(p.title) },
                     )
                 }
-                if (liveChapters.isNotEmpty()) item(key = "h-chapters") { SectionLabel("원고") }
+                if (liveChapters.isNotEmpty()) item(key = "h-chapters") { SectionLabel(copy.manuscript) }
                 items(liveChapters, key = { "c-" + it.id }) { c ->
                     ListRow(
                         title = c.title,

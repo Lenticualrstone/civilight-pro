@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.civilight.pro.core.model.Terminology
 import app.civilight.pro.core.model.VoiceTone
+import app.civilight.pro.core.navigation.Destination
 
 /**
  * 화면 글자 한 곳(설정 › 용어 · 말투, 시안 18 · notes/terminology-proposal.md).
@@ -61,6 +62,15 @@ class AppCopy(val terminology: Terminology = Terminology.Detective, val tone: Vo
     val calloutWarn = "주의"
     val calloutOpen = if (std) "미정" else "미확인"
 
+    /** 프로젝트 패널 목적지 이름(core:navigation [Destination.label]은 표준 이름 그대로 둔다). */
+    fun label(d: Destination): String = when (d) {
+        Destination.Overview -> "개요"
+        Destination.Manuscript -> manuscript
+        Destination.Nodes -> nodes
+        Destination.Wiki -> wiki
+        Destination.Favorites -> favorites
+    }
+
     // ── 설정 화면 ──
     val terminologyName = when (terminology) {
         Terminology.Standard -> "표준"
@@ -86,3 +96,10 @@ fun String.eunNeun(): String = this + if (jong(this) != 0) "은" else "는"
 fun String.gwaWa(): String = this + if (jong(this) != 0) "과" else "와"
 /** 「(으)로」: 받침 없음 · ㄹ받침이면 「로」. */
 fun String.ro(): String = this + jong(this).let { if (it == 0 || it == 8) "로" else "으로" }
+
+/** 「이에요/예요」: 「빈 ${'$'}{copy.nodes.ieyo()}」 → 빈 추리 보드예요 · 빈 노드예요. */
+fun String.ieyo(): String = this + if (jong(this) != 0) "이에요" else "예요"
+/** 독백체 서술 「이다/다」: 「${'$'}{copy.notes.ida()}」 → 조사 수첩이다. */
+fun String.ida(): String = this + if (jong(this) != 0) "이다" else "다"
+/** 「이나/나」 · 「이라/라」 같은 다른 조사가 필요하면 여기 더한다(기능 모듈에서 글자로 붙이지 않는다). */
+fun String.ina(): String = this + if (jong(this) != 0) "이나" else "나"

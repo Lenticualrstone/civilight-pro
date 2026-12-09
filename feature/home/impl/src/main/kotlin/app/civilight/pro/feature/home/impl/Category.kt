@@ -62,6 +62,7 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.CategoryIcon
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalDetailPane
 import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.ProjectNavButton
@@ -133,6 +134,7 @@ internal fun groupByAffiliation(items: List<WikiPage>, all: List<WikiPage>): Lis
 internal fun CategoryContent(key: CategoryKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val meta by store.meta.collectAsState()
     val loaded by store.loaded.collectAsState()
     val pages by store.pages.collectAsState()
@@ -181,7 +183,10 @@ internal fun CategoryContent(key: CategoryKey) {
             // 다 읽기 전에는 비었다고 그리지 않는다.
             if (!loaded) return@Column
             if (category == null) {
-                EmptyState("분류를 찾을 수 없어요", "지워진 분류일 수 있어요. 개요로 돌아가 다른 분류를 고르세요.")
+                EmptyState(
+                    copy.say("분류를 찾을 수 없어요", "분류가 보이지 않는군."),
+                    copy.say("삭제된 분류일 수 있어요. 개요로 돌아가 다른 분류를 선택하세요.", "삭제된 분류일지도 모른다. 개요로 돌아가 다른 분류를 골라 보자."),
+                )
                 return@Column
             }
             if (isEvent) {
@@ -199,7 +204,7 @@ internal fun CategoryContent(key: CategoryKey) {
                 Column(Modifier.fillMaxSize()) {
                     SearchField(
                         value = query, onValueChange = { query = it },
-                        placeholder = "$name 안에서 찾기",
+                        placeholder = "$name 검색",
                         modifier = Modifier.padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
                     )
                     // 묶음이 「소속 없음」 하나뿐이면 머리 없이 그냥 목록.
@@ -210,8 +215,14 @@ internal fun CategoryContent(key: CategoryKey) {
                     ) {
                         when {
                             shown.isEmpty() -> item(key = "empty") {
-                                if (items.isEmpty()) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 문서를 만드세요. 이름 한 칸이면 됩니다.")
-                                else EmptyState("「$q」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
+                                if (items.isEmpty()) EmptyState(
+                                    copy.say("아직 $name 문서가 없어요", "아직 $name 문서가 없군."),
+                                    copy.say("오른쪽 아래 + 버튼으로 첫 문서를 만드세요. 이름 한 칸이면 돼요.", "오른쪽 아래 + 로 첫 문서를 만들어 보자. 이름 한 칸이면 된다."),
+                                )
+                                else EmptyState(
+                                    copy.say("「$q」에 맞는 $name 문서가 없어요", "「$q」에 걸리는 $name 문서가 없군."),
+                                    copy.say("이름이나 한 줄 설명의 다른 단어로 검색해 보세요.", "이름이나 한 줄 설명의 다른 단어로 다시 찾아보자."),
+                                )
                             }
                             flat && wide -> items(groups[0].direct.chunked(2), key = { it.first().id }) { pair ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
@@ -264,6 +275,7 @@ private fun EventTimelineContent(
     onOpen: (WikiPage) -> Unit,
     onNew: () -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     PaneWidth(Modifier.fillMaxSize(), threshold = 600.dp) { wide ->
         val split = wide && pane != null
         val side = if (wide) 24.dp else 16.dp
@@ -274,12 +286,21 @@ private fun EventTimelineContent(
                 Column(Modifier.fillMaxSize()) {
                     SearchField(
                         value = query, onValueChange = onQuery,
-                        placeholder = "$name 안에서 찾기",
+                        placeholder = "$name 검색",
                         modifier = Modifier.padding(start = side, end = side, top = 8.dp, bottom = 4.dp),
                     )
                     if (items.isEmpty()) {
-                        if (total == 0) EmptyState("아직 $name 문서가 없어요", "오른쪽 아래 + 버튼으로 첫 사건을 만드세요. 연도를 적으면 여기에 때 순서로 놓입니다.")
-                        else EmptyState("「${query.trim()}」에 맞는 $name 문서가 없어요", "이름이나 한 줄 설명의 다른 낱말로 찾아보세요.")
+                        if (total == 0) EmptyState(
+                            copy.say("아직 $name 문서가 없어요", "아직 $name 문서가 없군."),
+                            copy.say(
+                                "오른쪽 아래 + 버튼으로 첫 사건을 만드세요. 연도를 적으면 여기에 ${copy.time} 순서로 놓여요.",
+                                "오른쪽 아래 + 로 첫 사건을 만들어 보자. 연도를 적으면 여기에 ${copy.time} 순서로 놓인다.",
+                            ),
+                        )
+                        else EmptyState(
+                            copy.say("「${query.trim()}」에 맞는 $name 문서가 없어요", "「${query.trim()}」에 걸리는 $name 문서가 없군."),
+                            copy.say("이름이나 한 줄 설명의 다른 단어로 검색해 보세요.", "이름이나 한 줄 설명의 다른 단어로 다시 찾아보자."),
+                        )
                     } else Timeline(
                         items = items, all = all, selectedId = sel,
                         // 찾는 중에는 일부만 보여 순서를 바꾸지 않는다.
@@ -303,7 +324,10 @@ private fun EventTimelineContent(
                 Box(Modifier.weight(0.58f).fillMaxHeight()) {
                     if (sel != null) androidx.compose.runtime.key(sel) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalInPane provides true) { pane(PageKey(store.projectId, sel)) }
-                    } else EmptyState("사건을 고르세요", "왼쪽 연표에서 사건을 누르면 여기에 문서가 열립니다.")
+                    } else EmptyState(
+                        copy.say("사건을 선택하세요", "사건을 하나 골라 보자."),
+                        copy.say("왼쪽 ${copy.timeline}에서 사건을 누르면 여기에 문서가 열려요.", "왼쪽 ${copy.timeline}에서 사건을 누르면 여기에 문서가 열린다."),
+                    )
                 }
             }
         } else list(Modifier.fillMaxSize())
@@ -406,6 +430,7 @@ private fun SubHeader(head: WikiPage, count: Int, onClick: () -> Unit) {
 /** 문서 한 줄: 첫 글자 표 · 이름 · 한 줄 설명. */
 @Composable
 internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, store: ProjectStore? = null, onClick: () -> Unit) {
+    val copy = LocalAppCopy.current
     Column(Modifier.padding(start = if (indent) 14.dp else 0.dp)) {
         Row(
             Modifier
@@ -420,7 +445,7 @@ internal fun DocRow(page: WikiPage, category: Category, indent: Boolean, store: 
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(page.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (page.favorite) Icon(Icons.Filled.Star, "즐겨찾기", Modifier.padding(start = 4.dp).size(14.dp), tint = app.civilight.pro.core.designsystem.Cv.colors.mark)
+                    if (page.favorite) Icon(Icons.Filled.Star, copy.favorites, Modifier.padding(start = 4.dp).size(14.dp), tint = app.civilight.pro.core.designsystem.Cv.colors.mark)
                 }
                 if (page.subtitle.isNotBlank()) Text(
                     page.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

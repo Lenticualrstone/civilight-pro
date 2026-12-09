@@ -58,6 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.iGa
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Category
@@ -88,12 +91,12 @@ internal fun EditorToolbar(
                 ToolButton(Icons.Outlined.AddBox, "블록", onBlocks)
                 ToolButton(Icons.Outlined.Link, "링크") { startLink(editor) }
                 ToolButton(Icons.Outlined.Superscript, "각주") { insertNote(editor, env) }
-                ToolButton(Icons.Outlined.SwapHoriz, "바꾸기") {
+                ToolButton(Icons.Outlined.SwapHoriz, "유형 변경") {
                     val id = editor.activeBlockId ?: return@ToolButton
                     editor.popup = if (editor.popup is Popup.Change) null else Popup.Change(id)
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onHideKeyboard) { Icon(Icons.Outlined.KeyboardHide, "글쇠판 내리기") }
+                IconButton(onClick = onHideKeyboard) { Icon(Icons.Outlined.KeyboardHide, "키보드 내리기") }
             }
         }
     }
@@ -173,6 +176,9 @@ internal fun EditorPopup(editor: EditorState, env: PageEnv, ctx: RichCtx) {
 @Composable
 private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
+    // 메모 모드에서는 링크 대상이 메모(단서), 위키에서는 문서.
+    val what = if (env.note) copy.memo else "문서"
     val q = p.query.trim()
     val matches = remember(q, env.pages) {
         env.pages.filter { it.id != env.page.id && !it.archived && (q.isEmpty() || it.title.contains(q, ignoreCase = true)) }
@@ -184,7 +190,7 @@ private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
     Column(Modifier.fillMaxWidth().height(LinksHeight)) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (q.isEmpty()) "링크할 문서" else "링크할 문서 · 「$q」",
+                if (q.isEmpty()) "연결할 $what" else "연결할 $what · 「$q」",
                 style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { editor.popup = null }) { Icon(Icons.Outlined.Close, "후보 닫기", Modifier.size(18.dp)) }
@@ -201,7 +207,7 @@ private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
                 Spacer(Modifier.width(10.dp))
                 Text(page.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
-                Text(env.categories.nameOf(page.kind), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Text(if (page.kind == Category.Note) copy.memo else env.categories.nameOf(page.kind), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
         if (showCreate) Row(
@@ -216,10 +222,13 @@ private fun LinkSuggestions(p: Popup.Links, editor: EditorState, env: PageEnv) {
         ) {
             Icon(CvIcons.Add, null, Modifier.size(18.dp), tint = Cv.colors.accent)
             Spacer(Modifier.width(10.dp))
-            Text(if (env.note) "「$q」 새 메모로 만들기" else "「$q」 새 문서로 만들기", style = MaterialTheme.typography.bodyMedium, color = Cv.colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("「$q」 ${"새 $what".ro()} 만들기", style = MaterialTheme.typography.bodyMedium, color = Cv.colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (rows.isEmpty() && !showCreate) Text(
-            "링크할 문서가 아직 없어요. 이름을 치면 새 문서로 만들 수 있어요.",
+            copy.say(
+                "연결할 ${what.iGa()} 아직 없어요. 이름을 입력하면 ${"새 $what".ro()} 만들 수 있어요.",
+                "이어 줄 ${what.iGa()} 아직 없군. 이름을 적으면 ${"새 $what".ro()} 바로 만든다.",
+            ),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
@@ -240,6 +249,7 @@ private fun applyLink(editor: EditorState, p: Popup.Links, target: WikiPage) {
 @Composable
 private fun NoteField(p: Popup.Note, editor: EditorState, env: PageEnv) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val note = env.page.footnotes.firstOrNull { it.id == p.noteId }
     var text by remember(p.noteId) { mutableStateOf(TextFieldValue(note?.body.orEmpty())) }
     val focus = remember { FocusRequester() }
@@ -249,7 +259,7 @@ private fun NoteField(p: Popup.Note, editor: EditorState, env: PageEnv) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("각주 ${p.noteId}", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(8.dp))
-            Text("커서 자리에 [${p.noteId}]을 넣었어요", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            Text(copy.say("커서 자리에 [${p.noteId}] 표시를 넣었어요", "커서 자리에 [${p.noteId}] 표시를 넣었다"), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -284,10 +294,11 @@ private fun NoteField(p: Popup.Note, editor: EditorState, env: PageEnv) {
     }
 }
 
-/** 바꾸기: 문단 · 소제목 · 인용 · 콜아웃(+ 섹션 제목). 글은 그대로 옮긴다. */
+/** 유형 변경: 문단 · 소제목 · 인용 · 콜아웃(+ 섹션 제목). 글은 그대로 옮긴다. */
 @Composable
 private fun ChangeRow(p: Popup.Change, editor: EditorState, env: PageEnv) {
     val b = env.page.blocks.firstOrNull { it.id == p.blockId } ?: return
+    val copy = LocalAppCopy.current
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -301,7 +312,7 @@ private fun ChangeRow(p: Popup.Change, editor: EditorState, env: PageEnv) {
                     env.draft.editBlock(b.id) { changeType(it, t) }
                     editor.focus(b.id, null)
                 },
-                label = { Text(blockTypeName(t)) },
+                label = { Text(blockTypeName(t, copy)) },
                 leadingIcon = { Icon(blockTypeIcon(t), null, Modifier.size(18.dp)) },
                 colors = subtleChipColors(), border = subtleChipBorder(b.shownType == t),
             )
@@ -357,18 +368,19 @@ internal fun BlockSheet(
     onPick: (type: String, scope: String?, target: String?) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     var nodeStage by rememberSaveable { mutableStateOf(false) }
     Surface(color = cs.surface, modifier = Modifier.fillMaxWidth().height(height)) {
         Column {
             HorizontalDivider(color = Cv.colors.hairline)
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (nodeStage) "노드 넣기" else if (belowCursor) "블록 넣기 · 커서 아래에" else "블록 넣기 · 이 블록 아래에", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(if (nodeStage) "${copy.nodes} 넣기" else if (belowCursor) "블록 넣기 · 커서 아래에" else "블록 넣기 · 이 블록 아래에", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 IconButton(onClick = { if (nodeStage) nodeStage = false else onClose() }) { Icon(Icons.Outlined.Close, if (nodeStage) "뒤로" else "닫기") }
             }
             if (!nodeStage) {
                 val tiles = listOf(
                     PageBlock.Paragraph to "본문 글", PageBlock.Section to "1. 2.", PageBlock.Subsection to "2.1",
-                    PageBlock.Quote to "출처 한 줄", PageBlock.Callout to "메모 · 주의 · 미정", PageBlock.Image to "자르고 캡션",
+                    PageBlock.Quote to "출처 한 줄", PageBlock.Callout to "${copy.calloutNote} · ${copy.calloutWarn} · ${copy.calloutOpen}", PageBlock.Image to "자르고 캡션",
                     PageBlock.Node to "읽기 전용 창",
                 ).filter { (t, _) -> !(env.note && t == PageBlock.Node) } // 메모에는 노드 블록이 없다(이을 프로젝트 노드가 없음).
                 Column(Modifier.padding(horizontal = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,13 +392,13 @@ internal fun BlockSheet(
                                     border = BorderStroke(1.dp, Cv.colors.hairline),
                                     color = cs.surface,
                                     modifier = Modifier.weight(1f).heightIn(min = 84.dp)
-                                        .clickable(role = Role.Button, onClickLabel = "${blockTypeName(t)} 넣기") {
+                                        .clickable(role = Role.Button, onClickLabel = "${blockTypeName(t, copy)} 넣기") {
                                             if (t == PageBlock.Node) nodeStage = true else onPick(t, null, null)
                                         },
                                 ) {
                                     Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Icon(blockTypeIcon(t), null, Modifier.size(22.dp))
-                                        Text(blockTypeName(t), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                        Text(blockTypeName(t, copy), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                                         Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 2)
                                     }
                                 }
@@ -400,10 +412,11 @@ internal fun BlockSheet(
     }
 }
 
-/** 노드 창 범위: 이 문서 둘레 / 다른 노드 둘레(노드 고르기) / 노드 화면 전체. */
+/** 노드 창 범위: 이 문서 둘레 / 다른 노드 둘레(노드 고르기) / 노드(추리 보드) 전체. */
 @Composable
 internal fun NodeScopePicker(env: PageEnv, current: String? = null, onPick: (scope: String, target: String?) -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val map by env.store.map.collectAsState()
     var scope by rememberSaveable { mutableStateOf(current ?: PageBlock.ScopePage) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
@@ -411,7 +424,7 @@ internal fun NodeScopePicker(env: PageEnv, current: String? = null, onPick: (sco
         listOf(
             PageBlock.ScopePage to "이 문서 둘레",
             PageBlock.ScopeNode to "다른 노드 둘레",
-            PageBlock.ScopeView to "노드 화면 전체",
+            PageBlock.ScopeView to "${copy.nodes} 전체",
         ).forEach { (s, name) ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.RadioButton) { scope = s },
@@ -423,7 +436,7 @@ internal fun NodeScopePicker(env: PageEnv, current: String? = null, onPick: (sco
         }
         if (scope == PageBlock.ScopeNode) {
             val nodes = map?.canvas?.nodes.orEmpty()
-            if (nodes.isEmpty()) Text("노드가 아직 없어요.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+            if (nodes.isEmpty()) Text(copy.say("${copy.nodes.iGa()} 아직 비어 있어요.", "${copy.nodes.iGa()} 아직 비어 있군."), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             nodes.forEach { n ->
                 val name = map?.sidecar?.nodes?.get(n.id)?.pageId?.let { env.byId[it]?.title } ?: n.text?.lineSequence()?.firstOrNull() ?: "노드"
                 Row(

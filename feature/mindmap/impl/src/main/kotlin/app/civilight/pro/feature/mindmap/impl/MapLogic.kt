@@ -115,18 +115,24 @@ internal data class MapNode(
 
 internal fun roleName(role: String) = when (role) {
     NodeRole.Page -> "문서"
-    NodeRole.Chapter -> "원고"
+    NodeRole.Chapter -> "장"
     NodeRole.Footnote -> "각주"
     NodeRole.Branch -> "분기"
     else -> "메모"
 }
 
-/** 저장 모델 → 그릴 노드. */
+/**
+ * 저장 모델 → 그릴 노드. [manuscript] · [archive] · [memo]는 화면 이름(AppCopy) — 분류 이름 「메모」(조사 노트)는
+ * 저장 값 그대로 두고 화면에서만 [memo]로 보인다.
+ */
 internal fun resolveNodes(
     map: NodeMap,
     pages: Map<String, WikiPage>,
     chapters: Map<String, Chapter>,
     categories: List<Category>,
+    manuscript: String = "원고",
+    archive: String = "보관",
+    memo: String = "메모",
 ): List<MapNode> {
     val cats = categories.associateBy { it.id }
     return map.canvas.nodes.map { n ->
@@ -135,13 +141,14 @@ internal fun resolveNodes(
             NodeRole.Page -> {
                 val p = info.pageId?.let { pages[it] }
                 val c = p?.let { cats[it.kind] }
+                val cname = c?.let { if (it.id == Category.Note) memo else it.name }
                 MapNode(
                     n.id, NodeRole.Page, n.x, n.y, n.width, n.height,
                     title = p?.title ?: "없는 문서",
                     sub = when {
-                        p == null -> "지워진 문서"
-                        p.archived -> "${c?.name ?: "문서"} · 보관됨"
-                        else -> c?.name ?: "문서"
+                        p == null -> "삭제된 문서"
+                        p.archived -> "${cname ?: "문서"} · ${archive}됨"
+                        else -> cname ?: "문서"
                     },
                     iconKey = c?.icon, missing = p == null, archived = p?.archived == true, pageId = info.pageId, chapterId = null,
                 )
@@ -152,9 +159,9 @@ internal fun resolveNodes(
                     n.id, NodeRole.Chapter, n.x, n.y, n.width, n.height,
                     title = c?.title ?: "없는 문서",
                     sub = when {
-                        c == null -> "지워진 장"
-                        c.archived -> "원고 · 보관됨"
-                        else -> "원고"
+                        c == null -> "삭제된 장"
+                        c.archived -> "$manuscript · ${archive}됨"
+                        else -> manuscript
                     },
                     iconKey = null, missing = c == null, archived = c?.archived == true, pageId = null, chapterId = info.chapterId,
                 )
@@ -170,7 +177,7 @@ internal fun resolveNodes(
 
 // ─────────────────────────── 노드 만들기 ───────────────────────────
 
-/** 지도에 넣을 문서. */
+/** 캔버스에 넣을 문서. */
 internal sealed interface Doc {
     data class Page(val page: WikiPage) : Doc
     data class Ch(val chapter: Chapter) : Doc

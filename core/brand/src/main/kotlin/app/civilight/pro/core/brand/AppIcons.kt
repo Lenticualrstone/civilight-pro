@@ -27,9 +27,9 @@ object AppIcons {
         AppIcon("nib-flame", "펜촉 불꽃", "NibFlame"),
         AppIcon("book", "책에서 오르는 불", "Book"),
         AppIcon("flame2", "두 색 불꽃", "Flame2"),
-        AppIcon("flame-ink", "먹 바탕 한 색 불꽃", "FlameInk"),
-        AppIcon("nib-ink", "먹 바탕 불꽃 펜촉", "NibInk"),
-        AppIcon("book-ink", "먹 바탕 책 불꽃", "BookInk"),
+        AppIcon("flame-ink", "검정 배경 한 색 불꽃", "FlameInk"),
+        AppIcon("nib-ink", "검정 배경 불꽃 펜촉", "NibInk"),
+        AppIcon("book-ink", "검정 배경 책 불꽃", "BookInk"),
     )
     fun byId(id: String) = All.firstOrNull { it.id == id } ?: All.first()
     fun aliasName(icon: AppIcon) = "app.civilight.pro.Icon_${icon.aliasSuffix}"

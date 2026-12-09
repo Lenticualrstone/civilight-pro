@@ -99,13 +99,13 @@ object CvltArchive {
                 var first = true
                 while (true) {
                     val e = zip.nextEntry ?: break
-                    if (++count > MAX_ENTRIES) throw IOException("항목이 너무 많습니다")
+                    if (++count > MAX_ENTRIES) throw IOException("항목이 너무 많아요")
                     val name = e.name
                     if (first) {
                         first = false
-                        if (name != Layout.MIMETYPE) throw IOException("Civilight 프로젝트 파일이 아닙니다")
+                        if (name != Layout.MIMETYPE) throw IOException("Civilight 파일(.cvlt)이 아니에요")
                         val mime = zip.readBytes().toString(Charsets.US_ASCII).trim()
-                        if (mime != MIME) throw IOException("Civilight 프로젝트 파일이 아닙니다")
+                        if (mime != MIME) throw IOException("Civilight 파일(.cvlt)이 아니에요")
                         sawMime = true
                         continue
                     }
@@ -121,7 +121,7 @@ object CvltArchive {
                             if (n < 0) break
                             written += n
                             total += n
-                            if (written > MAX_ENTRY || total > MAX_TOTAL) throw IOException("파일이 너무 큽니다")
+                            if (written > MAX_ENTRY || total > MAX_TOTAL) throw IOException("파일이 너무 커요")
                             os.write(buf, 0, n)
                         }
                     }
@@ -130,8 +130,8 @@ object CvltArchive {
                     }
                 }
             }
-            if (!sawMime) throw IOException("Civilight 프로젝트 파일이 아닙니다")
-            if (!File(base, Layout.PROJECT).exists()) throw IOException("project.json이 없습니다")
+            if (!sawMime) throw IOException("Civilight 파일(.cvlt)이 아니에요")
+            if (!File(base, Layout.PROJECT).exists()) throw IOException("project.json이 없어요")
             File(base, Layout.MANIFEST).delete()
             return Unpacked(version)
         } catch (t: Throwable) {

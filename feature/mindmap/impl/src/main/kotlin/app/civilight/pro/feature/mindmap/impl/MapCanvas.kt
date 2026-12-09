@@ -154,6 +154,8 @@ internal fun MapCanvas(
     onLongPressEmpty: (Float, Float) -> Unit,
     onMoveNode: (String, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 화면 이름(copy.nodes · copy.noteMap) — 캔버스 contentDescription에. */
+    boardName: String = "노드",
 ) {
     val density = LocalDensity.current.density
     val cs = MaterialTheme.colorScheme
@@ -214,7 +216,7 @@ internal fun MapCanvas(
         modifier
             .clipToBounds()
             .onSizeChanged { viewSize = it; onViewSize(it) }
-            .clearAndSetSemantics { contentDescription = "노드 캔버스. 위 막대의 「목록으로 보기」에서 노드와 연결을 읽고 열 수 있어요." }
+            .clearAndSetSemantics { contentDescription = "$boardName 캔버스. 상단 바의 「목록으로 보기」에서 노드와 연결을 읽고 열 수 있어요." }
             .drawBehind {
                 val s = viewport.scale
                 val tx = viewport.tx

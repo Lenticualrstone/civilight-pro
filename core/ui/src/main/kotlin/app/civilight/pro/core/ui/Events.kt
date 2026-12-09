@@ -116,12 +116,13 @@ fun EventTimeField(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = yearText,
                 onValueChange = { onYearText(filterEventYear(it)) },
-                label = { Text("때 (선택)") },
+                label = { Text("${copy.time} (선택)") },
                 placeholder = { Text("연도") },
                 suffix = { Text("년") },
                 singleLine = true,
@@ -147,7 +148,7 @@ fun EventTimeField(
         OutlinedTextField(
             value = text,
             onValueChange = onText,
-            label = { Text("대신 보일 글 (선택)") },
+            label = { Text("${copy.timeText} (선택)") },
             placeholder = { Text("예: 제국력 312년 봄") },
             singleLine = true,
             colors = accentTextFieldColors(),
@@ -155,7 +156,10 @@ fun EventTimeField(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            "기준(0년) 앞은 −(예: −120 → 「전 120년」). 비워 두면 연표 맨 아래 「때 모름」.",
+            copy.say(
+                "기준(0년) 앞은 −로 적어요(예: −120 → 「전 120년」). 비워 두면 ${copy.timeline} 맨 아래 「${copy.timeUnknown}」에 놓여요.",
+                "기준(0년) 앞은 −로 적는다(예: −120 → 「전 120년」). 비워 두면 ${copy.timeline} 맨 아래 「${copy.timeUnknown}」에 놓인다.",
+            ),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
         )
     }
@@ -169,6 +173,7 @@ fun EventTimeField(
 fun EventParentField(current: WikiPage?, options: List<WikiPage>, hasChildren: Boolean = false, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             Surface(
@@ -178,13 +183,13 @@ fun EventParentField(current: WikiPage?, options: List<WikiPage>, hasChildren: B
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clickable(enabled = !hasChildren, role = Role.DropdownList, onClickLabel = "속한 사건 고르기") { open = true },
+                    .clickable(enabled = !hasChildren, role = Role.DropdownList, onClickLabel = "${copy.parentEvent} 선택") { open = true },
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("속한 사건 (선택)", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text("${copy.parentEvent} (선택)", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                         Text(
-                            current?.title ?: if (options.isEmpty() && !hasChildren) "고를 사건 문서가 아직 없습니다" else "없음 — 큰 사건",
+                            current?.title ?: if (options.isEmpty() && !hasChildren) copy.say("선택할 사건 문서가 아직 없어요", "고를 사건 문서가 아직 없군") else copy.noParentEvent,
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (current != null) cs.onSurface else cs.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -195,13 +200,13 @@ fun EventParentField(current: WikiPage?, options: List<WikiPage>, hasChildren: B
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 400.dp)) {
                 DropdownMenuItem(
-                    text = { Text("없음 — 큰 사건") },
+                    text = { Text(copy.noParentEvent) },
                     leadingIcon = { Icon(Icons.Outlined.Close, null, tint = cs.onSurfaceVariant) },
                     trailingIcon = if (current == null) ({ Icon(Icons.Outlined.Check, null) }) else null,
                     onClick = { onPick(null); open = false },
                 )
                 if (options.isNotEmpty()) Text(
-                    "때 순서 · 다른 사건 아래에 있지 않은 사건만",
+                    "${copy.time}순 · ${copy.subEvents.iGa()} 아닌 사건만",
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
                 )
@@ -223,7 +228,10 @@ fun EventParentField(current: WikiPage?, options: List<WikiPage>, hasChildren: B
             }
         }
         if (hasChildren) Text(
-            "이 사건 아래에 이미 사건이 있어 다른 사건에 넣을 수 없습니다(두 단까지).",
+            copy.say(
+                "이 사건에 이미 ${copy.subEvents.iGa()} 있어 다른 사건 아래에 넣을 수 없어요(두 단까지).",
+                "이미 ${copy.subEvents.iGa()} 있는 사건이라 다른 사건 아래로는 넣을 수 없다(두 단까지).",
+            ),
             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
         )
     }

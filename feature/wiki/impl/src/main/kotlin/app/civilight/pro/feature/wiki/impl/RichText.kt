@@ -43,7 +43,7 @@ internal class RichCtx(
 
     /** 링크에 보일 글. */
     fun label(s: Seg.Link): String = s.label ?: when (val r = s.ref) {
-        is Ref.ById -> byId[r.id]?.title ?: "(지운 문서)"
+        is Ref.ById -> byId[r.id]?.title ?: "(삭제된 문서)"
         is Ref.ByTitle -> r.title
     }
 }

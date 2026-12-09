@@ -159,7 +159,7 @@ object PortraitIcons {
         CategoryIcon.Shield -> "방패"
         CategoryIcon.Pin -> "장소"
         CategoryIcon.Book -> "책"
-        CategoryIcon.Generic -> "이름표"
+        CategoryIcon.Generic -> "라벨"
         "star" -> "별"
         "event" -> "달력"
         "pets" -> "발자국"

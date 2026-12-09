@@ -50,7 +50,9 @@ import app.civilight.pro.core.designsystem.SearchField
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.eunNeun
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
@@ -62,6 +64,7 @@ private val CardMinWidth = 168.dp
 internal fun WikiListScreen(key: WikiKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val meta by store.meta.collectAsState()
     val allPages by store.pages.collectAsState()
     val loaded by store.loaded.collectAsState()
@@ -82,7 +85,7 @@ internal fun WikiListScreen(key: WikiKey) {
             .filter { chip == null || it.kind == chip }
             .filter { it.matches(query) }
             .sortedByDescending { it.updatedAt }
-            // 별을 붙인 문서가 맨 앞(시안 12).
+            // 즐겨찾기한 문서가 맨 앞(시안 12).
             .sortedByDescending { it.favorite }
             .toList()
     }
@@ -90,7 +93,7 @@ internal fun WikiListScreen(key: WikiKey) {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "위키",
+                title = copy.wiki,
                 navigation = ProjectNavButton(root = true),
                 actions = { SaveStatus(save.name) },
             )
@@ -115,7 +118,7 @@ internal fun WikiListScreen(key: WikiKey) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "search", contentType = "search") {
-                    SearchField(query, { query = it }, "이름이나 본문으로 찾기")
+                    SearchField(query, { query = it }, "이름 · 본문 검색")
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "chips", contentType = "chips") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,19 +142,24 @@ internal fun WikiListScreen(key: WikiKey) {
                 if (loaded && shown.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty", contentType = "empty") {
                         val catName = chip?.let { categories.nameOf(it) }
+                        val readOnlyNote = copy.say("이 ${copy.project.eunNeun()} 읽기 전용이에요.", "이 ${copy.project.eunNeun()} 읽기 전용이다.")
                         when {
                             query.isNotBlank() -> EmptyState(
-                                "「${query.trim()}」에 맞는 문서가 없습니다",
-                                if (chip != null) "다른 말로 찾거나 분류를 「전체」로 바꿔 보세요." else "다른 말로 찾아 보세요. 제목 · 한 줄 설명 · 본문을 함께 찾습니다.",
+                                copy.say("「${query.trim()}」에 맞는 문서가 없어요", "「${query.trim()}」에 걸리는 문서가 없군."),
+                                if (chip != null) copy.say("다른 단어로 검색하거나 분류를 「전체」로 바꿔 보세요.", "다른 단어로 다시 찾거나 분류를 「전체」로 돌려 보자.")
+                                else copy.say("다른 단어로 검색해 보세요. 제목 · 한 줄 설명 · 본문을 함께 검색해요.", "다른 단어로 다시 찾아보자. 제목 · 한 줄 설명 · 본문까지 함께 살핀다."),
                             )
                             live.isEmpty() -> EmptyState(
-                                "아직 위키 문서가 없습니다",
-                                if (store.readOnly) "이 프로젝트는 읽기 전용입니다."
-                                else "오른쪽 아래 + 를 눌러 첫 문서를 만드세요. 인물 · 국가 · 세력 · 장소 · 용어로 나눠 정리할 수 있습니다.",
+                                copy.say("아직 ${copy.wiki} 문서가 없어요", "${copy.wiki}에 아직 문서가 없군."),
+                                if (store.readOnly) readOnlyNote
+                                else copy.say(
+                                    "오른쪽 아래 + 를 눌러 첫 문서를 만들어 보세요. 인물 · 국가 · 세력 · 장소 · 용어 · 사건으로 나눠 정리할 수 있어요.",
+                                    "오른쪽 아래 + 로 첫 문서를 만들어 보자. 인물 · 국가 · 세력 · 장소 · 용어 · 사건으로 나눠 정리할 수 있다.",
+                                ),
                             )
                             else -> EmptyState(
-                                "아직 $catName 문서가 없습니다",
-                                if (store.readOnly) "이 프로젝트는 읽기 전용입니다." else "오른쪽 아래 + 를 누르면 $catName 문서를 바로 만듭니다.",
+                                copy.say("아직 $catName 문서가 없어요", "$catName 문서는 아직 없군."),
+                                if (store.readOnly) readOnlyNote else copy.say("오른쪽 아래 + 를 누르면 $catName 문서를 바로 만들어요.", "오른쪽 아래 + 로 $catName 문서를 바로 만들자."),
                             )
                         }
                     }
@@ -206,7 +214,7 @@ private fun WikiCard(page: WikiPage, icon: String, kindName: String, affiliation
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (page.favorite) Icon(
-                    androidx.compose.material.icons.Icons.Filled.Star, "즐겨찾기",
+                    androidx.compose.material.icons.Icons.Filled.Star, LocalAppCopy.current.favorites,
                     Modifier.padding(start = 4.dp).size(15.dp), tint = Cv.colors.mark,
                 )
             }

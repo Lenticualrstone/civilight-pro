@@ -23,9 +23,9 @@
 | `nib-flame` | 펜촉 불꽃 | `.Icon_NibFlame` | 흰 종이 |
 | `book` | 책에서 오르는 불 | `.Icon_Book` | 흰 종이 |
 | `flame2` | 두 색 불꽃 | `.Icon_Flame2` | 옅은 라일락 |
-| `flame-ink` | 먹 바탕 한 색 불꽃 | `.Icon_FlameInk` | 먹색 |
-| `nib-ink` | 먹 바탕 불꽃 펜촉 | `.Icon_NibInk` | 먹색 |
-| `book-ink` | 먹 바탕 책 불꽃 | `.Icon_BookInk` | 먹색 |
+| `flame-ink` | 검정 배경 한 색 불꽃 | `.Icon_FlameInk` | 먹색 |
+| `nib-ink` | 검정 배경 불꽃 펜촉 | `.Icon_NibInk` | 먹색 |
+| `book-ink` | 검정 배경 책 불꽃 | `.Icon_BookInk` | 먹색 |
 
 리소스(`src/main/res`, 앱에 합쳐짐). `<r>` = `ic_` + id의 `-`를 `_`로:
 - `mipmap-anydpi/<r>.xml` — 적응형 아이콘(바탕 · 전경 · 단색)

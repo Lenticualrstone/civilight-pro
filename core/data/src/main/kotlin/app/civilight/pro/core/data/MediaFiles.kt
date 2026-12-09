@@ -39,7 +39,7 @@ internal object MediaFiles {
         val out = ByteArrayOutputStream()
         val ok = scaled.compress(format, QUALITY, out)
         if (scaled !== src) scaled.recycle()
-        if (!ok) throw IOException("그림을 저장하지 못했습니다")
+        if (!ok) throw IOException("이미지를 저장하지 못했어요")
         return out.toByteArray()
     }
 

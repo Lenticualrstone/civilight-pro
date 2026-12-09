@@ -146,7 +146,7 @@ fun CivilightRoot(
                 val uri = pendingOpen ?: return@LaunchedEffect
                 runCatching { container.projects.importCvlt(uri) }
                     .onSuccess { navigator.toLibrary(); navigator.go(OverviewKey(it.id)) }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "파일을 열 수 없습니다", Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(ctx, it.message ?: copy.say("파일을 열 수 없어요", "파일을 열 수 없군."), Toast.LENGTH_LONG).show() }
                 onOpenHandled()
             }
 
@@ -220,7 +220,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
             if (session.expired()) session.lock()
         }
     }
-    // 가린 프로젝트를 고치는 것도 「쓰는 중」으로 센다(글쇠판 입력은 손가락 이벤트가 아니므로).
+    // 가린 프로젝트를 고치는 것도 「쓰는 중」으로 센다(키보드 입력은 손가락 이벤트가 아니므로).
     if (hiddenProject && projectKey != null) {
         val store = rememberProjectStore(projectKey.projectId)
         LaunchedEffect(store) { store.meta.collect { session.touch() } }

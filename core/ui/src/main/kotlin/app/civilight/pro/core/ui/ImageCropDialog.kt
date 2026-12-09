@@ -50,6 +50,7 @@ fun ImageCropDialog(
     onSaved: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     var picked by rememberSaveable { mutableStateOf<Uri?>(null) }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +79,7 @@ fun ImageCropDialog(
             }.getOrNull()
         }
         if (bmp != null) crop = CropState(bmp, outW, outH)
-        else if (picked != null || recropPath != null) error = "사진을 열지 못했어요. 다른 사진을 골라 보세요."
+        else if (picked != null || recropPath != null) error = copy.say("사진을 열지 못했어요. 다른 사진을 선택해 보세요.", "사진을 불러오지 못했군. 다른 사진을 골라 보자.")
     }
 
     val cropping = crop
@@ -113,7 +114,7 @@ fun ImageCropDialog(
                                 val out = withContext(Dispatchers.Default) { cropping.render() }
                                 store.saveImage(out, maxEdge).also { out.recycle() }
                             }.onSuccess { path -> busy = false; onSaved(path) }
-                                .onFailure { busy = false; error = "저장하지 못했어요. 저장 공간을 확인하고 다시 해 보세요." }
+                                .onFailure { busy = false; error = copy.say("저장하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.", "저장에 실패했다. 남은 공간을 확인하고 다시 해 보자.") }
                         }
                     },
                 )

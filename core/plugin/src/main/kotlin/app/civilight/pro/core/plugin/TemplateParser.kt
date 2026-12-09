@@ -25,11 +25,11 @@ object TemplateParser {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parse(text: String): PageTemplate {
-        if (text.length > MAX_BYTES) throw InvalidTemplate("파일이 너무 큽니다")
-        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw InvalidTemplate("JSON 형식이 아닙니다") }
-        if (root.str("format") != FORMAT) throw InvalidTemplate("템플릿 파일이 아닙니다")
-        val id = root.str("id")?.takeIf { it.isSafeId() } ?: throw InvalidTemplate("id가 없습니다")
-        val kind = root.str("kind")?.takeIf { it.isSafeId() } ?: throw InvalidTemplate("kind가 없습니다")
+        if (text.length > MAX_BYTES) throw InvalidTemplate("파일이 너무 커요")
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw InvalidTemplate("JSON 형식이 아니에요") }
+        if (root.str("format") != FORMAT) throw InvalidTemplate("템플릿 파일이 아니에요")
+        val id = root.str("id")?.takeIf { it.isSafeId() } ?: throw InvalidTemplate("id가 없어요")
+        val kind = root.str("kind")?.takeIf { it.isSafeId() } ?: throw InvalidTemplate("kind가 없어요")
         val infobox = (root["infobox"] as? JsonArray).orEmpty().take(MAX_ROWS).mapNotNull { e ->
             (e as? JsonObject)?.str("label")?.trim()?.take(MAX_TEXT)?.takeIf { it.isNotEmpty() }?.let(::TemplateField)
         }

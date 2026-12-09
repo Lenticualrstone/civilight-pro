@@ -86,7 +86,11 @@ import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.ida
+import app.civilight.pro.core.ui.ieyo
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -112,13 +116,14 @@ private val PaneWidth = 300.dp
 internal fun ChapterContent(key: ChapterKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= PaneBreakpoint) {
             val chapters by store.chapters.collectAsState()
             val live = remember(chapters) { chapters.filter { !it.archived }.sortedBy { it.index } }
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(PaneWidth).fillMaxHeight()) {
-                    CvTopBar(title = "원고")
+                    CvTopBar(title = copy.manuscript)
                     ChapterList(
                         store = store, chapters = live, selectedId = key.chapterId, menus = false,
                         contentPadding = PaddingValues(bottom = 24.dp),
@@ -136,6 +141,7 @@ internal fun ChapterContent(key: ChapterKey) {
 @Composable
 private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val cid = key.chapterId
     val loaded by store.loaded.collectAsState()
     val chapters by store.chapters.collectAsState()
@@ -350,7 +356,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         store.deleteBlock(cid, b.id)
         scope.launch {
             snack.currentSnackbarData?.dismiss()
-            val r = snack.showSnackbar("블록을 지웠어요", actionLabel = "되돌리기", duration = SnackbarDuration.Long)
+            val r = snack.showSnackbar(copy.say("블록을 삭제했어요", "블록을 지웠다."), actionLabel = "되돌리기", duration = SnackbarDuration.Long)
             if (r == SnackbarResult.ActionPerformed) {
                 val now = store.blocks(cid).value
                 val anchor = prevId?.takeIf { p -> now.any { it.id == p } }
@@ -379,7 +385,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     }
 
     val insertLabel = state.insertAfter?.let { a ->
-        blocks.firstOrNull { it.id == a }?.let { "「${preview(it, pageById)}」 아래에 끼워 넣는 중" }
+        blocks.firstOrNull { it.id == a }?.let { "「${preview(it, pageById)}」 아래에 삽입 중" }
     }
 
     // 화자 아바타가 인물 문서의 프로필(사진 · 아이콘)을 찾도록 깔아 둔다.
@@ -441,8 +447,8 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                 when {
                     !loaded -> Unit
                     chapter == null -> EmptyState(
-                        title = "장을 찾을 수 없어요",
-                        body = "지워졌을 수 있어요. 뒤로 가서 원고 목록을 확인하세요.",
+                        title = copy.say("장을 찾을 수 없어요", "장을 찾을 수 없군."),
+                        body = copy.say("삭제됐을 수 있어요. 뒤로 가서 ${copy.manuscript} 목록을 확인하세요.", "지워졌을지도 모른다. 뒤로 가서 ${copy.manuscript} 목록을 확인해 보자."),
                         modifier = Modifier.align(Alignment.TopCenter).widthIn(max = ReadingWidth),
                     )
                     ready && blocks.isEmpty() -> EmptyEditor(characters, readOnly, Modifier.align(Alignment.Center).widthIn(max = ReadingWidth))
@@ -518,10 +524,10 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         val p = preview(b, pageById)
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("블록을 지울까요?") },
-            text = { Text("「$p」\n지운 뒤 잠깐 「되돌리기」로 되살릴 수 있어요.") },
+            title = { Text(copy.say("블록을 삭제할까요?", "이 블록을 지울까?")) },
+            text = { Text("「$p」\n" + copy.say("삭제한 뒤 잠깐 「되돌리기」로 되살릴 수 있어요.", "지운 뒤 잠깐은 「되돌리기」로 되살릴 수 있다.")) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = null; delete(b) }) { Text("지우기", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmDelete = null; delete(b) }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("취소") } },
         )
@@ -537,7 +543,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     )
 
     if (newCharacter) NameDialog(
-        title = "새 인물", initial = "", confirmLabel = "만들고 고르기", label = "이름",
+        title = "새 인물", initial = "", confirmLabel = "만들고 선택", label = "이름",
         onDismiss = { newCharacter = false },
         onConfirm = { name ->
             val p = store.createPage(Category.Character, name)
@@ -548,7 +554,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     )
 
     if (renaming && chapter != null) NameDialog(
-        title = "장 제목 바꾸기", initial = chapter.title, confirmLabel = "바꾸기", label = "제목",
+        title = "장 제목 수정", initial = chapter.title, confirmLabel = "저장", label = "제목",
         onDismiss = { renaming = false },
         onConfirm = { store.renameChapter(cid, it); renaming = false },
     )
@@ -566,6 +572,7 @@ private fun EditorTopBar(
     onRename: () -> Unit,
     save: String,
 ) {
+    val copy = LocalAppCopy.current
     val (bg, fg) = Cv.surfaceColors("topBar")
     Surface(color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -580,13 +587,13 @@ private fun EditorTopBar(
                 Modifier
                     .weight(1f)
                     .clip(MaterialTheme.shapes.small)
-                    .then(if (canRename) Modifier.clickable(role = Role.Button, onClickLabel = "장 제목 바꾸기", onClick = onRename) else Modifier)
+                    .then(if (canRename) Modifier.clickable(role = Role.Button, onClickLabel = "장 제목 수정", onClick = onRename) else Modifier)
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 4.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("원고", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(copy.manuscript, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             SaveStatus(save)
         }
@@ -608,14 +615,14 @@ private fun BlockMenu(
     DropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = cs.surface, shape = MaterialTheme.shapes.large) {
         DropdownMenuItem(text = { Text("수정") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = onEdit)
         BlockType.entries.filter { it != block.type }.forEach { t ->
-            DropdownMenuItem(text = { Text("${t.label()}${t.label().particle("으로", "로")} 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = { onType(t) })
+            DropdownMenuItem(text = { Text("${t.label()}${t.label().particle("으로", "로")} 변경") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = { onType(t) })
         }
         DropdownMenuItem(text = { Text("위로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, onClick = onUp)
         DropdownMenuItem(text = { Text("아래로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, onClick = onDown)
-        DropdownMenuItem(text = { Text("아래에 끼워 넣기") }, leadingIcon = { Icon(Icons.Outlined.VerticalAlignBottom, null) }, onClick = onInsertBelow)
+        DropdownMenuItem(text = { Text("아래에 삽입") }, leadingIcon = { Icon(Icons.Outlined.VerticalAlignBottom, null) }, onClick = onInsertBelow)
         HorizontalDivider(color = Cv.colors.hairline)
         DropdownMenuItem(
-            text = { Text("지우기", color = cs.error) },
+            text = { Text("삭제", color = cs.error) },
             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = cs.error) },
             onClick = onDelete,
         )
@@ -625,15 +632,25 @@ private fun BlockMenu(
 /** 빈 장: 무엇부터 하면 되는지. */
 @Composable
 private fun EmptyEditor(characters: List<WikiPage>, readOnly: Boolean, modifier: Modifier) {
+    val copy = LocalAppCopy.current
     val only = characters.singleOrNull()?.title
     val body = when {
-        readOnly -> "읽기 전용 프로젝트라 쓸 수 없어요."
-        only != null -> "인물이 $only 한 명이라 화자는 ${only.josa("으로", "로")} 정해져 있어요.\n장면으로 시작하려면 아래의 「장면」을 누르세요."
-        characters.isEmpty() -> "아래 입력란에 쓰고 보내기를 누르세요.\n화자는 프로필을 눌러 「새 인물…」로 바로 만들 수 있어요."
-        else -> "아래 입력란에 쓰고 보내기를 누르세요.\n프로필을 누르면 화자를 바꿀 수 있어요."
+        readOnly -> copy.say("이 ${copy.project.eunNeun()} 읽기 전용이라 쓸 수 없어요.", "읽기 전용이라 쓸 수 없다.")
+        only != null -> copy.say(
+            "인물이 $only 한 명이라 화자는 ${only.josa("으로", "로")} 정해져 있어요.\n장면으로 시작하려면 아래의 「장면」을 누르세요.",
+            "인물이 $only 한 명뿐이라 화자는 ${only.josa("으로", "로")} 정해져 있다.\n장면으로 시작하려면 아래 「장면」을 누르자.",
+        )
+        characters.isEmpty() -> copy.say(
+            "아래 입력란에 쓰고 보내기를 누르세요.\n화자는 프로필을 눌러 「새 인물…」로 바로 만들 수 있어요.",
+            "아래 입력란에 쓰고 보내기를 누르자.\n화자는 프로필을 눌러 「새 인물…」로 바로 만들 수 있다.",
+        )
+        else -> copy.say(
+            "아래 입력란에 쓰고 보내기를 누르세요.\n프로필을 누르면 화자를 변경할 수 있어요.",
+            "아래 입력란에 쓰고 보내기를 누르자.\n프로필을 누르면 화자를 바꿀 수 있다.",
+        )
     }
     Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("첫 블록을 써 보세요", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(copy.say("첫 블록을 써 보세요", "첫 블록부터 써 보자."), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.heightIn(min = 8.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
@@ -641,9 +658,10 @@ private fun EmptyEditor(characters: List<WikiPage>, readOnly: Boolean, modifier:
 
 @Composable
 private fun ReadOnlyBar() {
+    val copy = LocalAppCopy.current
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Text(
-            "읽기 전용 프로젝트예요. 이 버전에서는 고칠 수 없어요.",
+            copy.say("읽기 전용 ${copy.project.ieyo()}. 이 버전에서는 편집할 수 없어요.", "읽기 전용 ${copy.project.ida()}. 이 버전에서는 편집할 수 없다."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -652,7 +670,7 @@ private fun ReadOnlyBar() {
     }
 }
 
-/** 끼워 넣기 막대에 보일 짧은 글. */
+/** 삽입 막대에 보일 짧은 글. */
 private fun preview(b: Block, pages: Map<String, WikiPage>): String {
     val t = lastLine(b, pages.mapValues { it.value.title })
     return if (t.length > 18) t.take(18) + "…" else t

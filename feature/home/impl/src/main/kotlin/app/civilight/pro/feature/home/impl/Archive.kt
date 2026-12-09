@@ -52,6 +52,7 @@ import app.civilight.pro.core.designsystem.SectionLabel
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ArchiveKey
@@ -73,6 +74,7 @@ private data class ArchivedItem(
 internal fun ArchiveContent(key: ArchiveKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val meta by store.meta.collectAsState()
     val pages by store.pages.collectAsState()
@@ -84,18 +86,18 @@ internal fun ArchiveContent(key: ArchiveKey) {
 
     val catNames = meta?.categories.orEmpty().associate { it.id to it.name }
     val chapterItems = chapters.filter { it.archived }.sortedByDescending { it.updatedAt }.map { c: Chapter ->
-        ArchivedItem(c.id, c.title, "원고 · ${formatWhen(c.updatedAt)} 보관 · 블록 ${c.order.size}", MonoShape.Chapter, true, ChapterKey(key.projectId, c.id))
+        ArchivedItem(c.id, c.title, "${copy.manuscript} · ${formatWhen(c.updatedAt)} ${copy.archive} · 블록 ${c.order.size}", MonoShape.Chapter, true, ChapterKey(key.projectId, c.id))
     }
     val pageItems = pages.filter { it.archived }.sortedByDescending { it.updatedAt }.map { p: WikiPage ->
-        val cat = catNames[p.kind] ?: "위키"
-        ArchivedItem(p.id, p.title, "$cat · ${formatWhen(p.updatedAt)} 보관", monoShapeOf(p.kind), false, PageKey(key.projectId, p.id))
+        val cat = catNames[p.kind] ?: copy.wiki
+        ArchivedItem(p.id, p.title, "$cat · ${formatWhen(p.updatedAt)} ${copy.archive}", monoShapeOf(p.kind), false, PageKey(key.projectId, p.id))
     }
     val total = chapterItems.size + pageItems.size
 
     fun restore(item: ArchivedItem) {
         if (item.isChapter) store.setChapterArchived(item.id, false) else store.setPageArchived(item.id, false)
         scope.launch {
-            val r = snackbar.showSnackbar("「${item.title}」${objParticle(item.title)} 되돌렸어요", actionLabel = "열기")
+            val r = snackbar.showSnackbar(copy.say("「${item.title}」${objParticle(item.title)} 되돌렸어요", "「${item.title}」${objParticle(item.title)} 되돌려 놓았다."), actionLabel = "열기")
             if (r == SnackbarResult.ActionPerformed) nav.go(item.key)
         }
     }
@@ -103,8 +105,8 @@ internal fun ArchiveContent(key: ArchiveKey) {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "보관한 문서",
-                subtitle = if (total > 0) "숨긴 장 · 위키 문서 ${total}개" else null,
+                title = "${copy.archive}한 문서",
+                subtitle = if (total > 0) "장 · ${copy.wiki} 문서 ${total}개" else null,
                 navigation = ProjectNavButton(root = false),
             )
         },
@@ -120,8 +122,11 @@ internal fun ArchiveContent(key: ArchiveKey) {
             if (!loaded || meta == null) return@Box
             if (total == 0) {
                 EmptyState(
-                    "보관한 문서가 없어요",
-                    "장이나 위키 문서를 보관하면 이곳에 모여요. 지우지 않고 숨겨 두는 곳이라 언제든 되돌릴 수 있어요.",
+                    copy.say("${copy.archive}한 문서가 없어요", "${copy.archive}한 문서가 없군."),
+                    copy.say(
+                        "장이나 ${copy.wiki} 문서를 ${copy.archive}하면 이곳에 모여요. 삭제하지 않고 치워 두는 곳이라 언제든 되돌릴 수 있어요.",
+                        "장이나 ${copy.wiki} 문서를 ${copy.archive}하면 이곳에 모인다. 삭제가 아니라 치워 둔 것이니 언제든 되돌릴 수 있다.",
+                    ),
                 )
                 return@Box
             }
@@ -135,16 +140,16 @@ internal fun ArchiveContent(key: ArchiveKey) {
                     // 펼친 화면: 원고 | 위키 두 칸.
                     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = bottom)) {
-                            section("원고", chapterItems, "보관한 장이 없어요", row)
+                            section(copy.manuscript, chapterItems, copy.say("${copy.archive}한 장이 없어요", "${copy.archive}한 장이 없군."), row)
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = bottom)) {
-                            section("위키", pageItems, "보관한 위키 문서가 없어요", row)
+                            section(copy.wiki, pageItems, copy.say("${copy.archive}한 ${copy.wiki} 문서가 없어요", "${copy.archive}한 ${copy.wiki} 문서가 없군."), row)
                         }
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = bottom)) {
-                        if (chapterItems.isNotEmpty()) section("원고", chapterItems, null, row)
-                        if (pageItems.isNotEmpty()) section("위키", pageItems, null, row)
+                        if (chapterItems.isNotEmpty()) section(copy.manuscript, chapterItems, null, row)
+                        if (pageItems.isNotEmpty()) section(copy.wiki, pageItems, null, row)
                     }
                 }
             }
@@ -153,13 +158,16 @@ internal fun ArchiveContent(key: ArchiveKey) {
 
     deleting?.let { item ->
         ConfirmDialog(
-            title = "「${item.title}」${objParticle(item.title)} 영구히 지울까요?",
-            body = if (item.isChapter) "이 장과 안의 블록이 모두 지워집니다. 되돌릴 수 없어요."
-            else "이 문서가 지워지고, 다른 문서의 관계 · 소속에서도 빠집니다. 되돌릴 수 없어요.",
+            title = copy.say("「${item.title}」${objParticle(item.title)} 영구 삭제할까요?", "「${item.title}」${objParticle(item.title)} 완전히 지울까?"),
+            body = if (item.isChapter) copy.say("이 장과 안의 블록이 모두 삭제돼요. 되돌릴 수 없어요.", "이 장과 안의 블록이 모두 사라지고, 되돌릴 수 없다.")
+            else copy.say(
+                "이 문서가 삭제되고, 다른 문서의 관계 · 소속에서도 빠져요. 되돌릴 수 없어요.",
+                "이 문서가 사라지고 다른 문서의 관계 · 소속에서도 빠진다. 되돌릴 수 없다.",
+            ),
             confirmLabel = "영구 삭제",
             onConfirm = {
                 if (item.isChapter) store.deleteChapter(item.id) else store.deletePage(item.id)
-                scope.launch { snackbar.showSnackbar("지웠어요") }
+                scope.launch { snackbar.showSnackbar(copy.say("삭제했어요", "지웠다.")) }
             },
             onDismiss = { deleting = null },
         )

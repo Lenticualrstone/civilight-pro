@@ -58,7 +58,7 @@ fun deviceSecure(context: Context): Boolean =
 /** 기기 인증 창을 띄운다(지문 · 얼굴 또는 기기 PIN · 패턴). */
 fun authenticateDevice(activity: Activity, title: String, onResult: (AuthResult) -> Unit) {
     if (!deviceSecure(activity)) {
-        onResult(AuthResult.Unavailable("이 기기에 화면 잠금(PIN · 패턴 · 지문)이 없어요. 기기 설정에서 화면 잠금을 켜야 가린 항목을 열 수 있어요."))
+        onResult(AuthResult.Unavailable("이 기기에 화면 잠금(PIN · 패턴 · 지문)이 없어요. 기기 설정에서 화면 잠금을 켜야 열 수 있어요."))
         return
     }
     val builder = BiometricPrompt.Builder(activity).setTitle(title)

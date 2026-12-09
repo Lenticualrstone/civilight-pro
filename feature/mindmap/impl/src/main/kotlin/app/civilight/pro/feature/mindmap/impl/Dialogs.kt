@@ -62,16 +62,20 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.NodeRole
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.iGa
 
 // 노드 화면의 대화상자 · 시트.
 
-/** 글 노드(메모 · 각주 · 분기) 쓰기/고치기. */
+/** 글 노드(메모 · 각주 · 분기) 쓰기/수정. */
 @Composable
 internal fun TextNodeDialog(role: String, initial: String, editing: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val copy = LocalAppCopy.current
     val (title, label, placeholder) = when (role) {
-        NodeRole.Footnote -> Triple(if (editing) "각주 고치기" else "각주 달기", "각주 내용", "예: 3장에서 다시 나온다")
-        NodeRole.Branch -> Triple(if (editing) "분기 고치기" else "분기 추가", "갈림길 이름 (비워도 돼요)", "예: 대답할까?")
-        else -> Triple(if (editing) "메모 고치기" else "메모", "메모", "떠오른 생각을 적어 두세요")
+        NodeRole.Footnote -> Triple(if (editing) "각주 수정" else "각주 달기", "각주 내용", "예: 3장에서 다시 나온다")
+        NodeRole.Branch -> Triple(if (editing) "분기 수정" else "분기 추가", "갈림길 이름 (선택)", "예: 대답할까?")
+        else -> Triple(if (editing) "메모 수정" else "메모", "메모", copy.say("떠오른 생각을 적어 두세요", "떠오른 생각을 적어 두자"))
     }
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val can = role == NodeRole.Branch || value.text.isNotBlank()
@@ -94,13 +98,13 @@ internal fun TextNodeDialog(role: String, initial: String, editing: Boolean, onD
                 keyboardActions = KeyboardActions(onDone = { if (can) onSave(value.text.trim()) }),
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(value.text.trim()) }, enabled = can) { Text(if (editing) "저장" else "놓기") } },
+        confirmButton = { TextButton(onClick = { onSave(value.text.trim()) }, enabled = can) { Text(if (editing) "저장" else "추가") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     )
 }
 
 /**
- * 관계 이름 시트. 새 선이면 「이름 없이 잇기」, 있던 선이면 「선 지우기」.
+ * 관계 이름 시트. 새 선이면 「이름 없이 연결」, 있던 선이면 「선 삭제」.
  * [isRelation] = 문서 노드 사이(위키 관계와 같은 데이터).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -115,6 +119,7 @@ internal fun LabelSheet(
     onSave: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by rememberSaveable { mutableStateOf(initial) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
@@ -122,14 +127,15 @@ internal fun LabelSheet(
             Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(if (isNew) "관계 잇기" else "관계 이름", style = MaterialTheme.typography.titleLarge)
+            Text(if (isNew) "관계 연결" else "관계 이름", style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(fromTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(toTitle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
             Text(
-                "${fromTitle}에게 ${josa(toTitle, "은", "는")}…" + if (isRelation) "\n위키 문서의 「관계」에도 같이 저장돼요." else "",
+                "${fromTitle}에게 ${josa(toTitle, "은", "는")}…" +
+                    if (isRelation) "\n" + copy.say("${copy.wiki} 문서의 「관계」에도 같이 저장돼요.", "${copy.wiki} 문서의 「관계」에도 함께 적힌다.") else "",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedTextField(
@@ -149,8 +155,8 @@ internal fun LabelSheet(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isNew) TextButton(onClick = onDismiss) { Text("이름 없이 잇기") }
-                else TextButton(onClick = onDelete) { Text("선 지우기", color = MaterialTheme.colorScheme.error) }
+                if (isNew) TextButton(onClick = onDismiss) { Text("이름 없이 연결") }
+                else TextButton(onClick = onDelete) { Text("선 삭제", color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = { onSave(label.trim()) }) { Text("저장") }
             }
@@ -158,14 +164,15 @@ internal fun LabelSheet(
     }
 }
 
-/** 노드 노트(조사 노트) 이름 바꾸기. */
+/** 노드 노트(조사 노트) 이름 변경. */
 @Composable
 internal fun RenameMapDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    val copy = LocalAppCopy.current
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("노드 이름") },
+        title = { Text("${copy.noteMap} 이름") },
         text = {
             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             OutlinedTextField(
@@ -183,21 +190,28 @@ internal fun RenameMapDialog(initial: String, onDismiss: () -> Unit, onSave: (St
     )
 }
 
-/** 떠 있는 + : 무엇을 놓을지. */
+/** 떠 있는 + : 무엇을 추가할지. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddSheet(available: Int, onDismiss: () -> Unit, onDocs: () -> Unit, onNote: () -> Unit, onBranch: () -> Unit, noteMode: Boolean = false) {
+    val copy = LocalAppCopy.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("노드 추가", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             if (noteMode) ListRow(
-                "메모 카드",
-                supporting = if (available > 0) "조사 노트의 메모를 카드로 놓아요 (놓을 수 있는 메모 $available)" else "노드에 없는 메모가 없어요",
+                "${copy.memo} 카드",
+                supporting = if (available > 0) copy.say(
+                    "${copy.notes}의 ${copy.memo.eulReul()} 카드로 추가해요 (추가할 수 있는 ${copy.memo} $available)",
+                    "${copy.notes}의 ${copy.memo.eulReul()} 카드로 올려 두자 (추가할 수 있는 ${copy.memo} $available)",
+                ) else copy.say("추가할 수 있는 ${copy.memo.iGa()} 없어요", "더 올릴 ${copy.memo.iGa()} 없군."),
                 icon = Icons.Outlined.Description, onClick = if (available > 0) onDocs else null,
             ) else ListRow(
                 "문서 노드",
-                supporting = if (available > 0) "위키 문서 · 장을 노드로 놓아요 (놓을 수 있는 문서 $available)" else "지도에 없는 문서가 없어요",
+                supporting = if (available > 0) copy.say(
+                    "${copy.wiki} 문서 · 장을 노드로 추가해요 (추가할 수 있는 문서 $available)",
+                    "${copy.wiki} 문서 · 장을 노드로 올려 두자 (추가할 수 있는 문서 $available)",
+                ) else copy.say("추가할 수 있는 문서가 없어요", "더 올릴 문서가 없군."),
                 icon = Icons.Outlined.Description, onClick = if (available > 0) onDocs else null,
             )
             ListRow("메모", supporting = "자유롭게 적는 글 상자", icon = Icons.Outlined.StickyNote2, onClick = onNote)
@@ -206,7 +220,10 @@ internal fun AddSheet(available: Int, onDismiss: () -> Unit, onDocs: () -> Unit,
     }
 }
 
-/** 문서 노드 고르기(여럿). 지도에 아직 없는, 보관하지 않은 문서와 장만. */
+/**
+ * 문서 노드 선택(여럿). 캔버스에 아직 없는, 보관하지 않은 문서와 장만.
+ * [noteMode] = 조사 노트의 메모 카드 고르기(분류 이름 「메모」는 화면에서 copy.memo로).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DocPickerSheet(
@@ -215,8 +232,12 @@ internal fun DocPickerSheet(
     categories: List<Category>,
     onDismiss: () -> Unit,
     title: String = "문서 노드",
+    noteMode: Boolean = false,
     onAdd: (List<Doc>) -> Unit,
 ) {
+    val copy = LocalAppCopy.current
+    val item = if (noteMode) copy.memo else "문서"
+    fun catName(c: Category) = if (c.id == Category.Note) copy.memo else c.name
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<String>() }
@@ -235,25 +256,26 @@ internal fun DocPickerSheet(
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (allIds.isNotEmpty()) TextButton(onClick = {
                     if (allIds.all { it in picked }) picked.removeAll(allIds.toSet()) else allIds.forEach { if (it !in picked) picked += it }
-                }) { Text(if (allIds.all { it in picked }) "모두 풀기" else "모두 고르기") }
+                }) { Text(if (allIds.all { it in picked }) "선택 해제" else "전체 선택") }
             }
-            SearchField(query, { query = it }, "문서 이름 찾기", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            SearchField(query, { query = it }, "${item} 이름 검색", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).weight(1f, fill = false)) {
                 if (allIds.isEmpty()) item {
                     Text(
-                        if (q.isEmpty()) "지도에 놓지 않은 문서가 없어요." else "「$q」인 문서가 없어요.",
+                        if (q.isEmpty()) copy.say("추가할 수 있는 ${item.iGa()} 없어요.", "더 올릴 ${item.iGa()} 없군.")
+                        else copy.say("「$q」에 맞는 ${item.iGa()} 없어요.", "「$q」에 걸리는 ${item.iGa()} 없군."),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
                     )
                 }
-                if (shownChapters.isNotEmpty()) item(key = "h-ch") { SectionLabel("원고") }
+                if (shownChapters.isNotEmpty()) item(key = "h-ch") { SectionLabel(copy.manuscript) }
                 items(shownChapters, key = { "c:" + it.id }) { c ->
                     PickRow(c.title, "장", Icons.Outlined.HistoryEdu, "c:" + c.id in picked) { on -> if (on) picked += "c:" + c.id else picked -= "c:" + c.id }
                 }
                 groups.forEach { (cat, list) ->
-                    item(key = "h-" + cat.id) { SectionLabel(cat.name) }
+                    item(key = "h-" + cat.id) { SectionLabel(catName(cat)) }
                     items(list, key = { "p:" + it.id }) { p ->
-                        PickRow(p.title, p.subtitle.ifBlank { cat.name }, CvIcons.category(cat.icon), "p:" + p.id in picked) { on ->
+                        PickRow(p.title, p.subtitle.ifBlank { catName(cat) }, CvIcons.category(cat.icon), "p:" + p.id in picked) { on ->
                             if (on) picked += "p:" + p.id else picked -= "p:" + p.id
                         }
                     }
@@ -276,7 +298,7 @@ internal fun DocPickerSheet(
                         }
                         onAdd(docs)
                     },
-                ) { Text(if (picked.isEmpty()) "놓기" else "${picked.size}개 놓기") }
+                ) { Text(if (picked.isEmpty()) "추가" else "${picked.size}개 추가") }
             }
         }
     }
@@ -298,7 +320,7 @@ private fun PickRow(title: String, sub: String, icon: androidx.compose.ui.graphi
     }
 }
 
-/** 확인 대화상자(지우기 등). */
+/** 확인 대화상자(삭제 등). */
 @Composable
 internal fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(

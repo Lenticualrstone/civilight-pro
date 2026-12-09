@@ -74,7 +74,7 @@ private const val THEME_DOC_URL =
     "https://github.com/Lenticualrstone/civilight-pro-artifact/blob/main/docs/04-theme-plugin.md"
 
 /**
- * 설정 화면. 프로젝트 밖이라 사이드 패널이 없고 위 막대 왼쪽은 ←.
+ * 설정 화면. 프로젝트 밖이라 사이드 패널이 없고 상단 바 왼쪽은 ←.
  * 고르는 즉시 바뀌고 저장 버튼은 없다(시안 과업 5). 넓은 화면은 가운데 640dp 한 줄.
  */
 @Composable
@@ -84,6 +84,7 @@ internal fun SettingsContent() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val copy = LocalAppCopy.current
 
     val settings by app.settings.settings.collectAsState()
     val themes by app.themes.themes.collectAsState()
@@ -101,11 +102,11 @@ internal fun SettingsContent() {
             runCatching { app.themes.import(uri) }
                 .onSuccess { t ->
                     app.settings.setTheme(t.id)
-                    snackbar.showSnackbar("「${t.nameKo}」 테마를 불러와 적용했어요")
+                    snackbar.showSnackbar(copy.say("「${t.nameKo}」 테마를 불러와 적용했어요", "「${t.nameKo}」 테마를 불러와 입혔다."))
                 }
                 .onFailure { e ->
-                    val reason = koreanReason(e, "파일을 읽을 수 없습니다")
-                    snackbar.showSnackbar("테마를 불러오지 못했어요 · $reason", duration = SnackbarDuration.Long)
+                    val reason = koreanReason(e, "파일을 읽을 수 없어요")
+                    snackbar.showSnackbar(copy.say("테마를 불러오지 못했어요 · $reason", "테마를 불러오지 못했다 · $reason"), duration = SnackbarDuration.Long)
                 }
         }
     }
@@ -151,13 +152,16 @@ internal fun SettingsContent() {
                         Text("파일에서 테마 불러오기")
                     }
                     Text(
-                        "고르는 즉시 바뀌어요. 저장 버튼은 없어요. 테마는 실행 코드가 아닌 데이터 파일(.theme.json)이라 파일 하나로 더할 수 있어요.",
+                        copy.say(
+                            "선택하면 바로 바뀌어요. 테마 파일(.theme.json)을 불러와 바로 적용할 수도 있어요.",
+                            "고르는 즉시 바뀐다. 테마 파일(.theme.json)을 불러와 바로 입힐 수도 있다.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     )
                     TextButton(
-                        onClick = { if (!openUrl(ctx, THEME_DOC_URL)) scope.launch { snackbar.showSnackbar("링크를 열 수 있는 앱이 없어요") } },
+                        onClick = { if (!openUrl(ctx, THEME_DOC_URL)) scope.launch { snackbar.showSnackbar(copy.say("링크를 열 수 있는 앱이 없어요", "링크를 열 앱이 없군.")) } },
                         modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp),
                     ) {
                         Text("테마 파일 만드는 법 보기")
@@ -179,7 +183,6 @@ internal fun SettingsContent() {
                         },
                         onClick = { nav.go(AppIconKey) },
                     )
-                    val copy = LocalAppCopy.current
                     ListRow(
                         title = "용어 · 말투",
                         supporting = "${copy.terminologyName} · ${copy.toneName}",
@@ -210,18 +213,25 @@ internal fun SettingsContent() {
     deleting?.let { t ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("「${t.nameKo}」 테마를 지울까요?") },
-            text = { Text("불러온 테마 파일을 앱에서 지워요. 지금 쓰는 테마라면 기본 테마로 바뀌어요. 다시 쓰려면 파일을 다시 불러와야 해요.") },
+            title = { Text(copy.say("「${t.nameKo}」 테마를 삭제할까요?", "「${t.nameKo}」 테마를 지울까?")) },
+            text = {
+                Text(
+                    copy.say(
+                        "불러온 테마 파일을 앱에서 삭제해요. 지금 쓰는 테마라면 기본 테마로 바뀌어요. 다시 쓰려면 파일을 다시 불러와야 해요.",
+                        "불러온 테마 파일을 앱에서 지운다. 지금 쓰는 테마였다면 기본 테마로 돌아간다. 다시 쓰려면 파일을 다시 불러와야 한다.",
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
                     if (selectedThemeId == t.id) app.settings.setTheme(app.themes.default.id)
                     scope.launch {
                         runCatching { app.themes.remove(t.id) }
-                            .onSuccess { snackbar.showSnackbar("「${t.nameKo}」 테마를 지웠어요") }
-                            .onFailure { snackbar.showSnackbar("테마를 지우지 못했어요. 다시 시도해 주세요.") }
+                            .onSuccess { snackbar.showSnackbar(copy.say("「${t.nameKo}」 테마를 삭제했어요", "「${t.nameKo}」 테마를 지웠다.")) }
+                            .onFailure { snackbar.showSnackbar(copy.say("테마를 삭제하지 못했어요. 다시 시도해 주세요.", "테마를 지우지 못했다. 다시 해 보자.")) }
                     }
-                }) { Text("지우기", color = MaterialTheme.colorScheme.error) }
+                }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } },
         )

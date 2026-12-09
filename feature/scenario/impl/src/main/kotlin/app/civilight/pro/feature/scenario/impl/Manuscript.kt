@@ -56,7 +56,10 @@ import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.ida
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
@@ -70,6 +73,7 @@ internal val ReadingWidth = 720.dp
 internal fun ManuscriptContent(key: ManuscriptKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val loaded by store.loaded.collectAsState()
     val chapters by store.chapters.collectAsState()
     val save by store.saveState.collectAsState()
@@ -82,7 +86,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "원고",
+                title = copy.manuscript,
                 navigation = ProjectNavButton(root = true),
                 actions = { SaveStatus(save.name) },
             )
@@ -105,8 +109,9 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
             when {
                 !loaded -> Unit
                 live.isEmpty() -> EmptyState(
-                    title = "아직 장이 없어요",
-                    body = if (readOnly) "이 프로젝트는 읽기 전용이에요." else "오른쪽 아래 +를 눌러 첫 장을 쓰세요. 장 제목은 나중에 언제든 바꿀 수 있어요.",
+                    title = copy.say("아직 장이 없어요", "아직 장이 없군."),
+                    body = if (readOnly) copy.say("이 ${copy.project.eunNeun()} 읽기 전용이에요.", "읽기 전용 ${copy.project.ida()}.")
+                    else copy.say("오른쪽 아래 +를 눌러 첫 장을 쓰세요. 장 제목은 나중에 언제든 수정할 수 있어요.", "오른쪽 아래 +를 눌러 첫 장부터 써 보자. 장 제목은 나중에 언제든 바꿀 수 있다."),
                     modifier = Modifier.align(Alignment.TopCenter).widthIn(max = ReadingWidth),
                 )
                 else -> ChapterList(
@@ -123,7 +128,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
                         store.setChapterArchived(c.id, true)
                         scope.launch {
                             snack.currentSnackbarData?.dismiss()
-                            val r = snack.showSnackbar("「${c.title}」${c.title.particle("을", "를")} 보관했어요", actionLabel = "되돌리기", duration = SnackbarDuration.Long)
+                            val r = snack.showSnackbar("「${c.title}」${c.title.particle("을", "를")} " + copy.say("${copy.archive}했어요", "${copy.archive}했다."), actionLabel = "되돌리기", duration = SnackbarDuration.Long)
                             if (r == SnackbarResult.ActionPerformed) store.setChapterArchived(c.id, false)
                         }
                     },
@@ -134,7 +139,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
 
     renaming?.let { c ->
         NameDialog(
-            title = "장 제목 바꾸기", initial = c.title, confirmLabel = "바꾸기", label = "제목",
+            title = "장 제목 수정", initial = c.title, confirmLabel = "저장", label = "제목",
             onDismiss = { renaming = null },
             onConfirm = { store.renameChapter(c.id, it); renaming = null },
         )
@@ -208,10 +213,11 @@ private fun ChapterRow(
     val last = blocks.lastOrNull()
     val count = chapter.order.size
     val supporting = buildString {
-        append(if (count == 0) "아직 비어 있어요" else "블록 $count")
+        append(if (count == 0) "비어 있음" else "블록 $count")
         if (last != null) append(" · ").append(lastLine(last, names))
     }
     var menu by remember { mutableStateOf(false) }
+    val copy = LocalAppCopy.current
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -236,10 +242,10 @@ private fun ChapterRow(
         if (menus) Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "「${chapter.title}」 메뉴") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = cs.surface) {
-                DropdownMenuItem(text = { Text("이름 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text("제목 수정") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; onRename() })
                 DropdownMenuItem(text = { Text("위로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, enabled = canUp, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("아래로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, enabled = canDown, onClick = { menu = false; onMove(1) })
-                DropdownMenuItem(text = { Text("보관") }, leadingIcon = { Icon(Icons.Outlined.Inventory2, null) }, onClick = { menu = false; onArchive() })
+                DropdownMenuItem(text = { Text(copy.archive) }, leadingIcon = { Icon(Icons.Outlined.Inventory2, null) }, onClick = { menu = false; onArchive() })
             }
         }
     }

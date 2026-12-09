@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.designsystem.SearchField
 import app.civilight.pro.core.model.Category
@@ -97,6 +98,7 @@ internal fun PagePickerDialog(
     allowNone: Boolean = false,
     noneLabel: String = "연결 없음",
 ) {
+    val copy = LocalAppCopy.current
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(pages, query) {
         pages.filter { !it.archived && (query.isBlank() || it.title.contains(query.trim(), true) || it.subtitle.contains(query.trim(), true)) }
@@ -107,7 +109,7 @@ internal fun PagePickerDialog(
             Column(Modifier.padding(vertical = 20.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
                 Spacer(Modifier.size(12.dp))
-                SearchField(query, { query = it }, "문서 이름으로 찾기", Modifier.padding(horizontal = 16.dp))
+                SearchField(query, { query = it }, "문서 이름 검색", Modifier.padding(horizontal = 16.dp))
                 Spacer(Modifier.size(8.dp))
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     if (allowNone) item {
@@ -128,7 +130,8 @@ internal fun PagePickerDialog(
                     }
                     if (shown.isEmpty()) item {
                         Text(
-                            if (query.isBlank()) "고를 문서가 없습니다. 위키에서 먼저 문서를 만드세요." else "「${query.trim()}」에 맞는 문서가 없습니다.",
+                            if (query.isBlank()) copy.say("선택할 문서가 없어요. ${copy.wiki}에서 먼저 문서를 만들어 주세요.", "고를 문서가 아직 없군. ${copy.wiki}에서 먼저 문서를 만들자.")
+                            else copy.say("「${query.trim()}」에 맞는 문서가 없어요.", "「${query.trim()}」에 걸리는 문서가 없군."),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                         )
@@ -156,12 +159,12 @@ private fun PickRow(onClick: () -> Unit, content: @Composable androidx.compose.f
     )
 }
 
-/** 분류 바꾸기. */
+/** 분류 변경. */
 @Composable
 internal fun CategoryDialog(categories: List<Category>, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("분류 바꾸기") },
+        title = { Text("분류 변경") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 categories.forEach { c ->
@@ -197,6 +200,7 @@ internal fun RelationDialog(
     onDismiss: () -> Unit,
     onAdd: (to: String, label: String) -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     var query by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var label by rememberSaveable { mutableStateOf("") }
@@ -210,7 +214,7 @@ internal fun RelationDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("대상 문서", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SearchField(query, { query = it }, "문서 이름으로 찾기")
+                SearchField(query, { query = it }, "문서 이름 검색")
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
                     items(shown, key = { it.id }) { p ->
                         val sel = p.id == target
@@ -229,7 +233,7 @@ internal fun RelationDialog(
                         }
                     }
                     if (shown.isEmpty()) item {
-                        Text("이을 문서가 없습니다.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                        Text(copy.say("연결할 문서가 없어요.", "연결할 문서가 없군."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
                     }
                 }
                 OutlinedTextField(

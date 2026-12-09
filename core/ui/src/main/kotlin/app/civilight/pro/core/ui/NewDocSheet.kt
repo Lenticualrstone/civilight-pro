@@ -89,7 +89,7 @@ fun affiliationAllowed(kind: String) = kind != Category.Nation && kind != Catego
 
 fun affiliationLabel(kind: String) = when (kind) {
     Category.Faction -> "속한 국가 (선택)"
-    Category.Event -> "속한 사건 (선택)"
+    Category.Event -> "상위 사건 (선택)"
     else -> "소속 (선택)"
 }
 
@@ -129,6 +129,7 @@ fun accentTextFieldColors(): TextFieldColors {
 fun AffiliationField(current: WikiPage?, options: List<AffOption>, label: String = "소속 (선택)", onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val parentOf = options.firstOrNull { it.page.id == current?.id }?.parent
     Box {
         Surface(
@@ -138,14 +139,14 @@ fun AffiliationField(current: WikiPage?, options: List<AffOption>, label: String
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(role = Role.DropdownList, onClickLabel = "소속 고르기") { open = true },
+                .clickable(role = Role.DropdownList, onClickLabel = "소속 선택") { open = true },
         ) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                     Text(
                         current?.let { c -> parentOf?.let { "${it.title} › ${c.title}" } ?: c.title }
-                            ?: if (options.isEmpty()) "고를 국가 · 세력 문서가 아직 없습니다" else "없음",
+                            ?: if (options.isEmpty()) copy.say("선택할 국가 · 세력 문서가 아직 없어요", "고를 국가 · 세력 문서가 아직 없군") else "없음",
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (current != null) cs.onSurface else cs.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -226,6 +227,7 @@ fun NewDocSheet(
     var timeText by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val copy = LocalAppCopy.current
 
     val isChapter = kind == KindChapter
     val kindName = if (isChapter) "장" else categories.firstOrNull { it.id == kind }?.name ?: "문서"
@@ -315,7 +317,7 @@ fun NewDocSheet(
                         onPick = { affiliation = it },
                     )
                     if (kind == Category.Faction) Text(
-                        "비워 두면 국가급 세력 — 분류 페이지 1단에 놓입니다.",
+                        copy.say("비워 두면 국가급 세력으로 분류 페이지 1단에 놓여요.", "비워 두면 국가급 세력으로 분류 페이지 1단에 놓인다."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -389,7 +391,7 @@ internal fun KindCapsule(
         }
         slots.forEach { (id, label) -> Slot(label, selected == id, Modifier.weight(1f)) { onSelect(id) } }
         if (extra.isNotEmpty()) Box(Modifier.weight(1.4f)) {
-            Slot("${extraSel?.name ?: "그 밖"} ▾", extraSel != null, Modifier.fillMaxWidth()) { moreOpen = true }
+            Slot("${extraSel?.name ?: "기타"} ▾", extraSel != null, Modifier.fillMaxWidth()) { moreOpen = true }
             DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                 extra.forEach { c ->
                     DropdownMenuItem(

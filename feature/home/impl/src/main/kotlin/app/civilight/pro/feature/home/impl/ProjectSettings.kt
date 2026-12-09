@@ -72,6 +72,10 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.gwaWa
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.PortraitEditorSheet
 import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
@@ -89,6 +93,7 @@ import kotlinx.coroutines.launch
 internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
     val app = LocalAppContainer.current
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val store = rememberProjectStore(key.projectId)
     val meta by store.meta.collectAsState()
@@ -105,13 +110,13 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
     val exportLauncher = rememberDocLauncher("settings-export") { uri, _ ->
         scope.launch {
             runCatching { app.projects.exportCvlt(key.projectId, uri) }
-                .onSuccess { snackbar.showSnackbar("파일로 내보냈어요") }
-                .onFailure { snackbar.showSnackbar("내보내지 못했어요. 다른 곳에 저장해 보세요.") }
+                .onSuccess { snackbar.showSnackbar(copy.say("파일로 내보냈어요", "파일로 내보냈다.")) }
+                .onFailure { snackbar.showSnackbar(copy.say("내보내지 못했어요. 다른 곳에 저장해 보세요.", "내보내지 못했다. 다른 곳에 저장해 보자.")) }
         }
     }
 
     Scaffold(
-        topBar = { CvTopBar(title = "프로젝트 설정", navigation = ProjectNavButton(root = false)) },
+        topBar = { CvTopBar(title = "${copy.project} 설정", navigation = ProjectNavButton(root = false)) },
         snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
@@ -142,20 +147,20 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
                 SettingRow(Icons.Outlined.Image, "표지", "넓은 16:9 → 선반 3:4 이어서", enabled = !readOnly) { cover = true }
                 SettingRow(Icons.Outlined.Category, "분류", "추가 · 이름 · 아이콘", enabled = !readOnly) { categories = true }
                 SettingRow(
-                    if (m.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, "즐겨찾기",
+                    if (m.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, copy.favorites,
                     if (m.favorite) "켜짐 — 서재 책장 맨 앞" else "꺼짐", enabled = !readOnly && !m.archived,
                     iconTint = Cv.colors.mark, chevron = false,
                 ) { scope.launch { app.projects.setFavorite(m.id, !m.favorite) } }
                 SettingRow(Icons.Outlined.IosShare, "파일로 내보내기") {
                     exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(m.title)}.${ProjectRepository.FILE_EXTENSION}", m.id)
                 }
-                SettingRow(Icons.Outlined.Lock, "가리기", "서재와 검색에서 숨기고 잠금") { hiding = true }
-                if (!m.archived) SettingRow(Icons.Outlined.Archive, "보관", "서재 「보관」 책장으로 옮기기", enabled = !readOnly) {
+                SettingRow(Icons.Outlined.Lock, copy.hide, "서재와 검색에서 숨기고 잠금") { hiding = true }
+                if (!m.archived) SettingRow(Icons.Outlined.Archive, copy.archive, "서재 「${copy.archive}」 책장으로 옮기기", enabled = !readOnly) {
                     scope.launch { app.projects.setArchived(m.id, true); nav.toLibrary() }
-                } else SettingRow(Icons.Outlined.Unarchive, "되돌리기", "보관에서 진행 중으로", enabled = !readOnly) {
-                    scope.launch { app.projects.setArchived(m.id, false); snackbar.showSnackbar("진행 중으로 옮겼어요") }
+                } else SettingRow(Icons.Outlined.Unarchive, "되돌리기", "${copy.archive}에서 진행 중으로", enabled = !readOnly) {
+                    scope.launch { app.projects.setArchived(m.id, false); snackbar.showSnackbar(copy.say("진행 중으로 옮겼어요", "진행 중으로 옮겼다.")) }
                 }
-                SettingRow(Icons.Outlined.DeleteForever, "프로젝트 지우기", danger = true) { deleting = true }
+                SettingRow(Icons.Outlined.DeleteForever, "${copy.project} 삭제", danger = true) { deleting = true }
             }
         }
     }
@@ -176,19 +181,26 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
     )
     if (categories) CategoriesDialog(store, pages, onDismiss = { categories = false })
     if (hiding) ConfirmDialog(
-        title = "이 프로젝트를 가릴까요?",
-        body = "서재 · 즐겨찾기 · 찾기에서 사라지고, 서재 패널의 「가린 항목」에서 지문 · PIN으로만 열려요.\n" +
-            "앱 안의 잠금일 뿐 파일을 암호화하지는 않아요. 이미 내보낸 파일은 가려지지 않아요.",
-        confirmLabel = "가리기",
+        title = copy.say("이 ${copy.project.eulReul()} ${copy.hidden.ro()} 옮길까요?", "이 ${copy.project.eulReul()} ${copy.hidden.ro()} 옮길까?"),
+        body = copy.say(
+            "서재 · ${copy.favorites} · 검색에서 사라지고, 서재 패널의 「${copy.hidden}」에서 지문 · PIN으로만 열려요.\n" +
+                "앱 안의 잠금일 뿐 파일이 암호화되진 않아요. 이미 내보낸 파일은 숨겨지지 않아요.",
+            "서재 · ${copy.favorites} · 검색에서 자취를 감추고, 서재 패널의 「${copy.hidden}」에서 지문 · PIN으로만 열린다.\n" +
+                "앱 안의 잠금일 뿐 파일 자체를 암호화하진 않는다. 이미 내보낸 파일은 숨겨지지 않는다.",
+        ),
+        confirmLabel = copy.hide,
         inkButton = true,
         lead = { ProjectChip(m) },
         onConfirm = { app.settings.setHidden(m.id, true); nav.toLibrary() },
         onDismiss = { hiding = false },
     )
     if (deleting) ConfirmDialog(
-        title = "「${m.title}」${objParticle(m.title)} 지울까요?",
-        body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.\n남겨 두려면 먼저 「파일로 내보내기」로 저장하세요.",
-        confirmLabel = "영구히 지우기",
+        title = copy.say("「${m.title}」${objParticle(m.title)} 삭제할까요?", "「${m.title}」${objParticle(m.title)} 완전히 지울까?"),
+        body = copy.say(
+            "${copy.project} 안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 영구 삭제돼요. 되돌릴 수 없어요.\n남겨 두려면 먼저 「파일로 내보내기」로 저장하세요.",
+            "안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 사라지고, 다시 되돌릴 수 없다.\n남겨 두려면 먼저 「파일로 내보내기」로 저장해 두자.",
+        ),
+        confirmLabel = "영구 삭제",
         onConfirm = {
             val id = m.id
             nav.toLibrary()
@@ -298,6 +310,7 @@ private fun CategoriesDialog(store: app.civilight.pro.core.data.ProjectStore, pa
 @Composable
 internal fun ProjectFavoritesContent(key: ProjectFavoritesKey) {
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val store = rememberProjectStore(key.projectId)
     val meta by store.meta.collectAsState()
     val pages by store.pages.collectAsState()
@@ -306,19 +319,25 @@ internal fun ProjectFavoritesContent(key: ProjectFavoritesKey) {
     val groups = cats.mapNotNull { c -> favs.filter { it.kind == c.id }.sortedWith(compareBy(koreanCollator()) { it.title }).takeIf { it.isNotEmpty() }?.let { c to it } }
 
     Scaffold(
-        topBar = { CvTopBar(title = "즐겨찾기", navigation = ProjectNavButton(root = true)) },
+        topBar = { CvTopBar(title = copy.favorites, navigation = ProjectNavButton(root = true)) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
         Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             if (favs.isEmpty()) {
-                EmptyState("별을 붙인 문서가 없어요", "위키 문서 위 막대의 별을 누르면 여기에 분류별로 모여요. 분류 목록에서도 맨 앞에 놓여요.")
+                EmptyState(
+                    copy.say("${copy.favorites}한 문서가 없어요", "${copy.favorites}한 문서가 없군."),
+                    copy.say(
+                        "${copy.wiki} 문서 상단 바의 별을 누르면 여기에 분류별로 모여요. 분류 목록에서도 맨 앞에 놓여요.",
+                        "${copy.wiki} 문서 상단 바의 별을 누르면 여기에 분류별로 모인다. 분류 목록에서도 맨 앞에 놓인다.",
+                    ),
+                )
                 return@Box
             }
             LazyColumn(
                 Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
             ) {
-                item { MetaText("이 프로젝트에서 별을 붙인 문서 ${favs.size} · 분류별로", Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp)) }
+                item { MetaText("이 ${copy.project}에서 ${copy.favorites}한 문서 ${favs.size} · 분류별로", Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp)) }
                 groups.forEach { (c, list) ->
                     item(key = "h-${c.id}") {
                         Text(
@@ -341,7 +360,7 @@ internal fun ProjectFavoritesContent(key: ProjectFavoritesKey) {
                                 Text(p.title, style = MaterialTheme.typography.titleSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp))
                                 if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Icon(Icons.Filled.Star, contentDescription = "즐겨찾기", Modifier.size(18.dp), tint = Cv.colors.mark)
+                            Icon(Icons.Filled.Star, contentDescription = copy.favorites, Modifier.size(18.dp), tint = Cv.colors.mark)
                         }
                         SettingsDivider()
                     }

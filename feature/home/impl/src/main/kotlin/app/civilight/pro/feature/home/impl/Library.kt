@@ -80,6 +80,12 @@ import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.navigation.Navigator
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.gwaWa
+import app.civilight.pro.core.ui.iGa
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
@@ -124,6 +130,7 @@ internal fun continueChapter(meta: ProjectMeta?, chapters: List<Chapter>): Chapt
 internal fun LibraryContent() {
     val app = LocalAppContainer.current
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val allProjects by app.projects.projects.collectAsState()
     val settings by app.settings.settings.collectAsState()
@@ -156,7 +163,10 @@ internal fun LibraryContent() {
             busy = true
             runCatching { app.projects.importCvlt(uri) }
                 .onSuccess { meta -> app.settings.setLastProject(meta.id); nav.go(OverviewKey(meta.id)) }
-                .onFailure { snackbar.showSnackbar(it.message?.let { m -> "파일을 열지 못했어요: $m" } ?: "파일을 열지 못했어요") }
+                .onFailure {
+                    val fail = copy.say("파일을 열지 못했어요", "파일을 열지 못했다")
+                    snackbar.showSnackbar(it.message?.let { m -> "$fail: $m" } ?: copy.say("파일을 열지 못했어요", "파일을 열지 못했다."))
+                }
             busy = false
         }
     }
@@ -165,15 +175,15 @@ internal fun LibraryContent() {
         val id = projectId ?: return@rememberDocLauncher
         scope.launch {
             runCatching { app.projects.exportCvlt(id, uri) }
-                .onSuccess { snackbar.showSnackbar("파일로 내보냈어요") }
-                .onFailure { snackbar.showSnackbar("내보내지 못했어요. 다른 곳에 저장해 보세요.") }
+                .onSuccess { snackbar.showSnackbar(copy.say("파일로 내보냈어요", "파일로 내보냈다.")) }
+                .onFailure { snackbar.showSnackbar(copy.say("내보내지 못했어요. 다른 곳에 저장해 보세요.", "내보내지 못했다. 다른 곳에 저장해 보자.")) }
         }
     }
 
     fun archive(meta: ProjectMeta) {
         scope.launch {
             app.projects.setArchived(meta.id, true)
-            val r = snackbar.showSnackbar("「${meta.title}」${objParticle(meta.title)} 보관했어요", actionLabel = "되돌리기", duration = SnackbarDuration.Long)
+            val r = snackbar.showSnackbar(copy.say("「${meta.title}」${objParticle(meta.title)} ${copy.archive}했어요", "「${meta.title}」${objParticle(meta.title)} ${copy.archive}했다."), actionLabel = "되돌리기", duration = SnackbarDuration.Long)
             if (r == SnackbarResult.ActionPerformed) app.projects.setArchived(meta.id, false)
         }
     }
@@ -181,7 +191,7 @@ internal fun LibraryContent() {
     fun restore(meta: ProjectMeta) {
         scope.launch {
             app.projects.setArchived(meta.id, false)
-            snackbar.showSnackbar("「${meta.title}」${objParticle(meta.title)} 진행 중으로 옮겼어요")
+            snackbar.showSnackbar(copy.say("「${meta.title}」${objParticle(meta.title)} 진행 중으로 옮겼어요", "「${meta.title}」${objParticle(meta.title)} 진행 중으로 옮겼다."))
         }
     }
 
@@ -194,8 +204,8 @@ internal fun LibraryContent() {
 
     // 지금 보이는 책장(진행 중 또는 보관)과 머리.
     val list = if (tab == 0) active else archived
-    val sectionTitle = if (tab == 0) "진행 중" else "보관"
-    val sectionAction = if (tab == 0) "보관 ${archived.size}" else "진행 중 ${active.size}"
+    val sectionTitle = if (tab == 0) "진행 중" else copy.archive
+    val sectionAction = if (tab == 0) "${copy.archive} ${archived.size}" else "진행 중 ${active.size}"
     val toggleTab = { tab = 1 - tab }
     val shelfItem: @Composable (ProjectMeta, Modifier, Dp?) -> Unit = { meta, mod, w ->
         ShelfItem(
@@ -219,19 +229,27 @@ internal fun LibraryContent() {
         }
     }
     val emptyShelf: @Composable () -> Unit = {
+        val newLabel = "「새 ${copy.project}」".ro()
+        val archiveLabel = "「${copy.archive}」"
         if (tab == 0) EmptyState(
-            "진행 중인 프로젝트가 없어요",
-            "오른쪽 아래 「새 프로젝트」로 시작하거나, 「보관」에서 되돌리세요.",
+            copy.say("진행 중인 ${copy.project.iGa()} 없어요", "열어 둔 ${copy.project.iGa()} 없네."),
+            copy.say(
+                "오른쪽 아래 $newLabel 시작하거나, ${archiveLabel}에서 되돌려요.",
+                "오른쪽 아래 $newLabel 시작하거나, ${archiveLabel}에서 다시 꺼내 보자.",
+            ),
         ) else EmptyState(
-            "보관한 프로젝트가 없어요",
-            "다 쓴 프로젝트는 표지를 길게 눌러 「보관」으로 옮겨 둡니다. 지우지 않고 숨겨 두는 곳이에요.",
+            copy.say("${copy.archive}한 ${copy.project.iGa()} 없어요", "${copy.archive}한 ${copy.project.iGa()} 없군."),
+            copy.say(
+                "다 쓴 ${copy.project.eunNeun()} 표지를 길게 눌러 ${archiveLabel.ro()} 옮겨 둬요. 삭제하지 않고 치워 두는 곳이에요.",
+                "다 쓴 ${copy.project.eunNeun()} 표지를 길게 눌러 ${archiveLabel.ro()} 옮겨 두자. 삭제가 아니라 치워 두는 곳이다.",
+            ),
         )
     }
     val openRecent: (String?) -> Unit = { chapterId -> recent?.let { openProject(app, nav, it.id, chapterId) } }
 
     Scaffold(
         floatingActionButton = {
-            if (projects.isNotEmpty()) InkFab("새 프로젝트", { showNew = true }, Modifier.navigationBarsPadding())
+            if (projects.isNotEmpty()) InkFab("새 ${copy.project}", { showNew = true }, Modifier.navigationBarsPadding())
         },
         snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
@@ -267,7 +285,7 @@ internal fun LibraryContent() {
                                     busy = true
                                     runCatching { createSampleWorld(app) }
                                         .onSuccess { openProject(app, nav, it.id) }
-                                        .onFailure { snackbar.showSnackbar("예시 세계를 만들지 못했어요") }
+                                        .onFailure { snackbar.showSnackbar(copy.say("예시 세계를 만들지 못했어요", "예시 세계를 만들지 못했다.")) }
                                     busy = false
                                 }
                             },
@@ -352,7 +370,7 @@ internal fun LibraryContent() {
             scope.launch {
                 runCatching { app.projects.create(title, logline) }
                     .onSuccess { meta -> app.settings.setLastProject(meta.id); nav.go(OverviewKey(meta.id)) }
-                    .onFailure { snackbar.showSnackbar("프로젝트를 만들지 못했어요") }
+                    .onFailure { snackbar.showSnackbar(copy.say("${copy.project.eulReul()} 만들지 못했어요", "${copy.project.eulReul()} 만들지 못했다.")) }
             }
         },
     )
@@ -370,15 +388,18 @@ internal fun LibraryContent() {
 
     deleting?.let { meta ->
         ConfirmDialog(
-            title = "「${meta.title}」${objParticle(meta.title)} 지울까요?",
-            body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.\n남겨 두려면 먼저 표지를 길게 눌러 「파일로 내보내기」로 저장하세요.",
-            confirmLabel = "영구히 지우기",
+            title = copy.say("「${meta.title}」${objParticle(meta.title)} 삭제할까요?", "「${meta.title}」${objParticle(meta.title)} 완전히 지울까?"),
+            body = copy.say(
+                "${copy.project} 안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 영구 삭제돼요. 되돌릴 수 없어요.\n남겨 두려면 먼저 표지를 길게 눌러 「파일로 내보내기」로 저장하세요.",
+                "안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 사라지고, 다시 되돌릴 수 없다.\n남겨 두려면 먼저 표지를 길게 눌러 「파일로 내보내기」로 저장해 두자.",
+            ),
+            confirmLabel = "영구 삭제",
             onConfirm = {
                 scope.launch {
                     if (app.settings.settings.value.lastProjectId == meta.id) app.settings.setLastProject(null)
                     runCatching { app.projects.delete(meta.id) }
-                        .onSuccess { snackbar.showSnackbar("지웠어요") }
-                        .onFailure { snackbar.showSnackbar("지우지 못했어요") }
+                        .onSuccess { snackbar.showSnackbar(copy.say("삭제했어요", "지웠다.")) }
+                        .onFailure { snackbar.showSnackbar(copy.say("삭제하지 못했어요", "지우지 못했다.")) }
                 }
             },
             onDismiss = { deleting = null },
@@ -389,15 +410,20 @@ internal fun LibraryContent() {
 // ─────────────────────────── 처음 연 서재 ───────────────────────────
 @Composable
 private fun FirstRun(busy: Boolean, onNew: () -> Unit, onSample: () -> Unit) {
+    val copy = LocalAppCopy.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         EmptyState(
-            title = "첫 세계를 만들어 보세요",
-            body = "프로젝트 하나에 원고(장)와 인물 · 국가 · 세력 · 장소 · 용어 문서가 함께 들어갑니다.\n" +
-                "처음이라면 예시 세계 「유리등 항로」를 만들어 둘러봐도 좋아요. 다른 기기에서 내보낸 파일은 위의 「파일 열기」로 가져옵니다.",
+            title = copy.say("첫 세계를 만들어 보세요", "첫 세계를 만들어 보자."),
+            body = copy.say(
+                "${copy.project} 하나에 ${copy.manuscript}(장) · 인물 · 국가 · 세력 · 장소 · 용어 · 사건 문서가 함께 들어가요.\n" +
+                    "처음이라면 예시 세계 「유리등 항로」를 만들어 둘러봐도 좋아요. 다른 기기에서 내보낸 파일은 위의 「파일 열기」로 가져와요.",
+                "${copy.project} 하나에 ${copy.manuscript}(장) · 인물 · 국가 · 세력 · 장소 · 용어 · 사건 문서가 함께 들어간다.\n" +
+                    "처음이라면 예시 세계 「유리등 항로」를 만들어 둘러보자. 다른 기기에서 내보낸 파일은 위의 「파일 열기」로 가져온다.",
+            ),
             modifier = Modifier.widthIn(max = 520.dp),
             action = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onNew, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("새 프로젝트") }
+                    Button(onClick = onNew, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("새 ${copy.project}") }
                     OutlinedButton(onClick = onSample, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (busy) "만드는 중…" else "예시 세계 만들기")
                     }
@@ -422,23 +448,24 @@ private fun ProjectMenu(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (!meta.archived) DropdownMenuItem(
-            text = { Text(if (meta.favorite) "즐겨찾기 해제" else "즐겨찾기에 추가") },
+            text = { Text(if (meta.favorite) copy.favoriteRemove else copy.favoriteAdd) },
             leadingIcon = {
                 if (meta.favorite) Icon(Icons.Filled.Star, null, tint = Cv.colors.mark)
                 else Icon(Icons.Outlined.StarOutline, null, tint = Cv.colors.mark)
             },
             onClick = { onDismiss(); onFavorite() },
         )
-        DropdownMenuItem(text = { Text("이름 · 소개 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { onDismiss(); onRename() })
+        DropdownMenuItem(text = { Text("이름 · 소개 수정") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { onDismiss(); onRename() })
         DropdownMenuItem(text = { Text("파일로 내보내기") }, leadingIcon = { Icon(Icons.Outlined.IosShare, null) }, onClick = { onDismiss(); onExport() })
         if (!meta.archived) {
-            DropdownMenuItem(text = { Text("보관") }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { onDismiss(); onArchive() })
+            DropdownMenuItem(text = { Text(copy.archive) }, leadingIcon = { Icon(Icons.Outlined.Archive, null) }, onClick = { onDismiss(); onArchive() })
         } else {
             DropdownMenuItem(text = { Text("되돌리기") }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) }, onClick = { onDismiss(); onRestore() })
             DropdownMenuItem(
-                text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                 onClick = { onDismiss(); onDelete() },
             )
@@ -455,6 +482,7 @@ private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, log
     var logline by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val submit = { onCreate(title, logline) }
+    val copy = LocalAppCopy.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
         // 시트는 자기 창에 그려지므로 포커스 · 글쇠판도 시트 안에서.
         val keyboard = LocalSoftwareKeyboardController.current
@@ -471,7 +499,7 @@ private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, log
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("새 프로젝트", style = MaterialTheme.typography.titleLarge)
+            Text("새 ${copy.project}", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 value = title, onValueChange = { title = it },
                 label = { Text("제목") }, placeholder = { Text("예: 유리등 항로") },
@@ -502,7 +530,7 @@ internal fun RenameProjectDialog(meta: ProjectMeta, onDismiss: () -> Unit, onSav
     var logline by rememberSaveable(meta.id) { mutableStateOf(meta.logline) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("이름 · 소개 바꾸기") },
+        title = { Text("이름 · 소개 수정") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(title, { title = it }, label = { Text("제목") }, singleLine = true, modifier = Modifier.fillMaxWidth())

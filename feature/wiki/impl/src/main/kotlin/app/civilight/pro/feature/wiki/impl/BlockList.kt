@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.model.PageBlock
 
 /** 블록 메뉴에서 고른 것(화면이 처리: 사진 고르기 · 블록 넣기 판 · 지우기 확인). */
@@ -172,13 +173,14 @@ private fun BlockMenuItems(
     close: () -> Unit,
     onCommand: (BlockCommand) -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     val all = c.env.page.blocks
     val i = all.indexOfFirst { it.id == b.id }
     val t = b.shownType
     if (changeOpen) {
         for (to in listOf(PageBlock.Paragraph, PageBlock.Section, PageBlock.Subsection, PageBlock.Quote, PageBlock.Callout)) {
             DropdownMenuItem(
-                text = { Text(blockTypeName(to)) },
+                text = { Text(blockTypeName(to, copy)) },
                 leadingIcon = { Icon(blockTypeIcon(to), null) },
                 enabled = to != t,
                 onClick = { close(); c.env.draft.editBlock(b.id) { changeType(it, to) } },
@@ -187,7 +189,7 @@ private fun BlockMenuItems(
         return
     }
     if (locked && t != PageBlock.Node && t != PageBlock.Link) DropdownMenuItem(
-        text = { Text("이 블록 고치기") },
+        text = { Text("이 블록 편집") },
         leadingIcon = { Icon(Icons.Outlined.Edit, null) },
         onClick = {
             close()
@@ -197,13 +199,13 @@ private fun BlockMenuItems(
     )
     when (t) {
         PageBlock.Image -> {
-            DropdownMenuItem(text = { Text("사진 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) }, onClick = { close(); onCommand(BlockCommand.ReplacePhoto(b.id)) })
+            DropdownMenuItem(text = { Text("이미지 변경") }, leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) }, onClick = { close(); onCommand(BlockCommand.ReplacePhoto(b.id)) })
             DropdownMenuItem(text = { Text("다시 자르기") }, leadingIcon = { Icon(Icons.Outlined.Crop, null) }, onClick = { close(); onCommand(BlockCommand.Recrop(b.id)) })
         }
-        PageBlock.Node -> DropdownMenuItem(text = { Text("범위 바꾸기") }, leadingIcon = { Icon(Icons.Outlined.Hub, null) }, onClick = { close(); onCommand(BlockCommand.ChangeScope(b.id)) })
+        PageBlock.Node -> DropdownMenuItem(text = { Text("범위 변경") }, leadingIcon = { Icon(Icons.Outlined.Hub, null) }, onClick = { close(); onCommand(BlockCommand.ChangeScope(b.id)) })
         // 링크 줄은 글 블록으로 바꾸지 않는다(주소를 잃지 않게).
         PageBlock.Link -> Unit
-        else -> DropdownMenuItem(text = { Text("바꾸기") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = onChange)
+        else -> DropdownMenuItem(text = { Text("유형 변경") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = onChange)
     }
     val up = if (i >= 0) moveStep(all, i, up = true) else null
     val down = if (i >= 0) moveStep(all, i, up = false) else null
@@ -214,7 +216,7 @@ private fun BlockMenuItems(
     DropdownMenuItem(text = { Text("아래에 블록 넣기") }, leadingIcon = { Icon(Icons.Outlined.AddBox, null) }, onClick = { close(); onCommand(BlockCommand.InsertBelow(b.id)) })
     HorizontalDivider()
     DropdownMenuItem(
-        text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+        text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
         leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
         onClick = { close(); onCommand(BlockCommand.Delete(b.id)) },
     )

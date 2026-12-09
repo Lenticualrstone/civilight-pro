@@ -1,6 +1,7 @@
 package app.civilight.pro.feature.wiki.impl
 
 import app.civilight.pro.core.ui.AffiliationField
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.affiliationAllowed
 import app.civilight.pro.core.ui.affiliationLabel
 import app.civilight.pro.core.ui.affiliationOptions
@@ -106,8 +107,9 @@ internal class PageEnv(
 internal fun PageHeader(env: PageEnv) {
     val p = env.page
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     if (!env.editing) Row(
-        Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "머리 · 인포박스 고치기", onClick = it) } ?: Modifier),
+        Modifier.then(env.onEditHead?.let { Modifier.clickable(onClickLabel = "기본 정보 · 인포박스 편집", onClick = it) } ?: Modifier),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top,
     ) {
         // 프로필이 있을 때만 보인다(없으면 글만).
@@ -115,14 +117,14 @@ internal fun PageHeader(env: PageEnv) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // 사건: 제목 위에 때(금 — 장 번호와 같은 「번호 · 차례」 역할).
             if (p.isEvent) Text(
-                p.time.displayText() ?: "때 모름",
+                p.time.displayText() ?: copy.timeUnknown,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = if (p.time.displayText() != null) Cv.colors.mark else cs.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
                 // 즐겨찾기: 제목 옆 작은 금 별.
-                if (p.favorite) Icon(Icons.Filled.Star, "즐겨찾기", Modifier.padding(start = 6.dp).size(18.dp), tint = Cv.colors.mark)
+                if (p.favorite) Icon(Icons.Filled.Star, copy.favorites, Modifier.padding(start = 6.dp).size(18.dp), tint = Cv.colors.mark)
             }
             if (p.subtitle.isNotBlank()) Text(p.subtitle, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
             val aff = p.affiliation?.let { env.byId[it] }
@@ -138,7 +140,7 @@ internal fun PageHeader(env: PageEnv) {
                 ) {
                     Icon(CvIcons.category(env.categories.iconOf(aff.kind)), null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (p.isEvent) "속한 사건 " else "소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text(if (p.isEvent) "${copy.parentEvent} " else "소속 ", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     // 다른 문서 링크: 남보라 글자 + 밑줄.
                     Text(
                         aff.title,
@@ -236,6 +238,7 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
     val headLabel = if (headOnBand) Cv.colors.markOnBand else Cv.colors.mark
     val markLine = Cv.colors.markLine
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     var linkFor by remember { mutableStateOf<Int?>(null) }
 
     Surface(
@@ -269,7 +272,7 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
             }
             if (showHeader) Hairline()
             if (!env.editing) {
-                if (eventTime != null) InfoRowView(InfoField("때", eventTime), env, mark = true)
+                if (eventTime != null) InfoRowView(InfoField(copy.time, eventTime), env, mark = true)
                 visible.forEachIndexed { i, f ->
                     if (i > 0 || eventTime != null) Hairline(Modifier.padding(horizontal = 14.dp))
                     InfoRowView(f, env)
@@ -277,7 +280,8 @@ internal fun Infobox(env: PageEnv, modifier: Modifier = Modifier, showHeader: Bo
             } else {
                 if (p.isEvent) {
                     Text(
-                        "때 · ${eventTime ?: "때 모름"} — 위 「때」 칸을 따라갑니다",
+                        "${copy.time} · ${eventTime ?: copy.timeUnknown} — " +
+                            copy.say("위 「${copy.time}」 칸을 따라가요", "위 「${copy.time}」 칸을 따른다"),
                         style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     )
@@ -358,6 +362,7 @@ private fun InfoRowView(f: InfoField, env: PageEnv, mark: Boolean = false) {
 
 @Composable
 private fun InfoRowEdit(i: Int, f: InfoField, env: PageEnv, onLink: () -> Unit) {
+    val copy = LocalAppCopy.current
     val size = env.page.infobox.size
     val target = f.link?.let { env.byId[it] }
     var confirmRemove by remember { mutableStateOf(false) }
@@ -392,20 +397,20 @@ private fun InfoRowEdit(i: Int, f: InfoField, env: PageEnv, onLink: () -> Unit) 
         }
     }
     if (confirmRemove) ConfirmDialog(
-        title = "「${f.label.ifBlank { "항목 ${i + 1}" }}」 행을 지울까요?",
-        body = "인포박스에서 이 행이 사라집니다. 되돌릴 수 없습니다.",
-        confirm = "지우기",
+        title = "「${f.label.ifBlank { "항목 ${i + 1}" }}」 행을 " + copy.say("삭제할까요?", "지울까?"),
+        body = copy.say("인포박스에서 이 행이 사라져요. 되돌릴 수 없어요.", "인포박스에서 이 행이 사라진다. 되돌릴 수 없다."),
+        confirm = "삭제",
         onDismiss = { confirmRemove = false },
         onConfirm = { confirmRemove = false; env.draft.edit { p -> p.copy(infobox = p.infobox.filterIndexed { j, _ -> j != i }) } },
     )
 }
 
-/** 위로 · 아래로 · 지우기 버튼 묶음. */
+/** 위로 · 아래로 · 삭제 버튼 묶음. */
 @Composable
 private fun MoveRemoveButtons(what: String, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
     IconButton(onClick = onUp, enabled = canUp) { Icon(Icons.Outlined.KeyboardArrowUp, "$what 위로") }
     IconButton(onClick = onDown, enabled = canDown) { Icon(Icons.Outlined.KeyboardArrowDown, "$what 아래로") }
-    IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "$what 지우기") }
+    IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "$what 삭제") }
 }
 
 // ─────────────────────────── 각주 ───────────────────────────
@@ -416,12 +421,13 @@ internal fun Footnotes(env: PageEnv) {
     val notes = p.sortedFootnotes()
     if (!env.inline && notes.none { it.body.isNotBlank() }) return
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     var removeNote by remember { mutableStateOf<String?>(null) }
     removeNote?.let { id ->
         ConfirmDialog(
-            title = "각주 ${id}을(를) 지울까요?",
-            body = "각주 내용과 본문의 [$id] 표시가 함께 지워집니다. 되돌릴 수 없습니다.",
-            confirm = "지우기",
+            title = copy.say("각주 ${id}번을 삭제할까요?", "각주 ${id}번을 지울까?"),
+            body = copy.say("각주 내용과 본문의 [$id] 표시가 함께 삭제돼요. 되돌릴 수 없어요.", "각주 내용과 본문의 [$id] 표시가 함께 지워진다. 되돌릴 수 없다."),
+            confirm = "삭제",
             onDismiss = { removeNote = null },
             onConfirm = {
                 removeNote = null
@@ -454,7 +460,7 @@ internal fun Footnotes(env: PageEnv) {
                     label = { Text("각주 ${n.id}") }, modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { removeNote = n.id }) {
-                    Icon(Icons.Outlined.Delete, "각주 ${n.id} 지우기")
+                    Icon(Icons.Outlined.Delete, "각주 ${n.id} 삭제")
                 }
             }
         }
@@ -468,7 +474,10 @@ internal fun Footnotes(env: PageEnv) {
                 Text("각주 추가")
             }
             Text(
-                "본문을 쓰다가 글쇠판 위 「각주」를 누르면 커서 자리에 바로 넣습니다.",
+                copy.say(
+                    "본문을 쓰다가 키보드 위 「각주」를 누르면 커서 자리에 바로 넣어요.",
+                    "본문을 적다 키보드 위 「각주」를 누르면 커서 자리에 바로 꽂힌다.",
+                ),
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             )
         }
@@ -485,12 +494,16 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
     var adding by remember { mutableStateOf(false) }
     var removeRel by remember { mutableStateOf<Int?>(null) }
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     removeRel?.let { idx ->
         val name = p.relations.getOrNull(idx)?.let { env.byId[it.to]?.title }.orEmpty()
         ConfirmDialog(
-            title = "「$name」 관계를 지울까요?",
-            body = "이 문서와 「$name」 사이의 관계가 사라집니다(두 문서는 그대로). 되돌릴 수 없습니다.",
-            confirm = "지우기",
+            title = copy.say("「$name」 관계를 삭제할까요?", "「$name」 관계를 지울까?"),
+            body = copy.say(
+                "이 문서와 「$name」 사이의 관계가 사라져요(두 문서는 그대로). 되돌릴 수 없어요.",
+                "이 문서와 「$name」 사이의 관계가 사라진다. 두 문서는 그대로다. 되돌릴 수 없다.",
+            ),
+            confirm = "삭제",
             onDismiss = { removeRel = null },
             onConfirm = { removeRel = null; env.draft.edit { pg -> pg.copy(relations = pg.relations.filterIndexed { j, _ -> j != idx }) } },
         )
@@ -498,7 +511,7 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
 
     if (env.inline || out.isNotEmpty()) Column {
         Text("관계", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }.padding(bottom = 4.dp))
-        if (out.isEmpty()) Text("아직 이은 문서가 없습니다.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+        if (out.isEmpty()) Text(copy.say("아직 연결된 문서가 없어요.", "아직 연결된 문서가 없군."), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
         out.forEach { (i, r, target) ->
             Hairline()
             if (!env.inline) RelationRow(target.title, r.label) { env.open(target.id) }
@@ -512,7 +525,7 @@ internal fun Relations(env: PageEnv, incoming: List<IncomingRelation>) {
                     label = { Text("관계 이름") }, singleLine = true, modifier = Modifier.weight(0.55f),
                 )
                 IconButton(onClick = { removeRel = i }) {
-                    Icon(Icons.Outlined.Delete, "${target.title} 관계 지우기")
+                    Icon(Icons.Outlined.Delete, "${target.title} 관계 삭제")
                 }
             }
         }

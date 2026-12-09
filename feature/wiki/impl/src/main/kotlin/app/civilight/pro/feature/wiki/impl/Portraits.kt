@@ -39,7 +39,7 @@ internal fun HeaderPortrait(page: WikiPage, store: ProjectStore, size: Dp, onEdi
             contentDescription = if (onEdit != null) "프로필" else null,
             modifier = Modifier
                 .clip(CircleShape)
-                .then(if (onEdit != null) Modifier.clickable(role = Role.Button, onClickLabel = "프로필 바꾸기", onClick = onEdit) else Modifier),
+                .then(if (onEdit != null) Modifier.clickable(role = Role.Button, onClickLabel = "프로필 변경", onClick = onEdit) else Modifier),
         )
         if (onEdit != null) Box(
             Modifier
@@ -59,7 +59,7 @@ internal fun PortraitEditRow(page: WikiPage, store: ProjectStore, onEdit: () -> 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HeaderPortrait(page, store, 64.dp, onEdit)
         TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (page.portrait == null) "프로필 넣기 · 사진 또는 아이콘" else "프로필 바꾸기")
+            Text(if (page.portrait == null) "프로필 넣기 · 사진 또는 아이콘" else "프로필 변경")
         }
     }
 }

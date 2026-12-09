@@ -78,11 +78,11 @@ class ThemeRepository internal constructor(private val context: Context) {
     suspend fun import(uri: Uri): ThemeTokens = withContext(Io) {
         val text = context.contentResolver.openInputStream(uri)?.use { s ->
             val bytes = s.readNBytes(ThemeParser.MAX_BYTES + 1)
-            if (bytes.size > ThemeParser.MAX_BYTES) throw ThemeParser.InvalidTheme("파일이 너무 큽니다")
+            if (bytes.size > ThemeParser.MAX_BYTES) throw ThemeParser.InvalidTheme("파일이 너무 커요")
             bytes.toString(Charsets.UTF_8)
-        } ?: throw IOException("파일을 열 수 없습니다")
+        } ?: throw IOException("파일을 열 수 없어요")
         val parsed = ThemeParser.parse(text, builtin = false)
-        if (_themes.value.any { it.builtin && it.id == parsed.id }) throw ThemeParser.InvalidTheme("앱에 들어 있는 테마와 id가 같습니다")
+        if (_themes.value.any { it.builtin && it.id == parsed.id }) throw ThemeParser.InvalidTheme("앱에 들어 있는 테마와 id가 같아요")
         ProjectFolder.atomicWrite(File(userDir, "${parsed.id}.theme.json"), text)
         _themes.value = loadAll()
         parsed

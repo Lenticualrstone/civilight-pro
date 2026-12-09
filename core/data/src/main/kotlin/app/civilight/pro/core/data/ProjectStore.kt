@@ -506,7 +506,7 @@ class ProjectStore internal constructor(
      * - 쓰지 않게 된 옛 그림은 아직 지우지 않는다(정리 기능 없음).
      */
     suspend fun saveImage(bitmap: android.graphics.Bitmap, maxEdge: Int = MediaFiles.MAX_EDGE): String {
-        if (readOnly) throw java.io.IOException("읽기 전용 프로젝트입니다")
+        if (readOnly) throw java.io.IOException("읽기 전용이라 수정할 수 없어요")
         val bytes = withContext(Dispatchers.Default) { MediaFiles.encodeWebp(bitmap, maxEdge) }
         val rel = "${MediaFiles.DIR}/${MediaFiles.sha256(bytes)}.webp"
         withContext(Io) {

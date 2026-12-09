@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.designsystem.Hairline
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Category
@@ -88,19 +89,20 @@ internal fun EventChildren(env: PageEnv) {
     if (!env.page.isEvent) return
     val kids = childEvents(env.pages, env.page.id)
     if (kids.isEmpty()) return
-    EventList("이 사건에 속한 사건", kids, env)
+    EventList(LocalAppCopy.current.subEvents, kids, env)
 }
 
 /** 다른 문서 끝: 이 문서가 나오는 사건(때 순서). 없으면 그리지 않는다. */
 @Composable
 internal fun EventAppearances(env: PageEnv, events: List<WikiPage>) {
     if (env.page.isEvent || events.isEmpty()) return
-    EventList("이 문서가 나오는 사건", events, env)
+    EventList(LocalAppCopy.current.relatedEvents, events, env)
 }
 
 @Composable
 private fun EventList(title: String, events: List<WikiPage>, env: PageEnv) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     Column {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }.padding(bottom = 4.dp))
         events.forEach { e ->
@@ -115,7 +117,7 @@ private fun EventList(title: String, events: List<WikiPage>, env: PageEnv) {
             ) {
                 // 때 = 금(장 번호와 같은 「번호 · 차례」 역할).
                 Text(
-                    e.time.displayText() ?: "때 모름",
+                    e.time.displayText() ?: copy.timeUnknown,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = if (e.time?.year != null || e.time?.text?.isNotBlank() == true) Cv.colors.mark else cs.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,

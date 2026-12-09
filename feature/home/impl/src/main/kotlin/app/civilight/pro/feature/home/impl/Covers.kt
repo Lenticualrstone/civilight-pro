@@ -70,7 +70,7 @@ internal fun OverviewCover(meta: ProjectMeta, store: ProjectStore, editable: Boo
                 .fillMaxWidth()
                 .clip(shape)
                 .then(
-                    if (editable) Modifier.clickable(role = Role.Button, onClickLabel = "표지 바꾸기") { editing = true }
+                    if (editable) Modifier.clickable(role = Role.Button, onClickLabel = "표지 변경") { editing = true }
                     else Modifier,
                 ),
         )

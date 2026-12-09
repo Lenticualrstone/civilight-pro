@@ -57,10 +57,9 @@ import app.civilight.pro.core.designsystem.BackButton
 import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.WidthAware
-
-/** 격자 위 안내 한 줄(시안 appicon.py NOTE). */
-private const val NOTE = "홈 화면 아이콘과 앱 시작 화면이 함께 바뀌어요. 알림 아이콘은 그대로예요."
 
 /**
  * 설정 › 앱 아이콘. 참고안(research/app-icon-picker.md): 별도 화면 격자 · 원 마스크 · 아래 이름 · 바깥 테(Signal · DuckDuckGo),
@@ -72,6 +71,7 @@ internal fun AppIconContent() {
     val app = LocalAppContainer.current
     val nav = LocalNavigator.current
     val ctx = LocalContext.current
+    val copy = LocalAppCopy.current
     val settings by app.settings.settings.collectAsState()
     val current = AppIcons.byId(settings.appIcon)
 
@@ -109,8 +109,12 @@ internal fun AppIconContent() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    // 격자 위 안내 한 줄(시안 appicon.py NOTE).
                     Text(
-                        NOTE,
+                        copy.say(
+                            "홈 화면 아이콘과 앱 시작 화면이 함께 바뀌어요. 알림 아이콘은 그대로예요.",
+                            "홈 화면 아이콘과 시작 화면이 함께 바뀐다. 알림 아이콘은 그대로다.",
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
@@ -140,8 +144,8 @@ internal fun AppIconContent() {
         val target = AppIcons.byId(id)
         AlertDialog(
             onDismissRequest = { failedId = null },
-            title = { Text("아이콘을 바꾸지 못했어요") },
-            text = { Text("이전 아이콘으로 되돌렸어요. 잠시 뒤 다시 시도해 주세요.") },
+            title = { Text(copy.say("아이콘을 변경하지 못했어요", "아이콘을 바꾸지 못했다.")) },
+            text = { Text(copy.say("이전 아이콘으로 되돌렸어요. 잠시 뒤 다시 시도해 주세요.", "이전 아이콘으로 되돌려 두었다. 잠시 뒤 다시 해 보자.")) },
             confirmButton = { TextButton(onClick = { failedId = null; apply(target) }) { Text("다시 시도") } },
             dismissButton = { TextButton(onClick = { failedId = null }) { Text("닫기") } },
         )
@@ -198,17 +202,22 @@ private fun IconCell(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
 /** 바꾸기 전 확인: 미리보기 · 이름 · 앱이 닫힐 수 있음 · 런처에 따라 바로가기가 사라질 수 있음. */
 @Composable
 private fun ConfirmIconDialog(icon: AppIcon, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val copy = LocalAppCopy.current
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { AppIconImage(icon.id, Modifier.size(76.dp)) },
-        title = { Text("「${icon.label}」${withRo(icon.label).removePrefix(icon.label)} 바꿀까요?", textAlign = TextAlign.Center) },
+        title = { Text(copy.say("${"「${icon.label}」".ro()} 변경할까요?", "${"「${icon.label}」".ro()} 바꿀까?"), textAlign = TextAlign.Center) },
         text = {
             Text(
-                "홈 화면의 앱 아이콘과 시작 화면이 바뀌어요. 바꾸면 앱이 닫힐 수 있어요 — 다시 열면 새 아이콘으로 시작해요. " +
-                    "런처에 따라 홈 화면 바로가기가 사라지거나, 새 아이콘이 몇 초 뒤에 보일 수 있어요.",
+                copy.say(
+                    "홈 화면의 앱 아이콘과 시작 화면이 바뀌어요. 변경하면 앱이 닫힐 수 있어요 — 다시 열면 새 아이콘으로 시작해요. " +
+                        "런처에 따라 홈 화면 바로가기가 사라지거나, 새 아이콘이 몇 초 뒤에 보일 수 있어요.",
+                    "홈 화면의 앱 아이콘과 시작 화면이 바뀐다. 바꾸면 앱이 닫힐 수 있다 — 다시 열면 새 아이콘으로 시작한다. " +
+                        "런처에 따라 홈 화면 바로가기가 사라지거나, 새 아이콘이 몇 초 늦게 보일 수 있다.",
+                ),
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("바꾸기") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("변경") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     )
 }

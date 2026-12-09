@@ -66,6 +66,13 @@ import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.AuthResult
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.gwaWa
+import app.civilight.pro.core.ui.deviceSecure
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.eunNeun
+import app.civilight.pro.core.ui.iGa
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalProjectChrome
 import app.civilight.pro.core.ui.authenticateDevice
@@ -116,6 +123,7 @@ internal fun ProjectRow(meta: ProjectMeta, onOpen: () -> Unit, trailing: @Compos
 @Composable
 internal fun FavoritesContent() {
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val all by app.projects.projects.collectAsState()
@@ -124,12 +132,19 @@ internal fun FavoritesContent() {
     val list = all.filter { it.favorite && !it.archived && it.id !in hidden }.sortedByDescending { it.openedAt }
 
     Scaffold(
-        topBar = { CvTopBar(title = "즐겨찾기", subtitle = if (list.isNotEmpty()) "즐겨찾기한 프로젝트 ${list.size}" else null, navigation = panelButton()) },
+        topBar = { CvTopBar(title = copy.favorites, subtitle = if (list.isNotEmpty()) "${copy.favorites}한 ${copy.project} ${list.size}" else null, navigation = panelButton()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
         Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             if (list.isEmpty()) {
-                EmptyState("즐겨찾기한 프로젝트가 없어요", "서재에서 표지 아래 ⋮ › 「즐겨찾기에 추가」를 누르면 여기에 모여요. 서재 책장에서도 맨 앞에 놓여요.")
+                val add = "「${copy.favoriteAdd}」".eulReul()
+                EmptyState(
+                    copy.say("${copy.favorites}한 ${copy.project.iGa()} 없어요", "${copy.favorites}한 ${copy.project.iGa()} 없군."),
+                    copy.say(
+                        "서재에서 표지 아래 ⋮ › $add 누르면 여기에 모여요. 서재 책장에서도 맨 앞에 놓여요.",
+                        "서재에서 표지 아래 ⋮ › $add 누르면 여기에 모인다. 서재 책장에서도 맨 앞에 놓인다.",
+                    ),
+                )
                 return@Box
             }
             LazyColumn(
@@ -139,7 +154,7 @@ internal fun FavoritesContent() {
                 items(list, key = { it.id }) { meta ->
                     ProjectRow(meta, onOpen = { openProject(app, nav, meta.id) }) {
                         IconButton(onClick = { scope.launch { app.projects.setFavorite(meta.id, false) } }) {
-                            Icon(Icons.Filled.Star, contentDescription = "즐겨찾기 해제", tint = Cv.colors.mark)
+                            Icon(Icons.Filled.Star, contentDescription = copy.favoriteRemove, tint = Cv.colors.mark)
                         }
                     }
                 }
@@ -157,6 +172,7 @@ internal fun FavoritesContent() {
 @Composable
 internal fun HiddenContent() {
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val session = LocalHiddenSession.current
@@ -174,7 +190,16 @@ internal fun HiddenContent() {
         if (asking) return
         asking = true
         problem = null
-        authenticateDevice(a, "가린 항목 보기") { r ->
+        // 화면 잠금이 없는 기기: 안내를 여기서 말투에 맞춰 쓴다(core의 같은 안내 대신).
+        if (!deviceSecure(a)) {
+            asking = false
+            problem = copy.say(
+                "기기에 화면 잠금(PIN · 패턴 · 지문)이 없어요. 기기 설정에서 잠금을 켜야 ${copy.hidden.eulReul()} 열 수 있어요.",
+                "기기에 화면 잠금(PIN · 패턴 · 지문)이 걸려 있지 않군. 기기 설정에서 잠금을 먼저 켜야 ${copy.hidden.eulReul()} 열 수 있다.",
+            )
+            return
+        }
+        authenticateDevice(a, "${copy.hidden} 보기") { r ->
             asking = false
             when (r) {
                 AuthResult.Success -> session.unlock()
@@ -192,7 +217,7 @@ internal fun HiddenContent() {
     Scaffold(
         topBar = {
             CvTopBar(
-                title = "가린 항목",
+                title = copy.hidden,
                 navigation = panelButton(),
                 actions = {
                     if (session.unlocked) IconButton(onClick = { session.lock() }) { Icon(Icons.Outlined.Lock, contentDescription = "지금 잠그기") }
@@ -205,8 +230,8 @@ internal fun HiddenContent() {
         Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             if (!session.unlocked) {
                 EmptyState(
-                    title = "가린 항목이 잠겨 있어요",
-                    body = problem ?: "지문 · 얼굴 또는 기기 PIN · 패턴으로 열어요.",
+                    title = copy.say("${copy.hidden.iGa()} 잠겨 있어요", "${copy.hidden.iGa()} 잠겨 있다."),
+                    body = problem ?: copy.say("지문 · 얼굴 인증이나 기기 PIN · 패턴으로 잠금을 풀어요.", "지문 · 얼굴이나 기기 PIN · 패턴으로 봉인을 풀자."),
                     modifier = Modifier.align(Alignment.Center).widthIn(max = 520.dp),
                     action = {
                         Button(onClick = { ask() }, enabled = !asking, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -229,12 +254,22 @@ internal fun HiddenContent() {
                 ) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp), tint = Cv.colors.accent)
                     Text(
-                        "잠금이 풀려 있어요. 5분 동안 보거나 고치지 않으면 다시 잠겨요. 이 화면과 가린 프로젝트는 화면 캡처 · 최근 앱 미리보기에 나오지 않아요.",
+                        copy.say(
+                            "잠금이 풀려 있어요. 5분 동안 보거나 편집하지 않으면 다시 잠겨요. 이 화면과 ${copy.hiddenProject.eunNeun()} 화면 캡처 · 최근 앱 미리보기에 나오지 않아요.",
+                            "봉인이 풀려 있다. 5분간 손대지 않으면 다시 잠긴다. 이 화면과 ${copy.hiddenProject.eunNeun()} 화면 캡처 · 최근 앱 미리보기에 나오지 않는다.",
+                        ),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
                     )
                 }
                 if (list.isEmpty()) {
-                    EmptyState("가린 프로젝트가 없어요", "프로젝트 설정 › 「가리기」로 서재와 검색에서 숨기고 잠글 수 있어요.")
+                    val hideLabel = "「${copy.hide}」".ro()
+                    EmptyState(
+                        copy.say("${copy.hiddenProject.iGa()} 없어요", "${copy.hiddenProject.iGa()} 없군."),
+                        copy.say(
+                            "${copy.project} 설정 › $hideLabel 서재와 검색에서 숨기고 잠글 수 있어요.",
+                            "${copy.project} 설정 › $hideLabel 서재와 검색에서 숨기고 잠글 수 있다.",
+                        ),
+                    )
                     return@Column
                 }
                 LazyColumn(
@@ -249,11 +284,11 @@ internal fun HiddenContent() {
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text("열기") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
                                         onClick = { menu = false; openProject(app, nav, meta.id) })
-                                    DropdownMenuItem(text = { Text("가리기 풀기") }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
+                                    DropdownMenuItem(text = { Text(copy.unhide) }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
                                         onClick = { menu = false; unhiding = meta })
                                     HorizontalDivider()
                                     DropdownMenuItem(
-                                        text = { Text("지우기", color = MaterialTheme.colorScheme.error) },
+                                        text = { Text("삭제", color = MaterialTheme.colorScheme.error) },
                                         leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
                                         onClick = { menu = false; deleting = meta },
                                     )
@@ -269,28 +304,31 @@ internal fun HiddenContent() {
     // 풀기: 이미 지문 · PIN으로 연 목록 안이라 다시 묻지 않는다. 되돌릴 수 있는 일이라 먹 단추.
     unhiding?.let { meta ->
         ConfirmDialog(
-            title = "가리기를 풀까요?",
-            body = "서재 · 찾기에 다시 보이고, 지문 · PIN 없이 열려요.",
-            confirmLabel = "가리기 풀기",
+            title = copy.say("${copy.unhide.eulReul()} 할까요?", "${copy.unhide.eulReul()} 할까?"),
+            body = copy.say("서재 · 검색에 다시 나타나고 지문 · PIN 없이 열려요.", "다시 서재 · 검색에 드러나고 잠금 없이 바로 열린다."),
+            confirmLabel = copy.unhide,
             inkButton = true,
             lead = { ProjectChip(meta) },
             onConfirm = {
                 app.settings.setHidden(meta.id, false)
-                scope.launch { snackbar.showSnackbar("「${meta.title}」${objParticle(meta.title)} 서재로 되돌렸어요") }
+                scope.launch { snackbar.showSnackbar(copy.say("「${meta.title}」${objParticle(meta.title)} 서재로 되돌렸어요", "「${meta.title}」${objParticle(meta.title)} 서재로 되돌려 놓았다.")) }
             },
             onDismiss = { unhiding = null },
         )
     }
     deleting?.let { meta ->
         ConfirmDialog(
-            title = "「${meta.title}」${objParticle(meta.title)} 지울까요?",
-            body = "프로젝트 안의 원고와 위키 문서가 모두 영구히 지워집니다. 되돌릴 수 없어요.",
-            confirmLabel = "영구히 지우기",
+            title = copy.say("「${meta.title}」${objParticle(meta.title)} 삭제할까요?", "「${meta.title}」${objParticle(meta.title)} 완전히 지울까?"),
+            body = copy.say(
+                "${copy.project} 안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 영구 삭제돼요. 되돌릴 수 없어요.",
+                "안의 ${copy.manuscript.gwaWa()} ${copy.wiki} 문서가 모두 사라지고, 다시 되돌릴 수 없다.",
+            ),
+            confirmLabel = "영구 삭제",
             onConfirm = {
                 scope.launch {
                     runCatching { app.projects.delete(meta.id) }
-                        .onSuccess { app.settings.setHidden(meta.id, false); snackbar.showSnackbar("지웠어요") }
-                        .onFailure { snackbar.showSnackbar("지우지 못했어요") }
+                        .onSuccess { app.settings.setHidden(meta.id, false); snackbar.showSnackbar(copy.say("삭제했어요", "지웠다.")) }
+                        .onFailure { snackbar.showSnackbar(copy.say("삭제하지 못했어요", "지우지 못했다.")) }
                 }
             },
             onDismiss = { deleting = null },

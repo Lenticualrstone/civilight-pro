@@ -72,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.designsystem.Hairline
 import app.civilight.pro.core.designsystem.SerifFamily
 import app.civilight.pro.core.model.NodeMap
@@ -112,10 +114,13 @@ internal fun PageDraft.editBlocks(change: (List<PageBlock>) -> List<PageBlock>) 
 
 /** 콜아웃 종류마다 색 · 아이콘 · 이름. 색은 왼쪽 선과 아이콘에만. */
 @Composable
-internal fun calloutLook(kind: String?): Triple<Color, ImageVector, String> = when (kind) {
-    PageBlock.Warn -> Triple(Cv.colors.markLine, Icons.Outlined.ErrorOutline, "주의")
-    PageBlock.Todo -> Triple(Cv.colors.accent, Icons.Outlined.HelpOutline, "미정")
-    else -> Triple(Cv.colors.link, Icons.Outlined.Info, "메모")
+internal fun calloutLook(kind: String?): Triple<Color, ImageVector, String> {
+    val copy = LocalAppCopy.current
+    return when (kind) {
+        PageBlock.Warn -> Triple(Cv.colors.markLine, Icons.Outlined.ErrorOutline, copy.calloutWarn)
+        PageBlock.Todo -> Triple(Cv.colors.accent, Icons.Outlined.HelpOutline, copy.calloutOpen)
+        else -> Triple(Cv.colors.link, Icons.Outlined.Info, copy.calloutNote)
+    }
 }
 
 /** 블록 하나. 종류마다 읽기 모양 · 편집 모양. */
@@ -335,7 +340,7 @@ private fun CalloutBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions: 
                     // 표식(아이콘): 편집 중이면 누르면 막대 위에 종류 칸.
                     Box(
                         Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
-                            .then(if (editable) Modifier.clickable(role = Role.Button, onClickLabel = "콜아웃 종류 바꾸기") { c.editor.popup = Popup.CalloutKind(b.id) } else Modifier),
+                            .then(if (editable) Modifier.clickable(role = Role.Button, onClickLabel = "콜아웃 종류 변경") { c.editor.popup = Popup.CalloutKind(b.id) } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) { Icon(icon, kindName, tint = color, modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(4.dp))
@@ -348,7 +353,7 @@ private fun CalloutBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions: 
                         modifier = Modifier.weight(1f),
                     ) else Row(
                         Modifier.weight(1f).heightIn(min = 36.dp)
-                            .then(if (b.folded) Modifier.clickable(role = Role.Button, onClickLabel = if (open) "접기" else "펴기") { open = !open } else Modifier)
+                            .then(if (b.folded) Modifier.clickable(role = Role.Button, onClickLabel = if (open) "접기" else "펼치기") { open = !open } else Modifier)
                             .blockPress(actions),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -384,9 +389,9 @@ private fun ImageBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions: Bl
                     )
                 },
         ) {
-            if (img != null) Image(img, b.text.ifBlank { "그림" }, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
+            if (img != null) Image(img, b.text.ifBlank { "이미지" }, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
             else Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(cs.surfaceContainer), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Image, "그림을 찾을 수 없음", tint = cs.onSurfaceVariant)
+                Icon(Icons.Outlined.Image, "이미지를 찾을 수 없음", tint = cs.onSurfaceVariant)
             }
         }
         if (editable) BlockField(
@@ -405,8 +410,9 @@ private fun ImageBlock(b: PageBlock, c: BlockCtx, editable: Boolean, actions: Bl
 @Composable
 private fun NodeBlock(b: PageBlock, c: BlockCtx, actions: BlockActions, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
+    val copy = LocalAppCopy.current
     val view = remember(c.map, b.scope, b.target, c.env.page.id, c.env.byId) { nodeView(c.map, b, c.env.page.id, c.env.byId) }
-    val scopeName = when (b.scope) { PageBlock.ScopeNode -> "다른 노드 둘레"; PageBlock.ScopeView -> "노드 화면 전체"; else -> "이 문서 둘레" }
+    val scopeName = when (b.scope) { PageBlock.ScopeNode -> "다른 노드 둘레"; PageBlock.ScopeView -> "${copy.nodes} 전체"; else -> "이 문서 둘레" }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = cs.surface,
@@ -417,11 +423,12 @@ private fun NodeBlock(b: PageBlock, c: BlockCtx, actions: BlockActions, modifier
             Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Hub, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
-                Text("노드 · $scopeName", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("${copy.nodes} · $scopeName", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
             }
             if (view == null || view.nodes.isEmpty()) {
                 Text(
-                    if (b.scope == PageBlock.ScopeNode) "고른 노드를 찾을 수 없어요." else "노드 화면에 아직 이 문서가 없어요.",
+                    if (b.scope == PageBlock.ScopeNode) copy.say("선택한 노드를 찾을 수 없어요.", "선택한 노드가 보이지 않는군.")
+                    else copy.say("${copy.nodes}에 아직 이 문서가 없어요.", "${copy.nodes}에 아직 이 문서가 올라와 있지 않다."),
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
                 )
@@ -430,7 +437,7 @@ private fun NodeBlock(b: PageBlock, c: BlockCtx, actions: BlockActions, modifier
             TextButton(onClick = c.onOpenNodes, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("노드 화면에서 열기")
+                Text("${copy.nodes}에서 열기")
             }
         }
     }
@@ -519,7 +526,7 @@ internal fun ImageViewer(path: String, store: app.civilight.pro.core.data.Projec
     val img = rememberProjectImage(store, path)
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = "닫기", onClick = onDismiss), contentAlignment = Alignment.Center) {
-            if (img != null) Image(img, "크게 본 그림", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (img != null) Image(img, "이미지 크게 보기", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -536,13 +543,14 @@ internal fun blockTypeIcon(type: String): ImageVector = when (type) {
     else -> Icons.AutoMirrored.Outlined.Notes
 }
 
-internal fun blockTypeName(type: String): String = when (type) {
+/** 블록 종류 이름(화면용). 노드 블록은 용어 설정의 [AppCopy.nodes]. */
+internal fun blockTypeName(type: String, copy: AppCopy): String = when (type) {
     PageBlock.Section -> "섹션 제목"
     PageBlock.Subsection -> "소제목"
     PageBlock.Quote -> "인용"
     PageBlock.Callout -> "콜아웃"
     PageBlock.Image -> "이미지"
-    PageBlock.Node -> "노드"
-    PageBlock.Link -> "링크 줄"
+    PageBlock.Node -> copy.nodes
+    PageBlock.Link -> "링크"
     else -> "문단"
 }

@@ -279,7 +279,7 @@ fun SearchField(
         modifier = modifier.fillMaxWidth(),
         placeholder = { Text(placeholder) },
         leadingIcon = { Icon(CvIcons.Search, null) },
-        trailingIcon = if (value.isNotEmpty()) ({ IconButton(onClick = { onValueChange("") }) { Icon(CvIcons.Close, "지우기") } }) else null,
+        trailingIcon = if (value.isNotEmpty()) ({ IconButton(onClick = { onValueChange("") }) { Icon(CvIcons.Close, "검색어 삭제") } }) else null,
         singleLine = true,
         shape = RoundedCornerShape(999.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

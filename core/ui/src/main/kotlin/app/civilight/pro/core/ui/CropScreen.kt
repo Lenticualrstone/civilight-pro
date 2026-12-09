@@ -300,7 +300,7 @@ private fun CropCanvas(state: CropState, circle: Boolean, modifier: Modifier) {
                 }
             }
             .semantics {
-                contentDescription = "자르기 영역. ${shapeName} 틀 안이 저장됩니다. 두 손가락으로 확대하고 끌어서 옮기세요."
+                contentDescription = "자르기 영역. ${shapeName} 틀 안이 저장돼요. 두 손가락으로 확대하고 끌어서 옮기세요."
                 val step = { state.frameRect.width * 0.08f }
                 customActions = listOf(
                     CustomAccessibilityAction("확대") { state.zoomBy(1.2f); true },
@@ -346,7 +346,7 @@ private fun CropControls(state: CropState, modifier: Modifier) {
             onChange = { state.setZoomTo(it) },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { state.rotateQuarter(-1) }) { Icon(Icons.Outlined.RotateLeft, "왼쪽으로 90도 돌리기") }
+            IconButton(onClick = { state.rotateQuarter(-1) }) { Icon(Icons.Outlined.RotateLeft, "왼쪽 90도 회전") }
             Column(Modifier.weight(1f)) {
                 LabeledSlider(
                     label = "기울기",
@@ -356,18 +356,18 @@ private fun CropControls(state: CropState, modifier: Modifier) {
                     onChange = { state.setFineAngle(it) },
                 )
             }
-            IconButton(onClick = { state.rotateQuarter(1) }) { Icon(Icons.Outlined.RotateRight, "오른쪽으로 90도 돌리기") }
+            IconButton(onClick = { state.rotateQuarter(1) }) { Icon(Icons.Outlined.RotateRight, "오른쪽 90도 회전") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(
                 selected = adjust,
                 onClick = { adjust = !adjust },
-                label = { Text("다듬기") },
+                label = { Text("보정") },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null) },
                 modifier = Modifier.heightIn(min = 48.dp),
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { state.reset() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("원래대로") }
+            TextButton(onClick = { state.reset() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("초기화") }
         }
         if (adjust) {
             LabeledSlider(

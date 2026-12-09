@@ -221,7 +221,7 @@ private fun InputRow(
                 containerColor = Cv.colors.accent, contentColor = Cv.colors.onAccent,
                 disabledContainerColor = cs.surfaceContainer, disabledContentColor = cs.onSurfaceVariant,
             ),
-        ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (state.editing != null) "고친 내용 저장" else "보내기") }
+        ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (state.editing != null) "수정 내용 저장" else "보내기") }
     }
 }
 
@@ -260,7 +260,7 @@ private fun SpeakerButton(speakerId: String?, name: String?, switches: Int, onCl
             }
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "화자 바꾸기 (지금 ${name ?: NoName})" },
+            .semantics { contentDescription = "화자 변경 (지금 ${name ?: NoName})" },
         contentAlignment = Alignment.Center,
     ) { SpeakerAvatar(speakerId, name, size = 40.dp) }
 }

@@ -69,6 +69,9 @@ import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.iGa
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.PortraitView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,13 +102,14 @@ internal fun LibraryTools(onOpenFile: () -> Unit) {
 /** 큰 제목 「서재」 + 「진행 중 N · 보관 M」. */
 @Composable
 internal fun LibraryTitle(activeCount: Int, archivedCount: Int, modifier: Modifier = Modifier) {
+    val copy = LocalAppCopy.current
     Column(modifier) {
         Text(
             "서재",
             style = MaterialTheme.typography.headlineMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp),
             modifier = Modifier.semantics { heading() },
         )
-        if (activeCount + archivedCount > 0) MetaText("진행 중 $activeCount · 보관 $archivedCount")
+        if (activeCount + archivedCount > 0) MetaText("진행 중 $activeCount · ${copy.archive} $archivedCount")
     }
 }
 
@@ -196,6 +200,7 @@ internal fun ShelfItem(
     menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val copy = LocalAppCopy.current
     val sized = if (width != null) modifier.width(width) else modifier.fillMaxWidth()
     Box(sized) {
         Column(
@@ -217,7 +222,7 @@ internal fun ShelfItem(
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 // 즐겨찾기 = 제목 앞 작은 금 별(시안 12).
                 if (meta.favorite) Icon(
-                    Icons.Filled.Star, contentDescription = "즐겨찾기", tint = Cv.colors.mark,
+                    Icons.Filled.Star, contentDescription = copy.favorites, tint = Cv.colors.mark,
                     modifier = Modifier.padding(top = 7.dp).size(13.dp),
                 )
                 Text(
@@ -251,6 +256,7 @@ internal fun ShelfItem(
 @Composable
 internal fun ContinueHero(meta: ProjectMeta, pillar: Boolean, modifier: Modifier, onOpen: (chapterId: String?) -> Unit) {
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val store = remember(meta.id) { app.projects.open(meta.id) }
     val storeMeta by store.meta.collectAsState()
     val chapters by store.chapters.collectAsState()
@@ -267,14 +273,14 @@ internal fun ContinueHero(meta: ProjectMeta, pillar: Boolean, modifier: Modifier
     val m = storeMeta ?: meta
     // 다 읽기 전에는 「장이 없어요」라고 잘못 말하지 않게 비워 둔다.
     val amount = if (!loaded) "" else listOfNotNull(
-        chapters.count { !it.archived }.takeIf { it > 0 }?.let { "원고 ${it}장" },
-        pages.count { !it.archived }.takeIf { it > 0 }?.let { "위키 $it" },
+        chapters.count { !it.archived }.takeIf { it > 0 }?.let { "${copy.manuscript} ${it}장" },
+        pages.count { !it.archived }.takeIf { it > 0 }?.let { "${copy.wiki} $it" },
     ).joinToString(" · ")
     val metaLine = listOf(formatWhen(m.updatedAt), amount).filter { it.isNotBlank() }.joinToString(" · ")
     val hint = when {
         !loaded -> null
-        chapter == null -> "개요에서 새 장을 만드세요."
-        last == null -> "아직 비어 있어요. 첫 블록을 써 보세요."
+        chapter == null -> copy.say("개요에서 새 장을 만드세요.", "개요에서 새 장을 만들어 보자.")
+        last == null -> copy.say("아직 비어 있어요. 첫 블록을 써 보세요.", "아직 비어 있군. 첫 블록을 써 보자.")
         else -> null
     }
     // 읽는 중에 누르면 개요만 연다(장 id를 아직 모름).
@@ -303,7 +309,7 @@ internal fun ContinueHero(meta: ProjectMeta, pillar: Boolean, modifier: Modifier
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (loaded && chapter != null) WritingOrb(Modifier.semantics { contentDescription = "쓰는 중" })
                 Text(
-                    when { !loaded -> " "; chapter == null -> "장이 없어요"; else -> chapter.title },
+                    when { !loaded -> " "; chapter == null -> copy.say("장이 없어요", "장이 없군."); else -> chapter.title },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -394,10 +400,12 @@ private fun LastLine(block: Block, names: Map<String, String>, maxLines: Int) {
 @Composable
 internal fun EmptyHero(modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
+    val copy = LocalAppCopy.current
+    val newLabel = "「새 ${copy.project}」".ro()
     Box(modifier.border(1.dp, Cv.colors.hairline, shape).padding(18.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("이어 쓸 프로젝트가 없어요", style = MaterialTheme.typography.titleMedium)
-            Text("「새 프로젝트」로 시작하거나 보관에서 되돌리세요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(copy.say("이어 쓸 ${copy.project.iGa()} 없어요", "이어 쓸 ${copy.project.iGa()} 없군."), style = MaterialTheme.typography.titleMedium)
+            Text(copy.say("$newLabel 시작하거나 「${copy.archive}」에서 되돌려요.", "$newLabel 시작하거나 「${copy.archive}」에서 다시 꺼내 보자."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

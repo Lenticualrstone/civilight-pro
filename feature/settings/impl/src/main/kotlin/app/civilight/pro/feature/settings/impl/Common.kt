@@ -16,6 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.LocalAppCopy
 
 // ─────────────────────────── 알림 띠(스낵바) ───────────────────────────
 /**
@@ -36,14 +38,6 @@ internal fun SettingsSnackbarHost(state: SnackbarHostState, modifier: Modifier =
     }
 }
 
-// ─────────────────────────── 조사 ───────────────────────────
-/** 「(으)로」: 받침 없음 · ㄹ받침이면 「로」, 그 밖의 받침이면 「으로」. 한글이 아니면 「로」. */
-internal fun withRo(name: String): String {
-    val last = name.lastOrNull() ?: return name
-    val jong = if (last in '가'..'힣') (last.code - 0xAC00) % 28 else 0
-    return name + if (jong == 0 || jong == 8) "로" else "으로"
-}
-
 /** 오류 문구: 한글 이유가 있으면 그대로, 없으면(영어 시스템 문구 · null) [fallback]. */
 internal fun koreanReason(e: Throwable, fallback: String): String {
     val m = e.message?.trim().orEmpty()
@@ -53,19 +47,20 @@ internal fun koreanReason(e: Throwable, fallback: String): String {
 // ─────────────────────────── 오픈소스 라이선스 ───────────────────────────
 private data class License(val name: String, val license: String, val note: String)
 
-/** 앱이 쓰는 라이브러리와 각색한 자료. 정적 목록(새 의존성을 넣으면 여기에도 적는다). */
-private val Licenses = listOf(
-    License("AndroidX · Jetpack Compose · Material 3", "Apache License 2.0", "Google · 화면 그리기와 기본 부품"),
+/** 앱이 쓰는 라이브러리와 각색한 자료. 정적 목록(새 의존성을 넣으면 여기에도 적는다). 이름은 용어 설정을 따른다. */
+private fun licenses(copy: AppCopy) = listOf(
+    License("AndroidX · Jetpack Compose · Material 3", "Apache License 2.0", "Google · 앱 화면과 기본 버튼 · 메뉴"),
     License("Navigation 3 · core-splashscreen · Window · Adaptive", "Apache License 2.0", "Google · 화면 이동, 시작 화면, 접는 화면 대응"),
     License("Material Icons", "Apache License 2.0", "Google · 화면 아이콘"),
-    License("kotlinx.serialization · kotlinx.coroutines", "Apache License 2.0", "JetBrains · 파일 읽고 쓰기, 백그라운드 저장"),
-    License("Jetchat 샘플 (android/compose-samples)", "Apache License 2.0", "원고 편집기의 입력란을 각색"),
-    License("JSON Canvas 명세", "MIT License", "Obsidian · 노드 지도 저장 형식"),
-    License("Now in Android", "Apache License 2.0", "Google · 모듈 구조를 참고"),
+    License("kotlinx.serialization · kotlinx.coroutines", "Apache License 2.0", "JetBrains · 파일 저장과 불러오기"),
+    License("Jetchat 샘플 (android/compose-samples)", "Apache License 2.0", "${copy.manuscript} 편집기의 입력란을 각색"),
+    License("JSON Canvas 명세", "MIT License", "Obsidian · ${copy.nodes} 저장 형식"),
+    License("Now in Android", "Apache License 2.0", "Google · 앱 구조를 참고"),
 )
 
 @Composable
 internal fun LicensesDialog(onDismiss: () -> Unit) {
+    val copy = LocalAppCopy.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("오픈소스 라이선스") },
@@ -75,11 +70,14 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    "Civilight Pro는 아래 오픈소스와 공개 자료를 쓰거나 각색했습니다.",
+                    copy.say(
+                        "Civilight Pro는 아래 오픈소스와 공개 자료를 쓰거나 각색했어요.",
+                        "Civilight Pro는 아래 오픈소스와 공개 자료를 쓰거나 각색했다.",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Licenses.forEach { l ->
+                licenses(copy).forEach { l ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(l.name, style = MaterialTheme.typography.titleSmall)
                         Text(l.license, style = MaterialTheme.typography.bodyMedium)

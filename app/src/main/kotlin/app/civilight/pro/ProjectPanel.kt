@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.ro
 import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.NotesKey
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -104,6 +106,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
     val chapters by store.chapters.collectAsState()
     val pages by store.pages.collectAsState()
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val band = Cv.colors.band
     val onBand = Cv.colors.onBand
@@ -125,11 +128,11 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
             // 둥근 네모 버튼 셋(글자 없이 아이콘, 이름은 읽어 주기로).
             val fav = meta?.favorite == true
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanelSquare(Icons.Outlined.Home, "서재로", Modifier.weight(1f)) { nav { navigator.toLibrary() } }
-                PanelSquare(Icons.Outlined.Settings, "프로젝트 설정", Modifier.weight(1f)) { nav { navigator.go(ProjectSettingsKey(key.projectId)) } }
+                PanelSquare(Icons.Outlined.Home, copy.library.ro(), Modifier.weight(1f)) { nav { navigator.toLibrary() } }
+                PanelSquare(Icons.Outlined.Settings, "${copy.project} 설정", Modifier.weight(1f)) { nav { navigator.go(ProjectSettingsKey(key.projectId)) } }
                 PanelSquare(
                     if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    if (fav) "즐겨찾기 해제 (지금 켜짐)" else "즐겨찾기에 추가",
+                    if (fav) "${copy.favoriteRemove} (지금 켜짐)" else copy.favoriteAdd,
                     Modifier.weight(1f),
                     tint = if (fav) Cv.colors.markOnBand else null,
                     enabled = !readOnly && meta?.archived == false,
@@ -149,7 +152,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = Cv.colors.subtleOnBand)
-                Text("이 프로젝트에서 찾기", style = MaterialTheme.typography.bodyLarge, color = Cv.colors.onBandVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("이 ${copy.project} 검색", style = MaterialTheme.typography.bodyLarge, color = Cv.colors.onBandVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val dests = listOf(
                 Triple(Destination.Overview, Icons.Outlined.Dashboard, OverviewKey(key.projectId)),
@@ -158,10 +161,10 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                 Triple(Destination.Wiki, Icons.Outlined.Article, WikiKey(key.projectId)),
             )
             for ((d, icon, target) in dests) {
-                PanelItem(icon, d.label, selected = key.destination == d) { nav { navigator.switchTo(target) } }
+                PanelItem(icon, copy.label(d), selected = key.destination == d) { nav { navigator.switchTo(target) } }
             }
             val favCount = pages.count { it.favorite && !it.archived }
-            PanelItem(Icons.Outlined.StarOutline, "즐겨찾기", selected = key.destination == Destination.Favorites, trail = if (favCount > 0) "$favCount" else null) {
+            PanelItem(Icons.Outlined.StarOutline, copy.favorites, selected = key.destination == Destination.Favorites, trail = if (favCount > 0) "$favCount" else null) {
                 nav { navigator.switchTo(ProjectFavoritesKey(key.projectId)) }
             }
 
@@ -179,7 +182,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                 }
                 val docs = pages.filter { !it.archived }.sortedByDescending { it.updatedAt }.take(12)
                 if (docs.isNotEmpty()) {
-                    item { PanelLabel("최근 위키 문서") }
+                    item { PanelLabel("최근 ${copy.wiki} 문서") }
                     itemsIndexed(docs, key = { _, p -> "p" + p.id }) { _, p ->
                         val sel = (current as? PageKey)?.pageId == p.id
                         PanelDoc(p.title, sel) {
@@ -201,6 +204,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
 @Composable
 fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (String) -> Unit) {
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val projects by app.projects.projects.collectAsState()
     val settings by app.settings.settings.collectAsState()
     val hidden = settings.hiddenProjects.toSet()
@@ -221,18 +225,18 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 3.sp),
                     color = Cv.colors.markOnBand,
                 )
-                Text("서재", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
+                Text(copy.library, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
                 Spacer(Modifier.padding(top = 4.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
             }
-            PanelItem(Icons.Outlined.Home, "서재", selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
-            PanelItem(Icons.Outlined.StarOutline, "즐겨찾기", selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
+            PanelItem(Icons.Outlined.Home, copy.library, selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
+            PanelItem(Icons.Outlined.StarOutline, copy.favorites, selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
                 nav { navigator.toLibrary(); navigator.go(FavoritesKey) }
             }
-            PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, "조사 노트", selected = current == NotesKey) {
+            PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, copy.notes, selected = current == NotesKey) {
                 nav { navigator.toLibrary(); navigator.go(NotesKey) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
-            PanelItem(Icons.Outlined.Lock, "가린 항목", selected = current == HiddenKey) { nav { navigator.toLibrary(); navigator.go(HiddenKey) } }
+            PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toLibrary(); navigator.go(HiddenKey) } }
             Spacer(Modifier.weight(1f))
             PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
         }

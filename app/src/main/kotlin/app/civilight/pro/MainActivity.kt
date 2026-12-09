@@ -15,7 +15,9 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import app.civilight.pro.core.brand.AppIcons
 import app.civilight.pro.core.data.AppContainer
+import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.ShareToNote
+import app.civilight.pro.core.ui.ro
 import android.widget.Toast
 import kotlinx.coroutines.launch
 
@@ -74,7 +76,13 @@ class MainActivity : ComponentActivity() {
         container.scope.launch {
             val id = runCatching { ShareToNote.receive(ctx, container, shared) }.getOrNull()
             if (id != null) pendingNote = id
-            else Toast.makeText(ctx, "받은 내용을 메모로 만들지 못했어요", Toast.LENGTH_SHORT).show()
+            else {
+                // Composition 밖이라 지금 설정 값으로 문구를 만든다.
+                val s = container.settings.settings.value
+                val copy = AppCopy(s.terminology, s.voiceTone)
+                val msg = copy.say("공유받은 내용을 ${copy.memo.ro()} 담지 못했어요", "넘겨받은 내용을 ${copy.memo.ro()} 담지 못했군.")
+                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

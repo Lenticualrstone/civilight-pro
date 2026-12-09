@@ -103,6 +103,7 @@ fun PortraitEditorSheet(
     defaultIcon: String = if (use == PortraitUse.Profile) CategoryIcon.Person else CategoryIcon.Book,
 ) {
     val what = if (use == PortraitUse.Cover) "표지" else "프로필"
+    val copy = LocalAppCopy.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -132,7 +133,7 @@ fun PortraitEditorSheet(
         if (bmp == null) {
             android.util.Log.w("Civilight", "사진을 읽지 못함: $uri")
             picked = null
-            error = "사진을 열지 못했어요. 다른 사진을 골라 보세요."
+            error = copy.say("사진을 열지 못했어요. 다른 사진을 선택해 보세요.", "사진을 불러오지 못했군. 다른 사진을 골라 보자.")
         } else crop = CropState(bmp, use.outW, use.outH)
     }
 
@@ -157,7 +158,7 @@ fun PortraitEditorSheet(
                 }
             }.onFailure {
                 busy = false
-                error = "저장하지 못했어요. 저장 공간을 확인하고 다시 해 보세요."
+                error = copy.say("저장하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.", "저장에 실패했다. 남은 공간을 확인하고 다시 해 보자.")
             }
         }
     }
@@ -182,7 +183,10 @@ fun PortraitEditorSheet(
                         onDone = { finishCrop(shelfing) },
                         title = "표지 자르기 · 2/2 선반 표지 3:4",
                         doneLabel = "완료",
-                        hint = "서재 책장에 보일 세로 표지예요. 1에서 고른 자리의 가운데에 미리 놓았어요 — 그대로 두려면 「완료」만 누르세요.",
+                        hint = copy.say(
+                            "${copy.library} 책장에 보일 세로 표지예요. 1에서 선택한 자리의 가운데에 미리 놓았어요. 그대로 두려면 「완료」만 누르세요.",
+                            "${copy.library} 책장에 보일 세로 표지. 1에서 고른 자리 가운데에 미리 놓아 두었다. 그대로 둘 거면 「완료」만 누르면 된다.",
+                        ),
                     )
                     return@Box
                 }
@@ -199,7 +203,10 @@ fun PortraitEditorSheet(
                         onDone = { finishCrop(cropping) },
                         title = if (cover) "표지 자르기 · 1/2 넓은 표지 16:9" else "사진 자르기",
                         doneLabel = if (cover) "다음" else "완료",
-                        hint = if (cover) "개요 머리에 보일 넓은 표지예요. 틀을 끌어 옮기고, 두 손가락으로 확대하세요." else null,
+                        hint = if (cover) copy.say(
+                            "개요 상단에 보일 넓은 표지예요. 틀을 끌어 옮기고, 두 손가락으로 확대하세요.",
+                            "개요 상단에 보일 넓은 표지. 틀을 끌어 옮기고, 두 손가락으로 확대해 보자.",
+                        ) else null,
                     )
                     return@Box
                 }
@@ -238,8 +245,14 @@ fun PortraitEditorSheet(
                                 )
                                 Spacer(Modifier.height(16.dp))
                                 Text(
-                                    if (use == PortraitUse.Cover) "사진을 고르면 넓은 표지(16:9), 이어서 선반 표지(3:4) 순서로 자르고 밝기 · 대비를 다듬어요."
-                                    else "사진을 고르면 원 안에 맞춰 자르고 밝기 · 대비를 다듬을 수 있어요.",
+                                    if (use == PortraitUse.Cover) copy.say(
+                                        "사진을 선택하면 넓은 표지(16:9), 이어서 선반 표지(3:4) 순서로 자르고 밝기 · 대비를 보정해요.",
+                                        "사진을 고르면 넓은 표지(16:9), 이어서 선반 표지(3:4) 순으로 자르고 밝기 · 대비를 보정한다.",
+                                    )
+                                    else copy.say(
+                                        "사진을 선택하면 원 안에 맞춰 자르고 밝기 · 대비를 보정할 수 있어요.",
+                                        "사진을 고르면 원 안에 맞춰 자르고 밝기 · 대비를 보정할 수 있다.",
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -255,7 +268,7 @@ fun PortraitEditorSheet(
                                 ) {
                                     Icon(Icons.Outlined.PhotoLibrary, null)
                                     Spacer(Modifier.size(8.dp))
-                                    Text(if (busy) "사진 여는 중…" else if (current?.image != null) "다른 사진 고르기" else "사진 고르기")
+                                    Text(if (busy) "사진 여는 중…" else if (current?.image != null) "다른 사진 선택" else "사진 선택")
                                 }
                             } else {
                                 PortraitView(
@@ -289,7 +302,7 @@ fun PortraitEditorSheet(
                             if (current != null) TextButton(
                                 onClick = { confirmClear = true },
                                 modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text("지우기 · 기본 모양으로") }
+                            ) { Text("삭제 · 기본 모양으로") }
                             Spacer(Modifier.height(16.dp))
                         }
                     }
@@ -299,9 +312,16 @@ fun PortraitEditorSheet(
 
         if (confirmClear) AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("${what}을 지울까요?") },
-            text = { Text("사진이나 아이콘 대신 이름 첫 글자가 보입니다. 사진을 다시 쓰려면 다시 골라 잘라야 해요.") },
-            confirmButton = { TextButton(onClick = { confirmClear = false; onSave(null) }) { Text("지우기") } },
+            title = { Text(copy.say("${what.eulReul()} 삭제할까요?", "${what.eulReul()} 지울까?")) },
+            text = {
+                Text(
+                    copy.say(
+                        "사진이나 아이콘 대신 이름 첫 글자가 보여요. 사진을 다시 쓰려면 다시 선택해 잘라야 해요.",
+                        "사진이나 아이콘 대신 이름 첫 글자가 보인다. 사진을 다시 쓰려면 다시 골라 잘라야 한다.",
+                    ),
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmClear = false; onSave(null) }) { Text("삭제") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("그대로 두기") } },
         )
     }

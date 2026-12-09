@@ -331,7 +331,7 @@ internal fun BlockField(
                         if (!sel.collapsed) {
                             for (m in Mark.entries) {
                                 val on = WikiText.hasMark(tfv.text, sel.min, sel.max, m)
-                                item(key = "fmt-${m.name}", label = if (on) "${m.label()} 풀기" else m.label()) {
+                                item(key = "fmt-${m.name}", label = if (on) "${m.label()} 해제" else m.label()) {
                                     val (t, a, b) = WikiText.toggleMark(tfv.text, sel.min, sel.max, m)
                                     accept(TextFieldValue(t, TextRange(a, b)))
                                     close()

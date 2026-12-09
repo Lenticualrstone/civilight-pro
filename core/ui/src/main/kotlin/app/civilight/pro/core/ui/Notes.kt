@@ -76,6 +76,7 @@ class SentLabel(val text: String, val open: Boolean)
 fun rememberSentLabel(sent: SentTo?): SentLabel? {
     sent ?: return null
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val settings by app.settings.settings.collectAsState()
     val projects by app.projects.projects.collectAsState()
     val hidden = sent.projectId in settings.hiddenProjects
@@ -85,9 +86,9 @@ fun rememberSentLabel(sent: SentTo?): SentLabel? {
     val page = pages?.firstOrNull { it.id == sent.pageId }
     val day = noteWhen(sent.at)
     return if (meta != null && page != null) {
-        val kind = meta.categories.firstOrNull { it.id == page.kind }?.name ?: "위키"
+        val kind = meta.categories.firstOrNull { it.id == page.kind }?.name ?: copy.wiki
         SentLabel("「${meta.title}」 $kind 문서로 보냄 · $day", open = true)
-    } else SentLabel("프로젝트로 보냄 · $day", open = false)
+    } else SentLabel("${copy.project.ro()} 보냄 · $day", open = false)
 }
 
 /**
@@ -98,6 +99,7 @@ fun rememberSentLabel(sent: SentTo?): SentLabel? {
 @Composable
 fun SendNoteSheet(noteId: String, noteTitle: String, onDismiss: () -> Unit, onSent: (projectId: String, pageId: String) -> Unit) {
     val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
     val settings by app.settings.settings.collectAsState()
     val all by app.projects.projects.collectAsState()
     val projects = remember(all, settings.hiddenProjects) {
@@ -117,9 +119,14 @@ fun SendNoteSheet(noteId: String, noteTitle: String, onDismiss: () -> Unit, onSe
             Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("프로젝트로 보내기", style = MaterialTheme.typography.titleLarge)
+            Text("${copy.project.ro()} 보내기", style = MaterialTheme.typography.titleLarge)
             if (projects.isEmpty()) {
-                Text("보낼 수 있는 프로젝트가 없어요. 서재에서 프로젝트를 먼저 만드세요.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Text(
+                    copy.say(
+                        "보낼 수 있는 ${copy.project.iGa()} 없어요. ${copy.library}에서 ${copy.project.eulReul()} 먼저 만드세요.",
+                        "보낼 ${copy.project.iGa()} 없군. ${copy.library}에서 먼저 하나 만들어 보자.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("닫기") }
                 return@Column
             }
@@ -131,8 +138,8 @@ fun SendNoteSheet(noteId: String, noteTitle: String, onDismiss: () -> Unit, onSe
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .background(if (on) Cv.colors.accentContainer else cs.surface, RoundedCornerShape(12.dp))
-                            .clickable(role = Role.RadioButton, onClickLabel = "${p.title} 고르기") {
-                                // 다른 프로젝트에는 고른 사용자 분류가 없을 수 있어 기본(용어)으로 되돌린다.
+                            .clickable(role = Role.RadioButton, onClickLabel = "${p.title} 선택") {
+                                // 다른 프로젝트에는 선택한 사용자 분류가 없을 수 있어 기본(용어)으로 되돌린다.
                                 if (pick != p.id) kind = Category.Term
                                 pick = p.id
                             }
@@ -149,14 +156,17 @@ fun SendNoteSheet(noteId: String, noteTitle: String, onDismiss: () -> Unit, onSe
                     }
                 }
             }
-            Text("무엇으로 넣을까요", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            Text(copy.say("어떤 분류로 보낼까요?", "어떤 분류로 보낼까?"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
             KindCapsule(categories = categories, allowChapter = false, selected = kind, onSelect = { kind = it }, onAddCategory = null)
             val kindName = categories.firstOrNull { it.id == kind }?.name ?: "문서"
             Text(
-                "「$noteTitle」이(가) 그 프로젝트의 $kindName 문서로 복사돼요. 조사 노트의 메모는 그대로 남아요.",
+                copy.say(
+                    "${"「$noteTitle」".iGa()} 그 ${copy.project}의 $kindName 문서로 복사돼요. ${copy.notes}의 ${copy.memo.eunNeun()} 그대로 남아요.",
+                    "${"「$noteTitle」".iGa()} 그 ${copy.project}의 $kindName 문서로 복사된다. ${copy.notes}의 ${copy.memo.eunNeun()} 그대로 남는다.",
+                ),
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             )
-            if (failed) Text("보내지 못했어요. 다시 해 보세요.", style = MaterialTheme.typography.bodySmall, color = cs.error)
+            if (failed) Text(copy.say("보내지 못했어요. 다시 시도해 주세요.", "보내지 못했다. 다시 해 보자."), style = MaterialTheme.typography.bodySmall, color = cs.error)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("취소") }
                 Button(

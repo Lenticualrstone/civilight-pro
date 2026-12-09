@@ -100,7 +100,11 @@ import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ProjectNavButton
+import app.civilight.pro.core.ui.eulReul
+import app.civilight.pro.core.ui.iGa
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
@@ -118,6 +122,7 @@ import kotlinx.coroutines.launch
 internal fun OverviewContent(key: OverviewKey) {
     val store = rememberProjectStore(key.projectId)
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val scope = rememberCoroutineScope()
     val meta by store.meta.collectAsState()
     val loaded by store.loaded.collectAsState()
@@ -172,7 +177,13 @@ internal fun OverviewContent(key: OverviewKey) {
                 .imePadding(),
         ) {
             if (m == null) {
-                if (loaded) EmptyState("프로젝트를 열 수 없어요", "파일이 손상되었거나 지워졌을 수 있어요. 서재로 돌아가 다른 프로젝트를 고르세요.")
+                if (loaded) EmptyState(
+                    copy.say("${copy.project.eulReul()} 열 수 없어요", "${copy.project.eulReul()} 열 수 없군."),
+                    copy.say(
+                        "파일이 손상되었거나 삭제되었을 수 있어요. 서재로 돌아가 다른 ${copy.project.eulReul()} 선택하세요.",
+                        "파일이 손상되었거나 지워졌을지도 모른다. 서재로 돌아가 다른 ${copy.project.eulReul()} 골라 보자.",
+                    ),
+                )
                 return@Box
             }
             val openHit: (ProjectStore.SearchHit) -> Unit = { h ->
@@ -198,7 +209,7 @@ internal fun OverviewContent(key: OverviewKey) {
                         SearchField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = "이 프로젝트에서 찾기 · 이름·본문",
+                            placeholder = "이 ${copy.project} 검색 · 이름 · 본문",
                             modifier = Modifier.padding(top = 16.dp, bottom = 12.dp).focusRequester(searchFocus),
                         )
                     }
@@ -206,7 +217,7 @@ internal fun OverviewContent(key: OverviewKey) {
                         OverviewContinue(store, m, chapters, pages, readOnly, wide, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { k -> nav.go(k) }
                     }
                     body(
-                        m, hits, query, pages, chapters, store, readOnly, columns = if (wide) 2 else 1, openHit = openHit,
+                        m, hits, query, pages, chapters, store, readOnly, columns = if (wide) 2 else 1, copy = copy, openHit = openHit,
                         onSnack = { scope.launch { snackbar.showSnackbar(it) } },
                     )
                 }
@@ -220,9 +231,14 @@ internal fun OverviewContent(key: OverviewKey) {
         val n = pages.count { it.kind == legacy?.id }
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("「사건」이 기본 분류가 되었어요") },
+            title = { Text(copy.say("「사건」이 기본 분류가 되었어요", "「사건」이 기본 분류가 되었다.")) },
             text = {
-                Text("직접 만든 「사건」 분류에 문서가 ${n}개 있어요. 기본 「사건」으로 옮기면 사건 분류 페이지(연표)에 때 순서로 놓이고, 비게 된 분류는 지워집니다. 문서 내용은 그대로예요. 연도는 옮긴 뒤 문서마다 적어 주세요.")
+                Text(
+                    copy.say(
+                        "직접 만든 「사건」 분류에 문서가 ${n}개 있어요. 기본 「사건」으로 옮기면 사건 분류 페이지(${copy.timeline})에 ${copy.time} 순서로 놓이고, 비게 된 분류는 삭제돼요. 문서 내용은 그대로예요. 연도는 옮긴 뒤 문서마다 적어 주세요.",
+                        "직접 만든 「사건」 분류에 문서가 ${n}개 있다. 기본 「사건」으로 옮기면 사건 분류 페이지(${copy.timeline})에 ${copy.time} 순서로 놓이고, 비게 된 분류는 삭제된다. 문서 내용은 그대로다. 연도는 옮긴 뒤 문서마다 적어 두자.",
+                    ),
+                )
             },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { store.resolveLegacyEvents(move = true) }) { Text("옮기기") } },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { store.resolveLegacyEvents(move = false) }) { Text("그대로 두기") } },
@@ -244,7 +260,7 @@ internal fun OverviewContent(key: OverviewKey) {
         onSave = { name, icon ->
             addingFromSheet = false
             store.addCategory(name, icon)
-            scope.launch { snackbar.showSnackbar("「$name」 분류를 만들었어요") }
+            scope.launch { snackbar.showSnackbar(copy.say("「$name」 분류를 만들었어요", "「$name」 분류를 만들었다.")) }
             showNew = true
         },
         onDelete = {},
@@ -261,6 +277,7 @@ private fun LazyListScope.body(
     store: ProjectStore,
     readOnly: Boolean,
     columns: Int,
+    copy: AppCopy,
     openHit: (ProjectStore.SearchHit) -> Unit,
     onSnack: (String) -> Unit,
 ) {
@@ -268,10 +285,16 @@ private fun LazyListScope.body(
         val list = hits
         when {
             list == null -> item(key = "searching") {
-                Text("찾는 중…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                Text("검색 중…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
             list.isEmpty() -> item(key = "nohit") {
-                EmptyState("「${query.trim()}」에 맞는 문서가 없어요", "이름이나 본문의 다른 낱말로 찾아보세요. 보관한 문서는 찾지 않아요.")
+                EmptyState(
+                    copy.say("「${query.trim()}」에 맞는 문서가 없어요", "「${query.trim()}」에 걸리는 문서가 없군."),
+                    copy.say(
+                        "이름이나 본문의 다른 단어로 검색해 보세요. ${copy.archive}한 문서는 검색하지 않아요.",
+                        "이름이나 본문의 다른 단어로 다시 찾아보자. ${copy.archive}한 문서는 검색에서 빠진다.",
+                    ),
+                )
             }
             else -> items(list, key = { "hit-${it.kind}-${it.id}" }) { h ->
                 SearchHitRow(h, pages, meta.categories) { openHit(h) }
@@ -301,7 +324,7 @@ private fun ProjectTitle(meta: ProjectMeta, editable: Boolean, onSave: (title: S
             editable = editable,
             style = MaterialTheme.typography.headlineMedium,
             placeholder = "제목",
-            editLabel = "제목 고치기",
+            editLabel = "제목 수정",
             onCommit = { t -> if (t.isNotBlank() && t.trim() != meta.title) onSave(t, meta.logline) },
         )
         InlineEdit(
@@ -309,7 +332,7 @@ private fun ProjectTitle(meta: ProjectMeta, editable: Boolean, onSave: (title: S
             editable = editable,
             style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
             placeholder = "한 줄 소개 쓰기",
-            editLabel = "한 줄 소개 고치기",
+            editLabel = "한 줄 소개 수정",
             onCommit = { l -> if (l.trim() != meta.logline) onSave(meta.title, l) },
         )
     }
@@ -407,11 +430,15 @@ private fun InlineEditField(
 
 @Composable
 private fun ReadOnlyNotice(modifier: Modifier = Modifier) {
+    val copy = LocalAppCopy.current
     CvCard(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "이 앱보다 새 형식으로 만든 파일이라 읽기만 할 수 있어요. 앱을 업데이트하면 고칠 수 있어요.",
+                copy.say(
+                    "이 앱보다 새 형식으로 만든 파일이라 읽기만 할 수 있어요. 앱을 업데이트하면 편집할 수 있어요.",
+                    "이 앱보다 새 형식으로 만든 파일이라 읽기만 할 수 있다. 앱을 업데이트하면 편집할 수 있다.",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -430,6 +457,7 @@ private fun OverviewContinue(
     modifier: Modifier,
     go: (androidx.navigation3.runtime.NavKey) -> Unit,
 ) {
+    val copy = LocalAppCopy.current
     val chapter = continueChapter(meta, chapters)
     val flow: StateFlow<List<Block>> = remember(store, chapter?.id) {
         chapter?.let { store.blocks(it.id) } ?: MutableStateFlow(emptyList())
@@ -444,14 +472,14 @@ private fun OverviewContinue(
     val onAction: () -> Unit
     when {
         chapter == null -> {
-            label = "원고가 비어 있어요"
+            label = copy.say("${copy.manuscript.iGa()} 비어 있어요", "${copy.manuscript.iGa()} 비어 있군.")
             body = null
             action = if (readOnly) null else "첫 장 쓰기"
             onAction = { go(ChapterKey(meta.id, store.createChapter("").id)) }
         }
         blocks.isEmpty() -> {
             label = "시작하기 · ${chapter.title}"
-            body = "인물 · 국가 · 세력 · 장소 · 용어는 오른쪽 아래 「+ 새 문서」"
+            body = "인물 · 국가 · 세력 · 장소 · 용어 · 사건은 오른쪽 아래 「+ 새 문서」"
             action = "첫 장 쓰기"
             onAction = { go(ChapterKey(meta.id, chapter.id)) }
         }
@@ -490,12 +518,13 @@ private fun OverviewContinue(
 // ─────────────────────────── 찾은 결과 ───────────────────────────
 @Composable
 private fun SearchHitRow(h: ProjectStore.SearchHit, pages: List<WikiPage>, categories: List<Category>, onClick: () -> Unit) {
+    val copy = LocalAppCopy.current
     val page = if (h.kind == ProjectStore.SearchHit.Kind.Page) pages.firstOrNull { it.id == h.id } else null
-    val catName = page?.let { p -> categories.firstOrNull { it.id == p.kind }?.name } ?: "위키"
+    val catName = page?.let { p -> categories.firstOrNull { it.id == p.kind }?.name } ?: copy.wiki
     val sub = when (h.kind) {
-        ProjectStore.SearchHit.Kind.Page -> listOf("위키 · $catName", h.snippet).filter { it.isNotBlank() }.joinToString(" · ")
-        ProjectStore.SearchHit.Kind.Chapter -> "원고 · 장 제목"
-        ProjectStore.SearchHit.Kind.Block -> "원고 · ${h.snippet}"
+        ProjectStore.SearchHit.Kind.Page -> listOf("${copy.wiki} · $catName", h.snippet).filter { it.isNotBlank() }.joinToString(" · ")
+        ProjectStore.SearchHit.Kind.Chapter -> "${copy.manuscript} · 장 제목"
+        ProjectStore.SearchHit.Kind.Block -> "${copy.manuscript} · ${h.snippet}"
     }
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp, horizontal = 4.dp),
@@ -522,6 +551,7 @@ private fun CategoryList(
     onSnack: (String) -> Unit,
 ) {
     val nav = LocalNavigator.current
+    val copy = LocalAppCopy.current
     val map by store.map.collectAsState()
     var adding by rememberSaveable { mutableStateOf(false) }
     var managing by remember { mutableStateOf<Category?>(null) }
@@ -537,7 +567,7 @@ private fun CategoryList(
     val rows = buildList<@Composable () -> Unit> {
         add {
             CatRow(
-                title = "원고",
+                title = copy.manuscript,
                 supporting = if (liveChapters.isEmpty()) "아직 없음" else "장 ${liveChapters.size} · 블록 ${liveChapters.sumOf { it.order.size }}",
                 icon = Icons.Outlined.EditNote,
                 onClick = { nav.switchTo(ManuscriptKey(meta.id)) },
@@ -557,8 +587,8 @@ private fun CategoryList(
         }
         add {
             CatRow(
-                title = "노드",
-                supporting = if (nodes == 0) "문서를 관계도로 봅니다" else "노드 $nodes · 연결 $edges",
+                title = copy.nodes,
+                supporting = if (nodes == 0) copy.say("문서 사이의 관계를 한눈에 봐요", "문서 사이의 관계를 한눈에 엮어 보자.") else "노드 $nodes · 연결 $edges",
                 icon = Icons.Outlined.AccountTree,
                 onClick = { nav.switchTo(NodesKey(meta.id)) },
             )
@@ -566,7 +596,7 @@ private fun CategoryList(
         if (!readOnly) add {
             CatRow(
                 title = "분류 추가",
-                supporting = "종족 · 사건 · 물건처럼 이 세계에 필요한 분류",
+                supporting = "종족 · 물건 · 마법처럼 이 세계에 필요한 분류",
                 icon = Icons.Outlined.Add,
                 chevron = false,
                 onClick = { adding = true },
@@ -585,8 +615,9 @@ private fun CategoryList(
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Box(Modifier.weight(1f)) {
                 CatRow(
-                    title = "보관한 문서",
-                    supporting = if (archivedCount == 0) "없음 · 숨긴 장 · 위키 문서가 여기 모여요" else "${archivedCount}개 · 숨긴 장 · 위키 문서",
+                    title = "${copy.archive}한 문서",
+                    supporting = if (archivedCount == 0) copy.say("없음 · ${copy.archive}한 장 · ${copy.wiki} 문서가 여기 모여요", "없음 · ${copy.archive}한 장 · ${copy.wiki} 문서가 여기 모인다")
+                    else "${archivedCount}개 · 장 · ${copy.wiki} 문서",
                     icon = Icons.Outlined.Inventory2,
                     onClick = { nav.go(ArchiveKey(meta.id)) },
                 )
@@ -599,7 +630,7 @@ private fun CategoryList(
         initial = null,
         canDelete = false,
         onDismiss = { adding = false },
-        onSave = { name, icon -> adding = false; store.addCategory(name, icon); onSnack("「$name」 분류를 만들었어요") },
+        onSave = { name, icon -> adding = false; store.addCategory(name, icon); onSnack(copy.say("「$name」 분류를 만들었어요", "「$name」 분류를 만들었다.")) },
         onDelete = {},
     )
     managing?.let { c ->
@@ -614,10 +645,10 @@ private fun CategoryList(
     }
     removing?.let { c ->
         ConfirmDialog(
-            title = "「${c.name}」 분류를 지울까요?",
-            body = "비어 있는 분류라 이름과 아이콘만 지워집니다.",
-            confirmLabel = "지우기",
-            onConfirm = { if (!store.removeCategory(c.id)) onSnack("문서가 있는 분류는 지울 수 없어요") },
+            title = copy.say("「${c.name}」 분류를 삭제할까요?", "「${c.name}」 분류를 지울까?"),
+            body = copy.say("비어 있는 분류라 이름과 아이콘만 삭제돼요.", "비어 있는 분류라 이름과 아이콘만 사라진다."),
+            confirmLabel = "삭제",
+            onConfirm = { if (!store.removeCategory(c.id)) onSnack(copy.say("문서가 있는 분류는 삭제할 수 없어요", "문서가 있는 분류는 지울 수 없다.")) },
             onDismiss = { removing = null },
         )
     }
@@ -641,7 +672,7 @@ private fun CatRow(
                     role = Role.Button,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                    onLongClickLabel = if (onLongClick != null) "분류 이름 바꾸기 · 지우기" else null,
+                    onLongClickLabel = if (onLongClick != null) "분류 이름 변경 · 삭제" else null,
                 )
                 .heightIn(min = 60.dp)
                 .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -665,7 +696,7 @@ private fun CatRow(
 // ─────────────────────────── 분류 추가 · 고치기 ───────────────────────────
 private val IconNames = mapOf(
     CategoryIcon.Person to "사람", CategoryIcon.Flag to "깃발", CategoryIcon.Shield to "방패", CategoryIcon.Pin to "장소 핀",
-    CategoryIcon.Book to "책", CategoryIcon.Generic to "꼬리표", "star" to "별", "event" to "달력", "pets" to "발자국", "diamond" to "보석",
+    CategoryIcon.Book to "책", CategoryIcon.Generic to "태그", "star" to "별", "event" to "달력", "pets" to "발자국", "diamond" to "보석",
 )
 
 @Composable
@@ -679,9 +710,10 @@ internal fun CategoryDialog(
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var icon by rememberSaveable { mutableStateOf(initial?.icon ?: CategoryIcon.Generic) }
     val focus = remember { FocusRequester() }
+    val copy = LocalAppCopy.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "분류 추가" else "분류 고치기") },
+        title = { Text(if (initial == null) "분류 추가" else "분류 편집") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
@@ -699,11 +731,14 @@ internal fun CategoryDialog(
                     }
                 }
                 if (initial != null && !canDelete) Text(
-                    "문서가 있는 분류는 지울 수 없어요(보관한 문서 포함). 문서를 먼저 지우면 분류도 지울 수 있어요.",
+                    copy.say(
+                        "문서가 있는 분류는 삭제할 수 없어요(${copy.archive}한 문서 포함). 문서를 먼저 삭제하면 분류도 삭제할 수 있어요.",
+                        "문서가 있는 분류는 지울 수 없다(${copy.archive}한 문서 포함). 문서를 먼저 지우면 분류도 지울 수 있다.",
+                    ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (initial != null && canDelete) TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("분류 지우기", color = MaterialTheme.colorScheme.error)
+                    Text("분류 삭제", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
