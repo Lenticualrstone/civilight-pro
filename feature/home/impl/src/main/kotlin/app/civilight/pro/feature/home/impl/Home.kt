@@ -109,10 +109,8 @@ import app.civilight.pro.core.effects.backdrop.FrostStrength
 import app.civilight.pro.core.effects.backdrop.frostSource
 import app.civilight.pro.core.effects.backdrop.frostedPanel
 import app.civilight.pro.core.effects.backdrop.rememberFrostCapture
-import app.civilight.pro.core.effects.card.DevelopFrameStage
 import app.civilight.pro.core.effects.card.rememberDevelopFrameState
 import app.civilight.pro.core.effects.hourglass.HourglassLayout
-import app.civilight.pro.core.effects.hourglass.HourglassStage
 import app.civilight.pro.core.effects.hourglass.lerp
 import app.civilight.pro.core.effects.hourglass.rememberHourglassStageState
 import app.civilight.pro.core.effects.input.rememberDeviceTilt
@@ -121,6 +119,7 @@ import app.civilight.pro.core.effects.melt.HomeOpenMelt
 import app.civilight.pro.core.effects.melt.HomeOpenMeltState
 import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
 import app.civilight.pro.core.effects.melt.HomeStageView
+import app.civilight.pro.core.effects.melt.HomeStage as MeltHomeStage
 import app.civilight.pro.core.effects.melt.rememberHomeOpenMeltState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -449,7 +448,7 @@ private fun HomeStageScreen(
     }
 }
 
-/** 무대 — 홈 보기에 따라 모래시계 또는 현상 액자(액자가 아직 없는 기기 · 빌드면 효과 쪽이 대체 그림). */
+/** 무대 — 홈 보기에 따라 모래시계 또는 현상 액자(core:effects `HomeStage`, 셰이더가 없는 기기면 효과 쪽이 대체 그림). */
 @Composable
 private fun HomeStage(
     modifier: Modifier,
@@ -465,26 +464,26 @@ private fun HomeStage(
     hourglass: app.civilight.pro.core.effects.hourglass.HourglassStageState,
     frame: app.civilight.pro.core.effects.card.DevelopFrameState,
 ) {
-    if (view == HomeView.Frame) {
-        val i0 = floor(pos).toInt()
-        val a = rememberCoverImage(items.getOrNull(i0))
-        val b = rememberCoverImage(items.getOrNull(i0 + 1))
-        DevelopFrameStage(
-            modifier = modifier,
-            cover = a,
-            colors = colors,
-            tilt = tilt,
-            quality = quality,
-            lit = lit > 0.5f,
-            reducedMotion = still,
-            state = frame,
-            layout = layout,
-            coverNext = b,
-            coverMix = (pos - i0).coerceIn(0f, 1f),
-        )
-    } else {
-        HourglassStage(modifier, colors, tilt, quality, lit, still, hourglass, layout)
-    }
+    // 두 보기가 한 무대를 나눠 써서, 보기를 바꾸면 효과 쪽이 「녹아 다시 굳음」으로 넘어간다. 표지는 늘 읽어 둔다(보기를 바꾸며 녹는 동안에도 액자에 그림이 남게).
+    val frameView = view == HomeView.Frame
+    val i0 = floor(pos).toInt()
+    val a = rememberCoverImage(items.getOrNull(i0))
+    val b = rememberCoverImage(items.getOrNull(i0 + 1))
+    MeltHomeStage(
+        view = if (frameView) HomeStageView.Frame else HomeStageView.Hourglass,
+        modifier = modifier,
+        colors = colors,
+        tilt = tilt,
+        quality = quality,
+        lit = lit,
+        reducedMotion = still,
+        hourglass = hourglass,
+        frame = frame,
+        layout = layout,
+        cover = a,
+        coverNext = b,
+        coverMix = (pos - i0).coerceIn(0f, 1f),
+    )
 }
 
 /** 현상 액자에 넣을 표지 그림(선반 3:4가 있으면 그것). */
