@@ -15,16 +15,22 @@ import app.civilight.pro.core.effects.EffectsDebug
  * 아직 아무도 재지 않았으면 이어받는 쪽은 사용자 설정의 한 칸 아래로 시작한다([StageLadder.inheritedStep]).
  */
 internal object StageShare {
-    /** 자리 잡은 칸(사다리 index). null = 아직 안 잼. */
+    /** 자리 잡은 칸(사다리 index). null = 아직 안 잼. 앱을 새로 시작하면 비어 있다. */
     val settled = mutableStateOf<Int?>(null)
+    /** [settled]를 잰 맥락. 같은 맥락이면 재는 무대가 다음에 들어올 때 그 칸에서 시작한다([StageLadder.leadStartStep]). */
+    var context: StageContext? = null; private set
 
-    /** [drawnPx] = 그 무대가 마지막으로 그린 오프스크린 픽셀 수. 작은 무대는 칸을 올리지 못한다([StageLadder.mayPublish]). */
-    fun publish(step: Int, tier: StageTier, tag: String, drawnPx: Int): Boolean {
-        if (!StageLadder.mayPublish(step, settled.value, drawnPx, tier.density)) {
+    /**
+     * [drawnPx] = 그 무대가 마지막으로 그린 오프스크린 픽셀 수. 작은 무대는 칸을 올리지 못한다([StageLadder.mayPublish]).
+     * 맥락이 다른 기억은 없는 것으로 친다. 발열로 내린 칸도 같은 길로 기억한다.
+     */
+    fun publish(step: Int, tier: StageTier, tag: String, drawnPx: Int, ctx: StageContext): Boolean {
+        val cur = if (context == ctx) settled.value else null
+        if (!StageLadder.mayPublish(step, cur, drawnPx, tier.density)) {
             EffectsDebug.sharedTier.value = "$tag ${tier.label}는 작은 무대라 나눠 주지 않음 · 지금 ${settled.value?.let { "${it + 1}단계" } ?: "아직 없음"}"
             return false
         }
-        settled.value = step
+        settled.value = step; context = ctx
         EffectsDebug.sharedTier.value = "$tag → ${tier.label}"
         return true
     }

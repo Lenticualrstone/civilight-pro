@@ -117,4 +117,23 @@ class StageLadderTest {
         assertTrue(StageLadder.mayPublish(3, 1, preview, .67f))
         assertTrue(StageLadder.mayPublish(1, 1, 0, 1f))
     }
+
+    /** 다시 들어올 때: 같은 맥락이면 자리 잡은 칸(발열로 내린 칸 포함)부터, 맥락이 바뀌거나 기억이 없으면 설정 칸부터. */
+    @Test
+    fun leadStartsFromRememberedStepInSameContext() {
+        val n = StageLadder.ladder(60).size
+        val cover = StageContext(EffectQuality.High, 60, StageContext.screenKey(411, 960))
+        assertEquals(0, StageLadder.leadStartStep(EffectQuality.High, null, null, cover, n))           // 앱 새로 시작
+        assertEquals(2, StageLadder.leadStartStep(EffectQuality.High, 2, cover, cover, n))             // 같은 맥락 → 기억한 칸
+        assertEquals(4, StageLadder.leadStartStep(EffectQuality.High, 4, cover, cover, n))             // 발열로 내린 맨 아래도
+        assertEquals(2, StageLadder.leadStartStep(EffectQuality.High, 2, cover, cover.copy(screenKey = StageContext.screenKey(960, 411)), n))   // 돌려도 같은 화면
+        val unfold = cover.copy(screenKey = StageContext.screenKey(933, 704))
+        assertEquals(0, StageLadder.leadStartStep(EffectQuality.High, 2, cover, unfold, n))            // 커버 → 펼침: 다시 올려 봄
+        val medium = cover.copy(user = EffectQuality.Medium)
+        assertEquals(1, StageLadder.leadStartStep(EffectQuality.Medium, 2, cover, medium, n))          // 품질 바꿈: 설정 칸
+        assertEquals(0, StageLadder.leadStartStep(EffectQuality.High, 2, cover, cover.copy(stageFps = 120), StageLadder.ladder(120).size))
+        // 설정 칸보다 높이 시작하지 않음
+        val low = cover.copy(user = EffectQuality.Low)
+        assertEquals(3, StageLadder.leadStartStep(EffectQuality.Low, 1, low, low, n))
+    }
 }

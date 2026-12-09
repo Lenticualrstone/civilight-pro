@@ -56,6 +56,18 @@ internal object StageLadder {
         EffectQuality.Low -> DENSITY.lastIndex
     }
 
+    /**
+     * 재는 무대(홈 등)의 시작 칸. 같은 맥락([StageContext] = 사용자 품질 · 평소 주사율 · 화면 크기)에서 자리 잡은 칸이
+     * 기억돼 있으면 그 칸에서 시작한다(다시 들어올 때마다 높은 칸부터 재며 끊기지 않게 — 재기는 계속하되 내려가기만).
+     * 맥락이 다르거나(품질을 바꿈 · 커버 ↔ 펼침) 기억이 없으면(앱을 새로 시작) 사용자 설정 칸에서 다시 올려 본다.
+     * 사용자 설정 칸보다 높이 시작하지는 않는다.
+     */
+    fun leadStartStep(user: EffectQuality, remembered: Int?, rememberedIn: StageContext?, now: StageContext, size: Int): Int {
+        val start = startStep(user)
+        val step = if (remembered != null && rememberedIn == now) max(remembered, start) else start
+        return step.coerceIn(0, size - 1)
+    }
+
     /** 이어받는 칸: 무대가 잰 칸([settled])이 있으면 그것, 아직 없으면 시작 칸의 한 칸 아래(보수적). */
     fun inheritedStep(settled: Int?, user: EffectQuality, size: Int): Int =
         (settled ?: (startStep(user) + 1)).coerceIn(0, size - 1)
@@ -99,6 +111,13 @@ internal object StageLadder {
         var s = min(screenDensity, density)
         if (budget > 0f) s = min(s, sqrt(budget / max(1f, wDp * hDp)))
         return s
+    }
+}
+
+/** 자리 잡은 칸을 다시 쓸 수 있는 맥락. [screenKey]는 화면 크기(dp, 돌려도 같게 짧은 변 · 긴 변). */
+internal data class StageContext(val user: EffectQuality, val stageFps: Int, val screenKey: Long) {
+    companion object {
+        fun screenKey(wDp: Int, hDp: Int): Long = minOf(wDp, hDp).toLong() * 100_000L + maxOf(wDp, hDp)
     }
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
@@ -90,7 +91,8 @@ internal enum class StageRole {
  *   가운데값이 화면 주사율 · 목표 fps로 정한 기대 간격의 1.2배를 넘으면 한 칸 내리고 다시 잰다.
  *   맨 아래에서도 넘으면 그 칸 그대로 계속 돈다(정지 그림 없음). 자리 잡으면 [StageShare]에 나눠 준다.
  * - 발열: 재는 무대가 도는 동안 10초마다 [ThermalWatch]를 읽어 0.85 이상이면 한 칸, 0.95 이상이면 맨 아래로 내린다.
- * 사용자 설정값은 바꾸지 않고, 올리지도 않는다(화면을 나갔다 오면 시작 칸부터 다시 잼).
+ * 사용자 설정값은 바꾸지 않고, 올리지도 않는다. 다시 들어오면 같은 맥락에서 자리 잡은 칸부터 재고(내려가기만),
+ * 사용자 품질 · 평소 주사율 · 화면 크기가 바뀌었거나 앱을 새로 시작했을 때만 설정 칸에서 다시 올려 본다.
  */
 @Stable
 internal class StageClock(ladder: List<StageTier>, step: Int) {
@@ -116,14 +118,26 @@ internal class StageClock(ladder: List<StageTier>, step: Int) {
 internal fun rememberInheritedTier(quality: EffectQuality): StageTier {
     val stageFps = LocalEffectsPacing.current.stageFps
     val ladder = remember(stageFps) { StageLadder.ladder(stageFps) }
-    return ladder[startOrInherited(StageRole.Follow, quality, ladder.size)]
+    return ladder[startOrInherited(StageRole.Follow, quality, ladder.size, null)]
+}
+
+/** 지금 맥락(사용자 품질 · 평소 주사율 · 화면 크기). 커버 ↔ 펼침이면 바뀐다. */
+@Composable
+private fun rememberStageContext(quality: EffectQuality, stageFps: Int): StageContext {
+    val conf = LocalConfiguration.current
+    val key = StageContext.screenKey(conf.screenWidthDp, conf.screenHeightDp)
+    return remember(quality, stageFps, key) { StageContext(quality, stageFps, key) }
 }
 
 @Composable
-private fun startOrInherited(role: StageRole, quality: EffectQuality, size: Int): Int {
+private fun startOrInherited(role: StageRole, quality: EffectQuality, size: Int, ctx: StageContext?): Int {
     val auto = EffectsDebug.autoDowngrade.value
-    val step = if (role == StageRole.Lead || !auto) StageLadder.startStep(quality)
-    else StageLadder.inheritedStep(StageShare.settled.value, quality, size)
+    val step = when {
+        !auto -> StageLadder.startStep(quality)
+        role == StageRole.Lead && ctx != null -> StageLadder.leadStartStep(quality, StageShare.settled.value, StageShare.context, ctx, size)
+        role == StageRole.Lead -> StageLadder.startStep(quality)
+        else -> StageLadder.inheritedStep(StageShare.settled.value, quality, size)
+    }
     return step.coerceIn(0, size - 1)
 }
 
@@ -144,15 +158,17 @@ internal fun rememberStageClock(
 ): StageClock {
     val stageFps = LocalEffectsPacing.current.stageFps
     val ladder = remember(stageFps) { StageLadder.ladder(stageFps) }
-    val start = startOrInherited(role, quality, ladder.size)
+    val ctx = rememberStageContext(quality, stageFps)
+    val start = startOrInherited(role, quality, ladder.size, ctx)
     val clock = remember { StageClock(ladder, start) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val started by lifecycle.currentStateAsState()
     val view = LocalView.current
     val context = LocalContext.current
     val auto = EffectsDebug.autoDowngrade.value
-    // 시작 칸: 품질 · 사다리(평소 주사율) · 디버그 자동 내리기가 바뀌면 처음부터. 이어받는 시계는 나눠 쓰는 칸이 바뀔 때마다.
-    LaunchedEffect(quality, ladder, auto, if (role == StageRole.Lead) Unit else start) { clock.ladder = ladder; clock.step = start }
+    // 시작 칸: 맥락(품질 · 평소 주사율 · 화면 크기) · 디버그 자동 내리기가 바뀌면 다시 정한다 — 재는 무대는 이때만 올려 본다.
+    // 들어올 때는 같은 맥락에서 자리 잡은 칸부터([StageLadder.leadStartStep]). 이어받는 시계는 나눠 쓰는 칸이 바뀔 때마다.
+    LaunchedEffect(ctx, ladder, auto, if (role == StageRole.Lead) Unit else start) { clock.ladder = ladder; clock.step = start }
     val go = running && started.isAtLeast(Lifecycle.State.STARTED)
     clock.go = go
     clock.fpsOverride = fps
@@ -173,7 +189,7 @@ internal fun rememberStageClock(
                     val ns = StageLadder.thermalStep(step, r.value, lad.size)
                     EffectsDebug.thermal.value = "열 여유 ${if (r.value.isFinite()) "%.2f".format(r.value) else "읽기 없음"}(${ThermalWatch.FORECAST_S}초 앞) · " +
                         (if (ns != step) "$tag ${lad[ns].label}로 내림" else "그대로")
-                    if (ns != step) { StageShare.publish(ns, lad[ns], tag, clock.drawnPx); clock.step = ns; break }   // 키가 바뀌어 새로 시작
+                    if (ns != step) { StageShare.publish(ns, lad[ns], tag, clock.drawnPx, ctx); clock.step = ns; break }   // 키가 바뀌어 새로 시작
                 }
                 delay(ThermalWatch.waitMs(SystemClock.uptimeMillis()).coerceAtLeast(250L))
             }
@@ -194,7 +210,7 @@ internal fun rememberStageClock(
                     when { !down -> "통과"; bottom -> "맨 아래 — 그대로 계속"; else -> "한 칸 내림" }
             if (down && !bottom) { clock.step = step + 1; return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
             // 통과 · 맨 아래 — 자리 잡음. 나눠 주고 시계만 돌린다.
-            StageShare.publish(step, tier, tag, clock.drawnPx)
+            StageShare.publish(step, tier, tag, clock.drawnPx, ctx)
             if (tag.isNotEmpty()) EffectsDebug.stageTier[tag] = tier.label + " · 자리 잡음"
             while (true) withFrameNanos { ns -> val ms = ns / 1_000_000; if (meter.onFrame(ms)) clock.ms.longValue = ms }
         }
