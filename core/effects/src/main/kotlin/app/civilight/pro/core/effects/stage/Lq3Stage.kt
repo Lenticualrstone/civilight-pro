@@ -25,6 +25,7 @@ internal fun Lq3Stage(
     reducedMotion: Boolean,
     budget: Float,
     fallback: @Composable (Modifier) -> Unit,
+    adaptive: Boolean = true,
     build: (f: Lq3Frame, now: Double, wDp: Float, hDp: Float, q: EffectQuality) -> Unit,
 ) {
     if (Build.VERSION.SDK_INT < 33 || EffectsDebug.forceFallback.value) { fallback(modifier); return }
@@ -33,7 +34,7 @@ internal fun Lq3Stage(
     if (shader == null || failure.failed) { fallback(modifier); return }
     val frame = remember { Lq3Frame() }
     val layer = rememberGraphicsLayer()
-    val clock = rememberStageClock(running = !reducedMotion, quality = quality, tag = tag)
+    val clock = rememberStageClock(running = !reducedMotion, quality = quality, tag = tag, adaptive = adaptive)
     Box(modifier.drawBehind {
         val now = clock.ms.longValue.toDouble()
         val level = clock.level

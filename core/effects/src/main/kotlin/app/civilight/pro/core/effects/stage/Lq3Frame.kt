@@ -36,11 +36,12 @@ internal class Lq3Frame {
     val q4 = floatArrayOf(100f, 1f, 1f, 1f)
     var box: FloatArray? = null      // 감싸는 상자 x0 y0 z0 x1 y1 z1 (dp)
     val dust = FloatArray(4)
-    var mlz = 0f
+    /** 녹아 다시 굳음(uMl) · 판(uMs) · 홈 열기(uOp · uOq). */
+    val ml = FloatArray(4); val ms = FloatArray(4); val op = FloatArray(4); val oq = floatArrayOf(1e5f, 0f, 0f, 0f)
     var zb = 40f
     var off = 0f
 
-    fun clear() { n = 0; box = null; off = 0f; gold = 0f; cam[2] = 0f; dust.fill(0f); mlz = 0f }
+    fun clear() { n = 0; box = null; off = 0f; gold = 0f; cam[2] = 0f; dust.fill(0f); ml.fill(0f); ms.fill(0f); op.fill(0f); oq[0] = 1e5f; oq[1] = 0f; oq[2] = 0f; oq[3] = 0f }
 
     private fun put(r0: Float, r1: Float, r2: Float, r3: Float, p0: Float, p1: Float, p2: Float, p3: Float, q0: Float, q1: Float, q2: Float, q3: Float) {
         if (n >= MAX) return
@@ -85,7 +86,7 @@ internal class Lq3Frame {
         s.setFloatUniform("uZb", zb)
         s.setFloatUniform("uQ4", q4)
         s.setFloatUniform("uDust", dust)
-        s.setFloatUniform("uMlz", mlz)
+        s.setFloatUniform("uMl", ml); s.setFloatUniform("uMs", ms); s.setFloatUniform("uOp", op); s.setFloatUniform("uOq", oq)
         s.setFloatUniform("uLt", light); s.setFloatUniform("uLA", la); s.setFloatUniform("uLB", lb)
         s.setFloatUniform("uHue", hue); s.setFloatUniform("uMt", mt); s.setFloatUniform("uGt", gt); s.setFloatUniform("uLq", lq); s.setFloatUniform("uFoc", foc)
         val b = box
@@ -100,14 +101,24 @@ internal class Lq3Frame {
         val cx = cos(cam[0]); val sx = sin(cam[0]); val cy = cos(cam[1]); val sy = sin(cam[1])
         s.setFloatUniform("uCs", cx, sx, cy, sy)
         s.setFloatUniform("uGr", cos(glass[1]), sin(glass[1]))
-        s.setFloatUniform("uRO", RO[0], RO[1], RO[2]); s.setFloatUniform("uUU", UU[0], UU[1], UU[2])
-        s.setFloatUniform("uVV", VV[0], VV[1], VV[2]); s.setFloatUniform("uWW", WW[0], WW[1], WW[2])
         // px(dp) → 월드(OBJ 역): p.yz *= rot(-pitch), p.xz *= rot(-yaw)
         fun w2(px: Float, py: Float, out: FloatArray) {
             val x = (px - ccx) / kk; var y = (ccy - py) / kk; var z = 0f
             val y2 = cy * y + sy * z; val z2 = -sy * y + cy * z; y = y2; z = z2
             out[0] = cx * x + sx * z; out[1] = y; out[2] = -sx * x + cx * z
         }
+        // 카메라. 홈 「열기」로 퍼지는 동안(uOp.z)은 웅덩이를 내려다봐 막이 화면을 덮음(한 장면 안에서)
+        var RO = RO0; var UU = UU0; var VV = VV0; var WW = WW0
+        if (op[3] > 0f && op[2] > 0f) {
+            val pc = FloatArray(3); w2(ccx, ccy + glass[3] + glass[2] * .99f, pc); val dv = op[2]
+            val ro = FloatArray(3) { RO0[it] + (pc[it] + floatArrayOf(0f, 2.2f, .5f)[it] - RO0[it]) * dv }
+            val ta0 = floatArrayOf(0f, -.12f, 0f)
+            val ta = FloatArray(3) { ta0[it] + (pc[it] + floatArrayOf(0f, 0f, -.25f)[it] - ta0[it]) * dv }
+            val w = norm(floatArrayOf(ta[0] - ro[0], ta[1] - ro[1], ta[2] - ro[2])); val u = norm(cross(w, floatArrayOf(0f, 1f, 0f)))
+            RO = ro; WW = w; UU = u; VV = cross(u, w)
+        }
+        s.setFloatUniform("uRO", RO[0], RO[1], RO[2]); s.setFloatUniform("uUU", UU[0], UU[1], UU[2])
+        s.setFloatUniform("uVV", VV[0], VV[1], VV[2]); s.setFloatUniform("uWW", WW[0], WW[1], WW[2])
         val lc = FloatArray(3); w2(ccx, ccy + glass[3], lc)
         val law = FloatArray(3); w2(la[0], la[1], law)
         val lbw = FloatArray(3); w2(lb[0], lb[1], lbw)
@@ -127,12 +138,12 @@ internal class Lq3Frame {
         val BG = lin(0x11, 0x11, 0x11)
         private fun lin(r: Int, g: Int, b: Int) = floatArrayOf((r / 255f).pow(2.2f), (g / 255f).pow(2.2f), (b / 255f).pow(2.2f))
         // 카메라: ro (0,.25,6.2) → ta (0,-.12,0)
-        val RO = floatArrayOf(0f, .25f, 6.2f)
-        val WW: FloatArray; val UU: FloatArray; val VV: FloatArray
+        val RO0 = floatArrayOf(0f, .25f, 6.2f)
+        val WW0: FloatArray; val UU0: FloatArray; val VV0: FloatArray
         init {
-            val w = norm(floatArrayOf(0f - RO[0], -.12f - RO[1], 0f - RO[2]))
+            val w = norm(floatArrayOf(0f - RO0[0], -.12f - RO0[1], 0f - RO0[2]))
             val u = norm(cross(w, floatArrayOf(0f, 1f, 0f)))
-            WW = w; UU = u; VV = cross(u, w)
+            WW0 = w; UU0 = u; VV0 = cross(u, w)
         }
         private fun cross(a: FloatArray, b: FloatArray) = floatArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
         private fun norm(a: FloatArray): FloatArray { val l = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); return floatArrayOf(a[0] / l, a[1] / l, a[2] / l) }

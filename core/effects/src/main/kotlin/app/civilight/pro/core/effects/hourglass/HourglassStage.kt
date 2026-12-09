@@ -70,10 +70,17 @@ fun HourglassStage(
     reducedMotion: Boolean = rememberReducedMotion(),
     state: HourglassStageState = rememberHourglassStageState(),
     layout: HourglassLayout = HourglassLayout.Cover,
+    focus: HourglassSlot? = null,
 ) {
     val litLevel by animateFloatAsState(if (lit) 1f else 0f, if (reducedMotion) snap() else tween(420), label = "lit")
-    HourglassStage(modifier, colors, tilt, quality, litLevel, reducedMotion, state, layout)
+    HourglassStage(modifier, colors, tilt, quality, litLevel, reducedMotion, state, layout, focus)
 }
+
+/**
+ * 모래시계 색 네 칸 — 색 고치기에서 고치는 칸을 숨 쉬듯 강조할 때([HourglassStage]의 focus).
+ * 1.25초 주기(원본 home.py 「고치는 칸 숨 쉬는 강조」), 동작 줄이기면 고정 강조.
+ */
+enum class HourglassSlot { Clock, Glass, Liquid, Light }
 
 /** [lit]을 실수(0‥1)로 받는 판 — 끝 칸으로 넘기는 손가락을 따라 빛이 꺼질 때. */
 @Composable
@@ -86,11 +93,13 @@ fun HourglassStage(
     reducedMotion: Boolean,
     state: HourglassStageState,
     layout: HourglassLayout,
+    focus: HourglassSlot? = null,
 ) {
     val sim = remember { HourglassSim() }
     sim.nudgeAt = state.nudgeAt.toDouble()
     Lq3Stage(modifier, "모래시계", quality, reducedMotion, layout.pixelBudget, fallback = { HourglassFallback(it, colors, lit) }) { f, now, wDp, hDp, q ->
         sim.nudgeAt = state.nudgeAt.toDouble()
         sim.build(f, now, wDp, hDp, colors, lit, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale)
+        HourglassSim.focus(f, focus, now, reducedMotion)
     }
 }

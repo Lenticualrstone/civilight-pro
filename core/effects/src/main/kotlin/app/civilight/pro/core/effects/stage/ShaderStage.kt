@@ -88,11 +88,11 @@ internal class StageClock(initial: EffectQuality) {
 }
 
 @Composable
-internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60: Boolean = true, budgetMs: Float = 16.7f, tag: String = ""): StageClock {
+internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60: Boolean = true, budgetMs: Float = 16.7f, tag: String = "", adaptive: Boolean = true): StageClock {
     val clock = remember { StageClock(quality) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val started by lifecycle.currentStateAsState()
-    val adaptive = EffectsDebug.autoDowngrade.value
+    val adaptive = adaptive && EffectsDebug.autoDowngrade.value
     LaunchedEffect(quality, adaptive) { clock.level = quality }
     val go = running && started.isAtLeast(Lifecycle.State.STARTED) && clock.level != null
     LaunchedEffect(go, cap60, adaptive, clock.level) {

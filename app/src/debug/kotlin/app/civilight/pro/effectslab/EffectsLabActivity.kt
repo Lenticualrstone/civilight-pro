@@ -70,6 +70,7 @@ class EffectsLabActivity : ComponentActivity() {
                         "splash" -> SplashPage()
                         "transitions" -> TransitionsPage()
                         "seal" -> SealPage()
+                        "melt" -> MeltPage()
                     }
                 }
             }
@@ -86,6 +87,7 @@ internal val LAB_PAGES = listOf(
     "moments" to "저장 · 사건 해결 · 연결 · 새 단서(순간)",
     "transitions" to "장 넘기기 물결 · 검은 태양 · 수은 막(전환)",
     "seal" to "밀랍 봉인(큰 연출)",
+    "melt" to "홈 열기 녹음 · 녹아 다시 굳음",
     "backdrop" to "뒤 배경 처리",
 )
 

@@ -90,7 +90,7 @@ fun DevelopFrameStage(
     Box(modifier) {
         // 뒤 무대(같은 3D 셰이더, 카드 면 상태)
         Lq3Stage(Modifier.fillMaxSize(), "현상 액자 무대", quality, reducedMotion, layout.pixelBudget, fallback = { BackFallback(it, colors, litF) }) { f, now, wDp, hDp, q ->
-            sim.build(f, now, wDp, hDp, colors, litF, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale, cardFace = true)
+            sim.build(f, now, wDp, hDp, colors, litF, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale, flip = 1f, cardScale = layout.cardScale)
         }
         val picA = remember(cover, icon, lit) { preparePicture(cover, icon, lit) }
         val picB = remember(coverNext, icon, lit) { coverNext?.let { preparePicture(it, icon, lit) } }
@@ -101,7 +101,7 @@ fun DevelopFrameStage(
 /** 그림 준비: 긴 변 1024px 상한. 각인이면 kind = 1. */
 internal class Picture(val bitmap: Bitmap, val engraved: Boolean)
 
-private fun preparePicture(cover: ImageBitmap?, icon: ImageBitmap?, lit: Boolean): Picture {
+internal fun preparePicture(cover: ImageBitmap?, icon: ImageBitmap?, lit: Boolean): Picture {
     if (!lit) return Picture(blank, true)                       // 끝 칸: 빈 아크릴
     if (cover != null) return Picture(capped(cover.asAndroidBitmap()), false)
     return Picture(capped(icon?.asAndroidBitmap() ?: defaultMark), true)
@@ -140,22 +140,23 @@ private val defaultMark: Bitmap by lazy {
 }
 
 @Composable
-private fun CardLayer(
+internal fun CardLayer(
     modifier: Modifier, a: Picture, b: Picture?, mix: Float, colors: HourglassColors, tilt: Offset, quality: EffectQuality,
-    rm: Boolean, state: DevelopFrameState, layout: HourglassLayout,
+    rm: Boolean, state: DevelopFrameState, layout: HourglassLayout, hardness: Float = 1f,
 ) {
+    if (hardness <= 0f) return
     if (Build.VERSION.SDK_INT < 33 || EffectsDebug.forceFallback.value) { CardFallback(modifier, a, layout); return }
     val shader = remember(EffectsDebug.forceShaderFailure.value) { ShaderCache.create("현상 액자(card)", CARD_AGSL) }
     val failure = remember(shader) { StageFailure() }
     if (shader == null || failure.failed) { CardFallback(modifier, a, layout); return }
-    CardShaderLayer(modifier, shader, failure, a, b, mix, colors, tilt, quality, rm, state, layout)
+    CardShaderLayer(modifier, shader, failure, a, b, mix, colors, tilt, quality, rm, state, layout, hardness)
 }
 
 @RequiresApi(33)
 @Composable
 private fun CardShaderLayer(
     modifier: Modifier, shader: RuntimeShader, failure: StageFailure, a: Picture, b: Picture?, mix: Float, colors: HourglassColors,
-    tilt: Offset, quality: EffectQuality, rm: Boolean, state: DevelopFrameState, layout: HourglassLayout,
+    tilt: Offset, quality: EffectQuality, rm: Boolean, state: DevelopFrameState, layout: HourglassLayout, hardness: Float,
 ) {
     val spring = remember { TiltSpring() }
     val tint = remember { Lq3Frame() }
@@ -191,7 +192,7 @@ private fun CardShaderLayer(
             shader.setFloatUniform("uMix", if (b == null) 0f else clamp01(mix))
             shader.setFloatUniform("uKnd", if (a.engraved) 1f else 0f, if (pb.engraved) 1f else 0f, if (layout.areaFraction < 1f) layout.areaFraction else 0f, layout.cardScale * press)
             shader.setFloatUniform("uShp", 0f, 0f, if (rm) 1f else 0f, 2f)
-            shader.setFloatUniform("uFx", 1f, if (nk > 0f) (if (rm) 1f else nk) else 1f, 0f, 1f)
+            shader.setFloatUniform("uFx", hardness, if (nk > 0f) (if (rm) 1f else nk) else 1f, 0f, 1f)
         }
     })
 }

@@ -47,6 +47,14 @@ import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.ribbon.GoldRibbonStage
 import app.civilight.pro.core.effects.ribbon.rememberGoldRibbonState
 import app.civilight.pro.core.effects.liquid.ClueMoment
+import app.civilight.pro.core.effects.hourglass.HourglassColors
+import app.civilight.pro.core.effects.hourglass.HourglassSlot
+import app.civilight.pro.core.effects.melt.HomeOpenMelt
+import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
+import app.civilight.pro.core.effects.melt.HomeStage
+import app.civilight.pro.core.effects.melt.HomeStageView
+import app.civilight.pro.core.effects.melt.rememberHomeOpenMeltState
+import androidx.compose.ui.graphics.graphicsLayer
 import app.civilight.pro.core.effects.seal.WaxSeal
 import app.civilight.pro.core.effects.seal.rememberWaxSealState
 import app.civilight.pro.core.effects.liquid.LinkMoment
@@ -269,6 +277,32 @@ internal fun SealPage() {
                 Chip("잠그기(1500ms)") { st.lock() }
                 Chip("풀기(1100ms)") { st.unlock() }
                 Chip(if (rm) "동작 줄이기 켜짐" else "동작 줄이기") { rm = !rm }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MeltPage() {
+    var view by rememberSaveable { mutableStateOf(HomeStageView.Hourglass) }
+    var onOverview by rememberSaveable { mutableStateOf(false) }
+    var focusOn by rememberSaveable { mutableStateOf(false) }
+    val melt = rememberHomeOpenMeltState()
+    val cover = remember { testCover().asImageBitmap() }
+    val snap = HomeOpenSnapshot(view, HourglassColors.Default, cover = cover)
+    Box(Modifier.fillMaxSize()) {
+        if (onOverview) FakeScreen("개요 · 유리등 항로", Color(0xFFF3EFE7), Color(0xFF1A1A1A))
+        else Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f }) {
+            HomeStage(view, Modifier.fillMaxSize(), quality = LabState.quality.value, cover = cover, focus = if (focusOn) HourglassSlot.Liquid else null)
+            Text("유리등 항로", color = Color.White.copy(alpha = melt.uiAlpha), fontSize = 22.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
+        }
+        HomeOpenMelt(melt, Modifier.fillMaxSize(), LabState.quality.value, onCovered = { onOverview = !melt.isClosing }, onFinished = {})
+        Box(Modifier.align(Alignment.BottomStart)) {
+            Controls {
+                Chip("보기: " + if (view == HomeStageView.Hourglass) "모래시계" else "현상 액자") { view = if (view == HomeStageView.Hourglass) HomeStageView.Frame else HomeStageView.Hourglass }
+                Chip("열기(1800ms)") { if (!onOverview) melt.open(snap) else melt.hurry() }
+                Chip("돌아오기(1500ms)") { if (onOverview) melt.close(snap) }
+                Chip(if (focusOn) "칸 강조 켜짐(액체)" else "칸 강조") { focusOn = !focusOn }
             }
         }
     }
