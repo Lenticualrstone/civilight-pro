@@ -30,7 +30,7 @@
 | `HourglassLayout` (`Cover` · `WideSideSummary` · `WideFull`) | 무대 안 영역 · 크기 · 픽셀 상한 · 카드 크기 |
 | `DevelopFrameStage(modifier, cover, colors, tilt, quality, lit, reducedMotion, state, layout, icon, coverNext, coverMix)` | 현상 액자예요. 맑은 아크릴 두 장(네 모서리 45°)과 옅은 무지개, 금 먼지 일곱 점으로 이뤄져요. 표지는 긴 변 1024px로 줄여요. 표지가 없으면 각인이에요. `state.press()`는 320ms 눌림과 무지개 한 번이에요 |
 | `HomeStage(view, …)` | 두 보기를 한 무대로 그려요. `view`가 바뀌면 「녹아 다시 굳음」이에요(1000ms = 녹기 420 · 퍼짐 260 · 굳음 320, 반대 800ms) |
-| `HomeOpenMelt(state, modifier, quality, reducedMotion, onCovered, onFinished)` · `rememberHomeOpenMeltState()` | 홈 「열기」 녹음이에요. `state.open(snapshot)`은 1800ms, `close`는 1500ms예요. `uiAlpha`는 홈 글자 투명도, `hurry()`는 녹기를 3배로 빠르게 해요. 품질이 낮으면 물결 세 박자로 바뀌어요 |
+| `HomeOpenMelt(state, modifier, quality, reducedMotion, onCovered, onFinished)` · `rememberHomeOpenMeltState()` | 홈 「열기」 녹음이에요. `state.open(snapshot)`은 1800ms, `close`는 1500ms예요. `uiAlpha`는 홈 글자 투명도, `hurry()`는 녹기를 3배로 빠르게 해요. 품질이 낮으면 물결 세 박자로 바뀌어요. `HomeOpenSnapshot.stage`(무대 사각형 px)를 주면 그 안에서 녹기 시작해 화면 전체로 넓어져요 |
 | `GoldRibbonStage(modifier, quality, reducedMotion, state)` | 큰 연출인 금 액체 리본이에요. `state.windIn()`은 1800ms 동안 감아요 |
 | `WaxSeal(modifier, state, paper, quality, reducedMotion)` | 큰 연출인 진홍 밀랍 봉인이에요. `lock()`은 1500ms, `unlock()`은 1100ms예요 |
 | `LiquidTransition(state, kind, modifier, dark, quality, reducedMotion, outgoing, incoming)` | 화면 전환이에요. 장 넘기기 물결(960/700), 검은 태양(900/650), 수은 막(760/570)이 있어요. 동작 줄이기에서는 150ms 페이드예요 |
