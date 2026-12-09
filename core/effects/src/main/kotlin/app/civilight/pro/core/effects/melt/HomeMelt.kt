@@ -243,7 +243,7 @@ fun HomeOpenMelt(
     val pic = remember(snap.cover, snap.view) { if (snap.view == HomeStageView.Frame) preparePicture(snap.cover, null, true) else null }
     val cardState = rememberDevelopFrameState()
     Box(modifier.graphicsLayer { clip = true; shape = AboveEdge(state.t(clock.value), density) }) { Box(stageBox(snap.stage) { state.t(clock.value) }) {
-        Lq3Stage(Modifier.fillMaxSize(), "홈 열기", quality, false, snap.layout.pixelBudget, fallback = { HourglassFallback(it, snap.colors, 1f) }, adaptive = false) { f, now, wDp, hDp, q ->
+        Lq3Stage(Modifier.fillMaxSize(), "홈 열기", quality, false, snap.layout.pixelBudget, fallback = { WaveCover(it, state, quality, clock.value) }, adaptive = false) { f, now, wDp, hDp, q ->
             val t = state.t(clock.value); state.progressNow = t
             val v = openValues(t, hDp, snap.view == HomeStageView.Frame)
             sim.build(f, now, wDp, hDp, snap.colors, 1f, snap.tilt.x, snap.tilt.y, q, false, snap.layout.areaFraction, snap.layout.areaCenter, snap.layout.sizeScale,
@@ -301,11 +301,18 @@ private data class AboveEdge(val t: Float, val d: Float) : Shape {
     }
 }
 
+private fun waveTime(t: Float): Float = when {
+    t < .7f -> .36f * t / .7f
+    t < .78f -> .36f + .14f * (t - .7f) / .08f
+    else -> .5f + .5f * (t - .78f) / .22f
+}
+
 /** 품질 낮음 대안: 장 넘기기 물결 세 박자(원본 TR.wave) — 2D 은 띠가 쓸고 들어와 덮고 밀려 올라감. */
 @Composable
 private fun WaveCover(modifier: Modifier, state: HomeOpenMeltState, quality: EffectQuality, @Suppress("UNUSED_PARAMETER") tick: Long) {
     LiqOverlay(modifier, "홈 열기(물결)", dark = true, quality = quality, running = true) { f, now, w, h ->
-        val t = state.t(now); state.progressNow = t
+        val t0 = state.t(now); state.progressNow = t0
+        val t = if (state.lowQ) t0 else waveTime(t0)   // 3D 무대가 실패해 대신 그릴 때: 녹음 시간표(덮음 .7 · 밀려 올라감 .78–1)에 맞춤
         val a = sg(t, 0f, .36f); val b = sg(t, .5f, 1f); val ph = t * 9
         val yT = if (t <= 0f) h + 60 else h + 16 - Ease.SP(a) * (h + 70); val yB = h + 60 - Ease.SP(b) * (h + 130)
         val amp = 13 * sin(PI.toFloat() * a) * (1 - b) + 13 * sin(PI.toFloat() * b) + 2
