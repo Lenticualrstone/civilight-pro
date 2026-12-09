@@ -159,6 +159,10 @@ internal fun MapCanvas(
     modifier: Modifier = Modifier,
     /** 화면 이름(copy.nodes · copy.noteMap) — 캔버스 contentDescription에. */
     boardName: String = "노드",
+    /** 연결선 굵기 배수(설정 › 화면 효과 › 연결 줄 두께, 보통 = 1). */
+    edgeScale: Float = 1f,
+    /** 아직 그리지 않을 선(연결 성공 순간 효과가 끝 상태를 보이기 전까지). */
+    hiddenEdgeId: String? = null,
 ) {
     val density = LocalDensity.current.density
     val cs = MaterialTheme.colorScheme
@@ -242,14 +246,15 @@ internal fun MapCanvas(
 
                 // 선: 곡선 하나씩, 굵기는 배율과 상관없이 같게.
                 val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
-                val thin = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
-                val thick = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
-                val thinDash = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
-                val thickDash = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash)
+                val thin = Stroke(1.5.dp.toPx() * edgeScale, cap = StrokeCap.Round)
+                val thick = Stroke(2.5.dp.toPx() * edgeScale, cap = StrokeCap.Round)
+                val thinDash = Stroke(1.5.dp.toPx() * edgeScale, cap = StrokeCap.Round, pathEffect = dash)
+                val thickDash = Stroke(2.5.dp.toPx() * edgeScale, cap = StrokeCap.Round, pathEffect = dash)
                 val head = 7.dp.toPx()
                 val sel = selState.value
                 val byId = nodeById
                 for (e in edgesState.value) {
+                    if (e.id == hiddenEdgeId) continue
                     val c = curveOf(e, byId) ?: continue
                     val q0 = Offset(c.p0.x * k + tx, c.p0.y * k + ty)
                     val q1 = Offset(c.p1.x * k + tx, c.p1.y * k + ty)

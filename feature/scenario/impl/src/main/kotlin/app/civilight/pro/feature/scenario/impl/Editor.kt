@@ -8,6 +8,14 @@
  */
 package app.civilight.pro.feature.scenario.impl
 
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.effects.liquid.SaveMoment
+import app.civilight.pro.core.effects.liquid.rememberSaveMoment
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
 import app.civilight.pro.core.ui.CvAlertDialog
 import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.clickable
@@ -575,6 +583,18 @@ private fun EditorTopBar(
 ) {
     val copy = LocalAppCopy.current
     val (bg, fg) = Cv.surfaceColors("topBar")
+    // 저장 순간(탐정 시안 순간 효과 「저장」 900ms): 「저장 중」 → 「저장됨」이 되는 순간, 은 방울이 「저장됨」 밑선에 떨어져 퍼진다.
+    // 큰 연출을 끄거나 동작 줄이기면 「저장됨」 글자만(지금과 같음).
+    val fx = rememberFx()
+    val moment = rememberSaveMoment()
+    val prev = remember { mutableStateOf(save) }
+    LaunchedEffect(save) {
+        if (prev.value == "Saving" && save == "Saved" && fx.live && !moment.playing) moment.play()
+        prev.value = save
+    }
+    val barOrigin = remember { mutableStateOf(Offset.Zero) }
+    val statusBox = remember { mutableStateOf(Rect.Zero) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { barOrigin.value = it.positionInRoot() }) {
     Surface(color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -596,8 +616,22 @@ private fun EditorTopBar(
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(copy.manuscript, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            SaveStatus(save)
+            SaveStatus(save, Modifier.onGloballyPositioned { statusBox.value = it.boundsInRoot() })
         }
+    }
+    if (moment.playing) {
+        val b = statusBox.value.translate(-barOrigin.value)
+        // 밑선 = 「저장됨」 글자 아래 2dp(아이콘 · 글자 폭).
+        val gap = with(LocalDensity.current) { 2.dp.toPx() }
+        SaveMoment(
+            line = Rect(b.left + gap * 4, b.bottom + gap, b.right - gap * 4, b.bottom + gap * 2),
+            modifier = Modifier.matchParentSize(),
+            state = moment,
+            dark = bg.luminance() < 0.5f,
+            quality = fx.quality,
+            reducedMotion = fx.reduced,
+        )
+    }
     }
 }
 

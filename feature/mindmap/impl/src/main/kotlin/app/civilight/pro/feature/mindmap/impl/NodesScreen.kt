@@ -1,5 +1,8 @@
 package app.civilight.pro.feature.mindmap.impl
 
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.effects.liquid.LinkMoment
+import app.civilight.pro.core.effects.liquid.rememberLinkMoment
 import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -187,6 +190,15 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
 
     var textEdit by remember { mutableStateOf<TextEdit?>(null) }
     var labelEdit by remember { mutableStateOf<LabelEdit?>(null) }
+    val fx = rememberFx()
+    val linkMoment = rememberLinkMoment()
+    var linkFx by remember { mutableStateOf<LinkFx?>(null) }
+    // 순간 효과가 끝 상태에 닿으면 선을 그리고 이름 창을 연다.
+    LaunchedEffect(linkMoment.done, linkFx) {
+        val l = linkFx ?: return@LaunchedEffect
+        if (linkMoment.done && labelEdit == null) labelEdit = LabelEdit(l.edgeId, isNew = true)
+    }
+    LaunchedEffect(linkMoment.playing) { if (!linkMoment.playing && linkMoment.done) linkFx = null }
     var confirmNode by remember { mutableStateOf<String?>(null) }
     var confirmEdge by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -286,7 +298,14 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
             store.page(a)?.let { p -> store.updatePage(p.copy(relations = p.relations + Relation(b, ""))) }
         }
         commit { it.withEdge(e) }
-        labelEdit = LabelEdit(e.id, isNew = true)
+        // 연결 성공 순간(900ms): 앞 노드에서 은 줄이 뻗어 뒤 노드에 닿는다. 선 이름 창은 끝 상태(선)가 보인 뒤에 연다.
+        val na = nodeById[from]; val nb = nodeById[to]
+        if (fx.live && na != null && nb != null) {
+            val c = curveBetween(na.rect, nb.rect)
+            val k = density * vp.scale
+            linkFx = LinkFx(e.id, Offset(c.p0.x * k + vp.tx, c.p0.y * k + vp.ty), Offset(c.p3.x * k + vp.tx, c.p3.y * k + vp.ty))
+            linkMoment.play()
+        } else labelEdit = LabelEdit(e.id, isNew = true)
     }
 
     /** 선 삭제. 문서 노드 사이면 위키 관계 하나도 같이 지운다(안 지우면 다시 열 때 되살아난다). */
@@ -471,8 +490,21 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
                             onLongPressEmpty = { x, y -> textEdit = TextEdit.New(NodeRole.Note, at = Offset(x, y)) },
                             onMoveNode = { id, x, y -> commit { it.mapNode(id) { n -> n.copy(x = x, y = y) } } },
                             boardName = board,
+                            edgeScale = fx.edgeScale,
+                            hiddenEdgeId = linkFx?.edgeId?.takeIf { !linkMoment.done },
                             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                         )
+                        linkFx?.let { l ->
+                            if (linkMoment.playing) LinkMoment(
+                                from = l.from, to = l.to,
+                                modifier = Modifier.matchParentSize(),
+                                state = linkMoment,
+                                thickness = fx.link,
+                                dark = fx.dark,
+                                quality = fx.quality,
+                                reducedMotion = fx.reduced,
+                            )
+                        }
                         // 위쪽 떠 있는 것: 연결 안내 또는 없는 문서 정리 · 맞추기.
                         if (linkNode != null) {
                             LinkBanner(linkNode.title.ifBlank { roleName(linkNode.role) }, Modifier.align(Alignment.TopCenter).padding(12.dp)) { linkFrom = null }
@@ -927,3 +959,6 @@ private fun NodeList(
         }
     }
 }
+
+/** 연결 성공 순간 효과 한 번: 새 선 id와 두 끝(캔버스 칸 안 px). */
+private data class LinkFx(val edgeId: String, val from: Offset, val to: Offset)
