@@ -31,6 +31,7 @@ import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.stage.ShaderCache
 import app.civilight.pro.core.effects.stage.StageFailure
+import app.civilight.pro.core.effects.stage.MAX_STAGE_DENSITY
 import app.civilight.pro.core.effects.stage.drawShaderLowRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,7 +93,7 @@ private fun LiqShaderOverlay(
         parts.clear()
         if (!build(parts, now, wDp, hDp) || parts.n == 0) return@drawBehind
         val qk = when (quality) { EffectQuality.High -> 1f; EffectQuality.Medium -> .85f; EffectQuality.Low -> .7f }
-        val s = min(density, 1.5f) * qk
+        val s = min(density, MAX_STAGE_DENSITY) * qk
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
             shader.setFloatUniform("uRes", pw.toFloat(), ph.toFloat())
             shader.setFloatUniform("uScale", pw / wDp)

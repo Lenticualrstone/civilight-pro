@@ -39,6 +39,7 @@ import app.civilight.pro.core.effects.liquid.rememberRunClock
 import app.civilight.pro.core.effects.rememberReducedMotion
 import app.civilight.pro.core.effects.stage.ShaderCache
 import app.civilight.pro.core.effects.stage.StageFailure
+import app.civilight.pro.core.effects.stage.MAX_STAGE_DENSITY
 import app.civilight.pro.core.effects.stage.drawShaderLowRes
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -80,7 +81,7 @@ private fun lin(c: Color) = floatArrayOf(Math.pow(c.red.toDouble(), 2.2).toFloat
 
 /**
  * 큰 연출 — 진홍 밀랍 봉인(기밀 서고 잠금 · 풀기). 정지 그림이고, 잠글 때 · 풀 때만 돈다.
- * 해상도: 화면 밀도(최대 1.5배) × 품질 sealRes(1 · .85 · .65), 도는 동안 .7배. 그림자 표본 = 품질 sealSamples(4 · 3 · 2).
+ * 해상도: 화면 밀도(최대 2배) × 품질 sealRes(1 · .85 · .65), 도는 동안 .7배. 그림자 표본 = 품질 sealSamples(4 · 3 · 2).
  * 동작 줄이기면 끝 그림으로 바로.
  * @param paper 봉인이 놓인 종이 색(화면 바탕)
  */
@@ -118,7 +119,7 @@ private fun SealShaderView(modifier: Modifier, shader: RuntimeShader, failure: S
     val emb = remember { BitmapShader(Emblem.get(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR } }
     Box(modifier.drawBehind {
         val (tb, anim) = read()
-        val s = min(density, 1.5f) * quality.sealRes * (if (anim) .7f else 1f)
+        val s = min(density, MAX_STAGE_DENSITY) * quality.sealRes * (if (anim) .7f else 1f)
         drawShaderLowRes(layer, shader, s, "밀랍 봉인", failure) { pw, ph ->
             shader.setFloatUniform("uRes", pw.toFloat(), ph.toFloat())
             shader.setFloatUniform("uT", tb.first); shader.setFloatUniform("uB", tb.second)

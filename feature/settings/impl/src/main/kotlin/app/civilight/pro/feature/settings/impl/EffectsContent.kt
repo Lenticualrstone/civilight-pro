@@ -303,7 +303,7 @@ private fun EffectsPreview(settings: AppSettings, copy: AppCopy, focus: PreviewF
                         modifier = Modifier.fillMaxSize(),
                         quality = fx.quality,
                         reducedMotion = !fx.live,
-                        layout = HourglassLayout(pixelBudget = 60_000f),
+                        layout = HourglassLayout(pixelBudget = 600_000f),
                     )
                     PreviewFocus.Backdrop -> BackdropPreview(fx)
                     PreviewFocus.Link -> LinkPreview(fx)

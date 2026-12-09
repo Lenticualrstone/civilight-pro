@@ -20,7 +20,7 @@ import app.civilight.pro.core.effects.stage.Lq3Stage
 /**
  * 무대 배치. 원본 home.py의 data-aw · data-ax · data-hs · data-bud.
  * - [areaFraction] 모래시계 영역 폭(무대 폭 비율), [areaCenter] 그 가운데(무대 폭 비율) — 렌즈를 옆으로 옮겨 원근이 비틀리지 않음
- * - [sizeScale] 모래시계 크기 배율, [pixelBudget] 픽셀 상한(dp², 품질 배율을 곱함)
+ * - [sizeScale] 모래시계 크기 배율, [pixelBudget] 오프스크린 픽셀 수 상한(밀도 2배로 그릴 때 걸리지 않을 만큼)
  * - [cardScale] 현상 액자 크기(원본 data-cs)
  */
 @Immutable
@@ -28,16 +28,16 @@ data class HourglassLayout(
     val areaFraction: Float = 1f,
     val areaCenter: Float = .5f,
     val sizeScale: Float = 1f,
-    val pixelBudget: Float = 160_000f,
+    val pixelBudget: Float = 2_000_000f,
     val cardScale: Float = .64f,
 ) {
     companion object {
-        /** 커버 화면 · 전체 화면 홈(16만 px). */
+        /** 커버 화면 · 전체 화면 홈(약 41만 dp² × 4 = 160만 px까지). */
         val Cover = HourglassLayout()
-        /** 펼친 화면 · 옆 요약 판(무대 폭 58% 영역, 23만 px). */
-        val WideSideSummary = HourglassLayout(.577f, .2885f, .64f, 230_000f, .6f)
-        /** 펼친 화면 · 전체 화면(23만 px, 작게). */
-        val WideFull = HourglassLayout(1f, .5f, .5f, 230_000f)
+        /** 펼친 화면 · 옆 요약 판(무대 폭 58% 영역). */
+        val WideSideSummary = HourglassLayout(.577f, .2885f, .64f, 2_600_000f, .6f)
+        /** 펼친 화면 · 전체 화면(작게). */
+        val WideFull = HourglassLayout(1f, .5f, .5f, 2_600_000f)
     }
 }
 

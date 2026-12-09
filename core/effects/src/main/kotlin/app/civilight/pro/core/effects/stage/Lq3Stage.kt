@@ -40,7 +40,7 @@ internal fun Lq3Stage(
         val level = clock.level
         val q = level ?: EffectQuality.Low   // 정지 그림 = 낮음 품질로 한 장
         val wDp = size.width / density; val hDp = size.height / density
-        val s = stageScale(density, wDp, hDp, budget, q.res, live = !reducedMotion && level != null)
+        val s = stageScale(density, wDp, hDp, budget, q.res)
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
             build(frame, now, wDp, hDp, q)
             frame.apply(shader, pw, ph, s)

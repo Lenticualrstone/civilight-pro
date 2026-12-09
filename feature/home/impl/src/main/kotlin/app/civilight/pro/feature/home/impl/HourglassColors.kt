@@ -158,7 +158,7 @@ internal fun HourglassColorsContent(key: HourglassColorsKey) {
                 Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF0A0A0C))) {
                     HourglassStage(
                         Modifier.fillMaxSize(), stageColors, tilt, settings.effectQuality.toStage(), 1f,
-                        reduced || !settings.bigEffects, rememberHourglassStageState(), HourglassLayout(pixelBudget = 60_000f), focus,
+                        reduced || !settings.bigEffects, rememberHourglassStageState(), HourglassLayout(pixelBudget = 600_000f), focus,
                     )
                 }
 

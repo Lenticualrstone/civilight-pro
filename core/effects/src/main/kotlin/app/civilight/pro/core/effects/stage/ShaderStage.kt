@@ -119,13 +119,17 @@ internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60:
     return clock
 }
 
+/** 셰이더를 그리는 최대 밀도(px / dp). 폴드 커버 화면(약 2.6)의 77% — 부드러운 유리 · 액체는 이 밖에서 차이가 거의 안 보임. */
+internal const val MAX_STAGE_DENSITY = 2f
+
 /**
- * 픽셀 상한: 원본 `S = min(dpr·0.85, sqrt(bud·res / 면적))`. 단위 = 오프스크린 px / dp.
- * [budget]은 dp² 기준 픽셀 수(원본 css px), [res]는 품질 배율.
+ * 오프스크린 밀도(px / dp) = min(화면 밀도, [MAX_STAGE_DENSITY]) × √[res], 다만 픽셀 수가 [budget]을 넘지 않게.
+ * [budget]은 오프스크린 픽셀 수 상한, [res]는 품질의 픽셀 수 배율(높음 1 · 보통 .7 · 낮음 .45).
+ * 0.4.0.0은 원본 웹 시안 식(밀도 1.5 상한 × .85, 16만 px)을 그대로 써서 폴드 커버 전체 화면이 화면 해상도의 1/4 폭으로 그려졌다(흐림 · 계단).
  */
-internal fun stageScale(density: Float, wDp: Float, hDp: Float, budget: Float, res: Float, live: Boolean): Float {
-    var s = min(density, 1.5f) * (if (live) .85f else 1f)
-    if (budget > 0f) s = min(s, sqrt(budget * res / max(1f, wDp * hDp)))
+internal fun stageScale(density: Float, wDp: Float, hDp: Float, budget: Float, res: Float): Float {
+    var s = min(density, MAX_STAGE_DENSITY) * sqrt(res)
+    if (budget > 0f) s = min(s, sqrt(budget / max(1f, wDp * hDp)))
     return s
 }
 

@@ -173,7 +173,7 @@ private fun CardShaderLayer(
         val q = clock.level ?: EffectQuality.Low
         val wDp = size.width / density; val hDp = size.height / density
         // 그림이 흐려지지 않게 무대의 2.5배 픽셀(카드 셰이더는 가벼움 — 원본 0.7–1ms)
-        val s = stageScale(density, wDp, hDp, layout.pixelBudget * 2.5f, q.res, live = !rm && clock.level != null)
+        val s = stageScale(density, wDp, hDp, layout.pixelBudget * 2.5f, q.res)
         drawShaderLowRes(layer, shader, s, "현상 액자", failure) { pw, ph ->
             // 기울기는 그릴 때만 읽고 지켜보지 않는다 — 센서 값마다 다시 그리면 60fps 상한이 깨짐(시계가 다시 그림).
             val tl = Snapshot.withoutReadObservation { tilt() }
