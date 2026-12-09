@@ -10,6 +10,9 @@ import app.civilight.pro.feature.home.api.OverviewKey
 /** 홈(앱 첫 화면): 먹 무대 위 모래시계 · 현상 액자를 넘겨 즐겨찾기 프로젝트를 고르고 「열기」. 길게 누르면 홈 정리. */
 @Composable fun HomeScreen() = HomeContent()
 
+/** 프로젝트 설정 › 표지(표지 사진 · 아이콘 · 모래시계 색). */
+@Composable fun CoverSettingsScreen(key: app.civilight.pro.feature.home.api.CoverSettingsKey) = CoverSettingsContent(key)
+
 /** 프로젝트 설정 › 표지 › 모래시계 색. */
 @Composable fun HourglassColorsScreen(key: app.civilight.pro.feature.home.api.HourglassColorsKey) = HourglassColorsContent(key)
 

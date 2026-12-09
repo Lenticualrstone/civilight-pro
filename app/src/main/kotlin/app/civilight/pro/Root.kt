@@ -82,9 +82,11 @@ import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.home.api.LibraryKey
 import app.civilight.pro.feature.home.api.HomeKey
+import app.civilight.pro.feature.home.api.CoverSettingsKey
 import app.civilight.pro.feature.home.api.HourglassColorsKey
 import app.civilight.pro.feature.home.impl.HomeOpenHost
 import app.civilight.pro.feature.home.impl.HomeScreen
+import app.civilight.pro.feature.home.impl.CoverSettingsScreen
 import app.civilight.pro.feature.home.impl.HourglassColorsScreen
 import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.home.impl.ArchiveScreen
@@ -349,6 +351,7 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<NoteMapKey> { NoteMapScreen(it) }
             entry<ProjectSettingsKey> { ProjectSettingsScreen(it) }
             entry<HourglassColorsKey> { HourglassColorsScreen(it) }
+            entry<CoverSettingsKey> { CoverSettingsScreen(it) }
             entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
             entry<SettingsKey> { SettingsScreen() }
             entry<AppIconKey> { AppIconScreen() }

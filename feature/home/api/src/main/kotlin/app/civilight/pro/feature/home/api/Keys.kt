@@ -48,6 +48,12 @@ data class ProjectSettingsKey(override val projectId: String) : ProjectKey {
     override val destination get() = Destination.Overview
 }
 
+/** 프로젝트 설정 › 표지: 표지 사진 · 아이콘 · 바탕색 · 모래시계 색(탐정 시안 홈 「표지」 하위 화면). */
+@Serializable
+data class CoverSettingsKey(override val projectId: String) : ProjectKey {
+    override val destination get() = Destination.Overview
+}
+
 /** 프로젝트 설정 › 표지 › 모래시계 색: 프리셋 넷 + 네 칸(시계 · 유리 · 액체 · 광원) 직접 고르기. */
 @Serializable
 data class HourglassColorsKey(override val projectId: String) : ProjectKey {
