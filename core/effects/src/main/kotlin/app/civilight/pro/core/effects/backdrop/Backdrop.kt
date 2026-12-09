@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,7 +100,7 @@ fun rememberFrostCapture(): FrostCapture {
 
 /** 뒤 화면에 건다 — 그리는 내용을 [capture]에 기록하고 그대로 보인다. */
 fun Modifier.frostSource(capture: FrostCapture): Modifier = this
-    .onGloballyPositioned { capture.sourceOrigin = it.positionInRoot() }
+    .onGloballyPositioned { capture.sourceOrigin = it.positionOnScreen() }
     .drawWithContent {
         capture.source.record { this@drawWithContent.drawContent() }
         drawLayer(capture.source)
@@ -114,7 +114,7 @@ fun Modifier.frostedPanel(mode: BackdropMode, strength: FrostStrength, paper: Co
     if (mode != BackdropMode.Frosted || capture == null || !canBlurBackdrop) return drawBehind { drawRect(paper) }
     return composed {
         val pos = remember { FloatArray(2) }   // 자리는 다시 그려도 남아 있어야 함(재구성 때 0으로 돌아가지 않게)
-        Modifier.onGloballyPositioned { val o = it.positionInRoot(); pos[0] = o.x; pos[1] = o.y }.drawBehind {
+        Modifier.onGloballyPositioned { val o = it.positionOnScreen(); pos[0] = o.x; pos[1] = o.y }.drawBehind {
             val origin = Offset(pos[0], pos[1])
             val r = strength.blur.toPx()
             val blurred = capture.blurred
