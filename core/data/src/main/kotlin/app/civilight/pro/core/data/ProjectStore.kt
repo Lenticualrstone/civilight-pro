@@ -54,6 +54,11 @@ class ProjectStore internal constructor(
     /** 이름 붙은 노드 맵(`main` 밖): 조사 노트의 노드 노트. 프로젝트에서는 비어 있다. */
     val maps: StateFlow<Map<String, NodeMap>> = _maps.asStateFlow()
     val saveState: StateFlow<SaveState> = _save.asStateFlow()
+    private val _saves = MutableStateFlow(0)
+    /**
+     * 저장이 끝날 때마다 하나씩 는다(원고의 「저장」 순간 효과용). [saveState]는 저장이 빨라 「저장 중」을 화면이 못 볼 수 있어 따로 둔다.
+     */
+    val saves: StateFlow<Int> = _saves.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
     val readOnly: Boolean get() = repo.isReadOnly(projectId)
 
@@ -79,7 +84,9 @@ class ProjectStore internal constructor(
         if (readOnly) return
         _save.value = SaveState.Saving
         scope.launch(Io) {
-            _save.value = if (runCatching { folder.block() }.isSuccess) SaveState.Saved else SaveState.Failed
+            val ok = runCatching { folder.block() }.isSuccess
+            _save.value = if (ok) SaveState.Saved else SaveState.Failed
+            if (ok) _saves.update { it + 1 }
         }
     }
 

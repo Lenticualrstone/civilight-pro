@@ -156,6 +156,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
     val pages by store.pages.collectAsState()
     val meta by store.meta.collectAsState()
     val save by store.saveState.collectAsState()
+    val saveCount by store.saves.collectAsState()
     val blocksFlow = remember(store, cid) { store.blocks(cid) }
     val blocks by blocksFlow.collectAsState()
     val chapter = chapters.firstOrNull { it.id == cid }
@@ -410,6 +411,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
                     canRename = chapter != null && !readOnly,
                     onRename = { renaming = true },
                     save = save.name,
+                    saves = saveCount,
                 )
             },
             bottomBar = {
@@ -580,17 +582,18 @@ private fun EditorTopBar(
     canRename: Boolean,
     onRename: () -> Unit,
     save: String,
+    /** 저장이 끝난 횟수(ProjectStore.saves) — 바뀌면 저장 순간. */
+    saves: Int = 0,
 ) {
     val copy = LocalAppCopy.current
     val (bg, fg) = Cv.surfaceColors("topBar")
-    // 저장 순간(탐정 시안 순간 효과 「저장」 900ms): 「저장 중」 → 「저장됨」이 되는 순간, 은 방울이 「저장됨」 밑선에 떨어져 퍼진다.
+    // 저장 순간(탐정 시안 순간 효과 「저장」 900ms): 저장이 끝난 순간(이 화면을 연 뒤), 은 방울이 「저장됨」 밑선에 떨어져 퍼진다.
     // 큰 연출을 끄거나 동작 줄이기면 「저장됨」 글자만(지금과 같음).
     val fx = rememberFx()
     val moment = rememberSaveMoment()
-    val prev = remember { mutableStateOf(save) }
-    LaunchedEffect(save) {
-        if (prev.value == "Saving" && save == "Saved" && fx.live && !moment.playing) moment.play()
-        prev.value = save
+    val first = remember { mutableStateOf(saves) }
+    LaunchedEffect(saves) {
+        if (saves != first.value && save != "Failed" && fx.live && !moment.playing) moment.play()
     }
     val barOrigin = remember { mutableStateOf(Offset.Zero) }
     val statusBox = remember { mutableStateOf(Rect.Zero) }
