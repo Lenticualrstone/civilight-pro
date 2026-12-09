@@ -26,6 +26,10 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.runtime.withFrameMillis
+import kotlinx.coroutines.channels.Channel
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -113,9 +117,24 @@ fun Modifier.frostSource(capture: FrostCapture): Modifier = this
 fun Modifier.frostedPanel(mode: BackdropMode, strength: FrostStrength, paper: Color, capture: FrostCapture?): Modifier {
     if (mode != BackdropMode.Frosted || capture == null || !canBlurBackdrop) return drawBehind { drawRect(paper) }
     return composed {
-        val pos = remember { FloatArray(2) }   // 자리는 다시 그려도 남아 있어야 함(재구성 때 0으로 돌아가지 않게)
-        Modifier.onGloballyPositioned { val o = it.positionOnScreen(); pos[0] = o.x; pos[1] = o.y }.drawBehind {
-            val origin = Offset(pos[0], pos[1])
+        // 자리(화면 좌표). 다시 그려도 남아 있어야 함(재구성 때 0으로 돌아가지 않게).
+        // 메뉴(Popup)는 열릴 때 바깥 graphicsLayer 크기 변화(.8 → 1)가 걸리는데, 이것은 onGloballyPositioned를 다시 부르지 않음 —
+        // 그래서 자리가 잡힐 때마다 짧은 동안(700ms) 프레임마다 다시 읽어 끝 자리에 맞춘다(그 뒤에는 프레임을 깨우지 않음).
+        var pos by remember { mutableStateOf(Offset.Zero) }
+        val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        val placed = remember { Channel<Unit>(Channel.CONFLATED) }   // 상태가 아니라 신호 — 재구성을 부르지 않게
+        LaunchedEffect(placed) {
+            for (x in placed) {
+                val t0 = withFrameMillis { it }
+                while (true) {
+                    val now = withFrameMillis { it }
+                    coords[0]?.takeIf { it.isAttached }?.let { val o = it.positionOnScreen(); if (o != pos) pos = o }
+                    if (now - t0 > 700) break
+                }
+            }
+        }
+        Modifier.onGloballyPositioned { coords[0] = it; pos = it.positionOnScreen(); placed.trySend(Unit) }.drawBehind {
+            val origin = pos
             val r = strength.blur.toPx()
             val blurred = capture.blurred
             blurred.renderEffect = BlurEffect(r, r, TileMode.Clamp)
