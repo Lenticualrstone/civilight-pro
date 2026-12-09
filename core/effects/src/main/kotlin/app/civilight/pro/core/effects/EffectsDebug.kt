@@ -7,6 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 object EffectsDebug {
     /** 참이면 API 33 이상에서도 대체 그림(셰이더 없음)으로 그린다. */
     val forceFallback = mutableStateOf(false)
+    /** 참이면 셰이더를 일부러 깨뜨려 만든다 — 실패하면 대체 그림으로 내려가는지 확인용. */
+    val forceShaderFailure = mutableStateOf(false)
+    /** 거짓이면 늘 도는 무대의 자동 품질 내리기를 끈다(에뮬레이터에서 원래 품질 보기). */
+    val autoDowngrade = mutableStateOf(true)
+    /** 무대 이름 → 자동 내리기가 잰 가운데값 · 결과 품질. */
+    val frameMedian = mutableStateMapOf<String, String>()
     /** 셰이더 이름 → 컴파일 오류 글(성공이면 null). */
     val compileResults = mutableStateMapOf<String, String?>()
     /** 셰이더 이름 → 첫 컴파일에 걸린 ms. */

@@ -1,12 +1,9 @@
 package app.civilight.pro.core.effects.hourglass
 
-import android.graphics.RuntimeShader
-import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -15,18 +12,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import app.civilight.pro.core.effects.EffectQuality
-import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.rememberReducedMotion
-import app.civilight.pro.core.effects.stage.LQ3_AGSL
-import app.civilight.pro.core.effects.stage.Lq3Frame
-import app.civilight.pro.core.effects.stage.ShaderCache
-import app.civilight.pro.core.effects.stage.drawShaderLowRes
-import app.civilight.pro.core.effects.stage.rememberFrameMillis
-import app.civilight.pro.core.effects.stage.stageScale
+import app.civilight.pro.core.effects.stage.Lq3Stage
 
 /**
  * 무대 배치. 원본 home.py의 data-aw · data-ax · data-hs · data-bud.
@@ -96,31 +85,10 @@ fun HourglassStage(
     state: HourglassStageState,
     layout: HourglassLayout,
 ) {
-    val useShader = Build.VERSION.SDK_INT >= 33 && !EffectsDebug.forceFallback.value
-    if (!useShader) { HourglassFallback(modifier, colors, lit); return }
-    val shader = remember { ShaderCache.create("모래시계 무대(lq3)", LQ3_AGSL) }
-    if (shader == null) { HourglassFallback(modifier, colors, lit); return }
-    HourglassShaderStage(modifier, shader, colors, tilt, quality, lit, reducedMotion, state, layout)
-}
-
-@androidx.annotation.RequiresApi(33)
-@Composable
-private fun HourglassShaderStage(
-    modifier: Modifier, shader: RuntimeShader, colors: HourglassColors, tilt: Offset, quality: EffectQuality,
-    lit: Float, reducedMotion: Boolean, state: HourglassStageState, layout: HourglassLayout,
-) {
     val sim = remember { HourglassSim() }
-    val frame = remember { Lq3Frame() }
-    val layer = rememberGraphicsLayer()
-    val clock = rememberFrameMillis(running = !reducedMotion, cap60 = true)
-    Box(modifier.drawBehind {
-        val now = clock.value.toDouble()
+    sim.nudgeAt = state.nudgeAt.toDouble()
+    Lq3Stage(modifier, "모래시계", quality, reducedMotion, layout.pixelBudget, fallback = { HourglassFallback(it, colors, lit) }) { f, now, wDp, hDp, q ->
         sim.nudgeAt = state.nudgeAt.toDouble()
-        val wDp = size.width / density; val hDp = size.height / density
-        val s = stageScale(density, wDp, hDp, layout.pixelBudget, quality.res, live = !reducedMotion)
-        drawShaderLowRes(layer, shader, s, "모래시계") { pw, ph ->
-            sim.build(frame, now, wDp, hDp, colors, lit, tilt.x, tilt.y, quality, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale)
-            frame.apply(shader, pw, ph, s)
-        }
-    })
+        sim.build(f, now, wDp, hDp, colors, lit, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale)
+    }
 }
