@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
+import app.civilight.pro.core.effects.EffectsPacing
+import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.effects.hourglass.HourglassColors
 import app.civilight.pro.core.effects.hourglass.HourglassStage
 import app.civilight.pro.core.effects.hourglass.rememberHourglassStageState
@@ -40,7 +43,7 @@ import java.io.File
 
 /**
  * 디버그 빌드 전용 — core:effects 연출을 하나씩 재생해 보는 화면.
- * adb shell am start -n app.civilight.pro.debug/app.civilight.pro.effectslab.EffectsLabActivity [--es page hourglass]
+ * adb shell am start -n app.civilight.pro.debug/app.civilight.pro.effectslab.EffectsLabActivity [--es page hourglass] [--ei stageFps 30] [--ei transitionFps 60]
  */
 class EffectsLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,8 +59,9 @@ class EffectsLabActivity : ComponentActivity() {
         if (intent.hasExtra("freeze")) EffectsDebug.freezeProgress.value = intent.getFloatExtra("freeze", 0f)
         if (intent.getBooleanExtra("noauto", false)) EffectsDebug.autoDowngrade.value = false
         if (intent.getBooleanExtra("breakshader", false)) EffectsDebug.forceShaderFailure.value = true
+        LabState.pacing.value = EffectsPacing(intent.getIntExtra("stageFps", 60), intent.getIntExtra("transitionFps", 120))
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = darkColorScheme()) { CompositionLocalProvider(LocalEffectsPacing provides LabState.pacing.value) {
                 var page by rememberSaveable { mutableStateOf(start) }
                 BackHandler(page != null) { page = null }
                 Box(Modifier.fillMaxSize().background(Color(0xFF111111))) {
@@ -75,7 +79,7 @@ class EffectsLabActivity : ComponentActivity() {
                         "melt" -> MeltPage()
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -98,7 +102,11 @@ private val FREEZE_STEPS = listOf(null, .1f, .18f, .3f, .36f, .43f, .5f, .6f, .7
 
 internal object LabState {
     val quality = mutableStateOf(EffectQuality.High)
+    val pacing = mutableStateOf(EffectsPacing())
 }
+
+private val STAGE_FPS = listOf(30, 60, 120)
+private val TRANSITION_FPS = listOf(60, 120)
 
 @Composable
 private fun Index(probe: List<Pair<String, String?>>, open: (String) -> Unit) {
@@ -125,6 +133,9 @@ internal fun Controls(extra: @Composable () -> Unit = {}) {
             Chip(if (fb) "대체 그림 켜짐" else "대체 그림") { fb = !fb }
             Chip(if (auto) "자동 내리기 끄기" else "자동 내리기 꺼짐") { auto = !auto }
             Chip(if (broken) "셰이더 일부러 실패 켜짐" else "셰이더 일부러 실패") { broken = !broken; EffectsDebug.compileResults.clear() }
+            var pc by LabState.pacing
+            Chip("평소 ${pc.stageFps}fps") { pc = pc.copy(stageFps = STAGE_FPS[(STAGE_FPS.indexOf(pc.stageFps) + 1) % STAGE_FPS.size]) }
+            Chip("전환 ${pc.transitionFps}fps") { pc = pc.copy(transitionFps = TRANSITION_FPS[(TRANSITION_FPS.indexOf(pc.transitionFps) + 1) % TRANSITION_FPS.size]) }
             var fz by EffectsDebug.freezeProgress
             Chip(fz?.let { "진행 멈춤 %.2f".format(it) } ?: "진행 멈춤") { fz = FREEZE_STEPS[(FREEZE_STEPS.indexOf(fz) + 1) % FREEZE_STEPS.size] }
             extra()
@@ -132,6 +143,14 @@ internal fun Controls(extra: @Composable () -> Unit = {}) {
         EffectsDebug.compileResults.forEach { (n, e) -> Text("$n: ${e ?: "컴파일 OK"} ${EffectsDebug.compileMs[n]?.let { "(${it}ms)" } ?: ""}", color = if (e == null) Color(0xFF9FE0A0) else Color(0xFFFF8080), fontSize = 10.sp) }
         EffectsDebug.stagePixels.forEach { (n, s) -> Text("$n: $s", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
         EffectsDebug.frameMedian.forEach { (n, s) -> Text("$n 자동 내리기: $s", color = Color(0xFFE0C080), fontSize = 10.sp) }
+        // 지금 칸(단계 · 밀도 · 그리는 횟수) · 나눠 쓰는 칸 · 목표 주사율 · 열 여유
+        val pace = LabState.pacing.value
+        EffectsDebug.stageTier.forEach { (n, s) -> Text("$n 칸: $s", color = Color(0xFFA0D0F0), fontSize = 10.sp) }
+        Text(
+            "목표 주사율 평소 ${pace.stageFps} · 전환 ${pace.transitionFps} · 나눠 쓰는 칸 ${EffectsDebug.sharedTier.value.ifEmpty { "아직 없음" }}",
+            color = Color(0xFFA0D0F0), fontSize = 10.sp,
+        )
+        Text(EffectsDebug.thermal.value.ifEmpty { "열 여유: 아직 안 읽음(API 30+ · 무대가 도는 동안 10초마다)" }, color = Color(0xFFA0D0F0), fontSize = 10.sp)
     }
 }
 
