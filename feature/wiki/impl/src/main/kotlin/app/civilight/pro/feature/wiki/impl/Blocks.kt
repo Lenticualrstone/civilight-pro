@@ -104,6 +104,10 @@ internal class BlockCtx(
     val hints: Map<String, String> = emptyMap(),
     /** 조사 노트의 메모: 첫 블록이 제목(굵은 명조), 붙여 넣은 주소는 링크 줄로. */
     val noteMode: Boolean = false,
+    /** 색 고르기 시트를 움직이는 동안 보일 시안지 색(블록 id → 색). 저장 전 미리보기. */
+    val swatchPreview: Pair<String, Long>? = null,
+    /** 시안지 칩 누름(고칠 수 있을 때): 색 고르기 시트 열기. */
+    val onSwatchColor: (String) -> Unit = {},
 )
 
 internal fun PageDraft.editBlock(id: String, typing: Boolean = false, change: (PageBlock) -> PageBlock) =
@@ -125,9 +129,18 @@ internal fun calloutLook(kind: String?): Triple<Color, ImageVector, String> {
 
 /** 블록 하나. 종류마다 읽기 모양 · 편집 모양. */
 @Composable
-internal fun BlockView(b: PageBlock, c: BlockCtx, actions: BlockActions, modifier: Modifier = Modifier) {
+internal fun BlockView(
+    b: PageBlock,
+    c: BlockCtx,
+    actions: BlockActions,
+    modifier: Modifier = Modifier,
+    /** 시안지: 바로 위 · 아래도 시안지면 한 장처럼 붙인다(사이는 절취선). */
+    joinTop: Boolean = false,
+    joinBottom: Boolean = false,
+) {
     val editable = c.editable(b)
     when (b.shownType) {
+        PageBlock.Swatch -> SwatchBlock(b, c, editable, actions, joinTop, joinBottom, modifier)
         PageBlock.Section, PageBlock.Subsection -> HeadingBlock(b, c, editable, actions, modifier)
         PageBlock.Quote -> QuoteBlock(b, c, editable, actions, modifier)
         PageBlock.Callout -> CalloutBlock(b, c, editable, actions, modifier)
@@ -190,7 +203,7 @@ private fun LinkBlock(b: PageBlock, actions: BlockActions, modifier: Modifier) {
 
 /** 읽기 모양 글(잠긴 문서): 링크 · 각주 · 스포일러를 누를 수 있다. 꾹 = 메뉴. */
 @Composable
-private fun ReadText(b: PageBlock, text: String, c: BlockCtx, style: TextStyle, actions: BlockActions, modifier: Modifier = Modifier) {
+internal fun ReadText(b: PageBlock, text: String, c: BlockCtx, style: TextStyle, actions: BlockActions, modifier: Modifier = Modifier) {
     val revealed = remember(c.revealed, b.id) { c.revealed.filter { it.startsWith("${b.id}#") }.map { it.substringAfter('#').toInt() }.toSet() }
     val annotated = remember(text, c.rich, revealed) {
         readAnnotated(text, c.rich, revealed, onOpenPage = c.env.open, onNote = c.onNote, onSpoiler = { n -> c.onReveal("${b.id}#$n") })
@@ -203,7 +216,7 @@ internal fun Modifier.blockPress(actions: BlockActions): Modifier = pointerInput
 }
 
 /** 다음 칸(엔터 · 다음)으로: 바로 아래가 문단이면 거기로, 아니면 빈 문단을 넣는다. */
-private fun nextParagraph(b: PageBlock, c: BlockCtx) {
+internal fun nextParagraph(b: PageBlock, c: BlockCtx) {
     val blocks = c.env.page.blocks
     val i = blocks.indexOfFirst { it.id == b.id }
     val next = blocks.getOrNull(i + 1)
@@ -538,6 +551,7 @@ internal fun blockTypeIcon(type: String): ImageVector = when (type) {
     PageBlock.Image -> Icons.Outlined.Image
     PageBlock.Node -> Icons.Outlined.Hub
     PageBlock.Link -> Icons.Outlined.Public
+    PageBlock.Swatch -> SwatchIcon
     PageBlock.Section -> Icons.Outlined.Title
     PageBlock.Subsection -> Icons.Outlined.TextFields
     else -> Icons.AutoMirrored.Outlined.Notes
@@ -552,5 +566,6 @@ internal fun blockTypeName(type: String, copy: AppCopy): String = when (type) {
     PageBlock.Image -> "이미지"
     PageBlock.Node -> copy.nodes
     PageBlock.Link -> "링크"
+    PageBlock.Swatch -> "색상 시안지"
     else -> "문단"
 }

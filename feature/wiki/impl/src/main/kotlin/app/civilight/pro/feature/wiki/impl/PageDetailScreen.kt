@@ -107,6 +107,7 @@ import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.SendNoteSheet
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.mindmap.api.NodesKey
+import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.wiki.api.NoteKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.core.data.ProjectRepository
@@ -181,6 +182,9 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     var deleteBlock by rememberSaveable { mutableStateOf<String?>(null) }
     var scopeFor by rememberSaveable { mutableStateOf<String?>(null) }
     var enlarge by rememberSaveable { mutableStateOf<String?>(null) }
+    // 시안지 색 고르기(연 때의 색은 한 번만 잡는다) · 움직이는 동안의 미리보기.
+    var swatchPick by remember { mutableStateOf<SwatchPick?>(null) }
+    var swatchPreview by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val readOnly = store.readOnly
@@ -248,6 +252,13 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         editor.sheet = true
     }
 
+    fun openSwatch(id: String, isNew: Boolean = false) {
+        val b = draft.page?.blocks?.firstOrNull { it.id == id } ?: return
+        editor.popup = null
+        keyboard?.hide()
+        swatchPick = SwatchPick(id, b.color ?: SwatchFirstColor, isNew)
+    }
+
     fun insertBlock(type: String, nodeScope: String?, target: String?) {
         val anchor = editor.insertAfter ?: editor.activeBlockId
         editor.sheet = false
@@ -258,10 +269,19 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
             kind = if (type == PageBlock.Callout) PageBlock.Memo else null,
             scope = if (type == PageBlock.Node) nodeScope ?: PageBlock.ScopePage else null,
             target = target,
+            color = if (type == PageBlock.Swatch) SwatchFirstColor else null,
         )
         draft.editBlocks { l ->
             val i = anchor?.let { id -> l.indexOfFirst { it.id == id } } ?: -1
             l.toMutableList().apply { add(if (i >= 0) i + 1 else size, nb) }
+        }
+        // 새 시안지는 색 고르기부터(완료하면 이름 칸에 커서).
+        if (type == PageBlock.Swatch) {
+            editor.activeField = null
+            focusManager.clearFocus()
+            if (locked) editor.lockedEdit = nb.id
+            openSwatch(nb.id, isNew = true)
+            return
         }
         if (type != PageBlock.Node) {
             if (locked) editor.lockedEdit = nb.id
@@ -283,6 +303,33 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
             val r = snackbar.showSnackbar(copy.say("$t ${copy.archive}했어요", "$t ${copy.archive}했다."), actionLabel = "되돌리기", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) draft.edit { it.copy(archived = false) }
             else if (draft.page?.archived == true && nav.current == self) nav.back()
+        }
+    }
+
+    // 대표색: 정하기 · 해제. 스위치가 꺼져 있으면 이 실행에서 처음 한 번만 「설정」 단추(프로젝트 설정으로).
+    fun setAccent(id: String?) {
+        draft.edit { it.copy(accent = id) }
+        if (id == null) return
+        val offer = meta?.showAccent != true && AccentHint.offered.add(projectId)
+        scope.launch {
+            val r = snackbar.showSnackbar(
+                copy.say("대표색으로 정했어요", "대표색으로 정했다."),
+                actionLabel = if (offer) "설정" else null,
+                duration = SnackbarDuration.Short,
+            )
+            if (r == SnackbarResult.ActionPerformed) { draft.finish(); nav.go(ProjectSettingsKey(projectId)) }
+        }
+    }
+
+    val onCommand: (BlockCommand) -> Unit = { cmd ->
+        when (cmd) {
+            is BlockCommand.InsertBelow -> openSheet(cmd.blockId)
+            is BlockCommand.ReplacePhoto -> crop = CropReq.Replace(cmd.blockId)
+            is BlockCommand.Recrop -> crop = CropReq.Recrop(cmd.blockId)
+            is BlockCommand.ChangeScope -> scopeFor = cmd.blockId
+            is BlockCommand.Delete -> deleteBlock = cmd.blockId
+            is BlockCommand.ChangeColor -> openSwatch(cmd.blockId)
+            is BlockCommand.SetAccent -> setAccent(cmd.blockId)
         }
     }
 
@@ -435,34 +482,20 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                             hidden = remember(all, locked, page.kind) { emptyEventSections(page, locked) },
                             hints = remember(all, page.kind) { templateHintsFor(page, store.templateHints(page.kind)) },
                             noteMode = note,
+                            swatchPreview = swatchPreview,
+                            onSwatchColor = { id -> openSwatch(id) },
                         )
                         if (note) NoteBody(
                             env = env, ctx = ctx, canEdit = canEdit,
                             onOpenSent = { s -> draft.finish(); nav.go(PageKey(s.projectId, s.pageId)) },
-                            onCommand = { cmd ->
-                                when (cmd) {
-                                    is BlockCommand.InsertBelow -> openSheet(cmd.blockId)
-                                    is BlockCommand.ReplacePhoto -> crop = CropReq.Replace(cmd.blockId)
-                                    is BlockCommand.Recrop -> crop = CropReq.Recrop(cmd.blockId)
-                                    is BlockCommand.ChangeScope -> scopeFor = cmd.blockId
-                                    is BlockCommand.Delete -> deleteBlock = cmd.blockId
-                                }
-                            },
+                            onCommand = onCommand,
                         ) else PageBody(
                             env = env, ctx = ctx, canEdit = canEdit, locked = locked,
                             incoming = remember(allPages, pageId) { incomingRelations(pageId, allPages) },
                             appearsIn = remember(allPages, pageId) { eventsMentioning(pageId, allPages) },
                             readOnly = readOnly,
                             onUnarchive = { draft.edit { it.copy(archived = false) } },
-                            onCommand = { cmd ->
-                                when (cmd) {
-                                    is BlockCommand.InsertBelow -> openSheet(cmd.blockId)
-                                    is BlockCommand.ReplacePhoto -> crop = CropReq.Replace(cmd.blockId)
-                                    is BlockCommand.Recrop -> crop = CropReq.Recrop(cmd.blockId)
-                                    is BlockCommand.ChangeScope -> scopeFor = cmd.blockId
-                                    is BlockCommand.Delete -> deleteBlock = cmd.blockId
-                                }
-                            },
+                            onCommand = onCommand,
                         )
                     }
                 }
@@ -537,6 +570,26 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     deleteBlock?.let { id ->
         val b = page?.blocks?.firstOrNull { it.id == id }
         if (b == null) { deleteBlock = null; return@let }
+        if (b.shownType == PageBlock.Swatch) {
+            // 시안지: 이름으로 묻고, 대표색이면 원고 · 노드 표시도 사라진다고 알린다. 지우면 대표색도 풀린다.
+            val isAccent = page?.accent == id
+            val who = page?.title?.ifBlank { null } ?: "이 문서"
+            ConfirmDialog(
+                title = if (isAccent) copy.say("대표색 시안지를 삭제할까요?", "대표색 시안지를 지울까?") else copy.say("시안지를 삭제할까요?", "이 시안지를 지울까?"),
+                body = "「${swatchName(b)}」\n" + if (isAccent) copy.say(
+                    "${who}의 대표색이에요. 삭제하면 ${copy.manuscript} · ${copy.nodes}의 대표색 표시도 사라지고, 되돌릴 수 없어요.",
+                    "${who}의 대표색이다. 지우면 ${copy.manuscript} · ${copy.nodes}의 대표색 표시도 사라지고, 되돌릴 수 없다.",
+                ) else copy.say("삭제하면 되돌릴 수 없어요.", "한번 지우면 되돌릴 수 없다."),
+                confirm = "삭제",
+                onDismiss = { deleteBlock = null },
+                onConfirm = {
+                    deleteBlock = null
+                    if (editor.activeBlockId == id) hideKeyboard()
+                    draft.edit { p -> p.copy(blocks = p.blocks.filter { it.id != id }, accent = p.accent.takeIf { it != id }) }
+                },
+            )
+            return@let
+        }
         val name = blockTypeName(b.shownType, copy)
         val preview = store.plainText(b.text).trim().take(24)
         ConfirmDialog(
@@ -582,6 +635,31 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
 
     enlarge?.let { path -> ImageViewer(path, store) { enlarge = null } }
 
+    swatchPick?.let { req ->
+        val p = page
+        if (p == null || p.blocks.none { it.id == req.blockId }) { swatchPick = null; swatchPreview = null; return@let }
+        SwatchColorHost(
+            pick = req, page = p, store = store, note = note,
+            onPreview = { c -> swatchPreview = c?.let { req.blockId to it } },
+            onCancel = {
+                swatchPick = null
+                // 넣자마자 취소한 새 시안지(이름 · 메모 없음)는 넣지 않은 것으로.
+                if (req.isNew) {
+                    val b = draft.page?.blocks?.firstOrNull { it.id == req.blockId }
+                    if (b != null && b.title.isNullOrBlank() && b.text.isBlank()) {
+                        draft.editBlocks { l -> l.filter { it.id != req.blockId } }
+                        if (editor.lockedEdit == req.blockId) editor.lockedEdit = null
+                    }
+                }
+            },
+            onDone = { color ->
+                swatchPick = null
+                draft.editBlock(req.blockId) { it.copy(color = color) }
+                if (req.isNew && canEdit) editor.focus("${req.blockId}:title", 0)
+            },
+        )
+    }
+
     if (editingPortrait && !readOnly) page?.let { p ->
         PortraitEditorSheet(
             current = p.portrait,
@@ -607,6 +685,8 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                     affiliation = if (affiliationAllowed(kind) && sameFamily) it.affiliation else null,
                     time = if (toEvent) it.time ?: EventTime() else null,
                     order = if (toEvent) it.order else null,
+                    // 대표색은 인물 · 국가 · 세력 문서에만.
+                    accent = it.accent.takeIf { kind in Category.AccentKinds },
                 )
             }
         })
@@ -765,4 +845,9 @@ private fun ArchivedNote(readOnly: Boolean, onUnarchive: () -> Unit) {
             if (!readOnly) TextButton(onClick = onUnarchive) { Text("${copy.archive} 해제") }
         }
     }
+}
+
+/** 「대표색으로 정했어요」의 「설정」 단추를 이 실행에서 이미 보인 프로젝트(처음 한 번만 — 저장하지 않음). */
+private object AccentHint {
+    val offered: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 }

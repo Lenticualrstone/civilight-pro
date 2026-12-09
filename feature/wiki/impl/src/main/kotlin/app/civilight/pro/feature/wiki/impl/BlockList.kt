@@ -1,9 +1,9 @@
 package app.civilight.pro.feature.wiki.impl
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Crop
@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +49,10 @@ internal sealed interface BlockCommand {
     data class Recrop(val blockId: String) : BlockCommand
     data class ChangeScope(val blockId: String) : BlockCommand
     data class Delete(val blockId: String) : BlockCommand
+    /** 시안지 색 고르기(칩을 누른 것과 같음 — 잠긴 문서에서도 바로). */
+    data class ChangeColor(val blockId: String) : BlockCommand
+    /** 대표색으로 정하기(블록 id) · 해제(null). */
+    data class SetAccent(val blockId: String?) : BlockCommand
 }
 
 /**
@@ -105,9 +110,14 @@ internal fun BlockList(c: BlockCtx, canEdit: Boolean, locked: Boolean, onCommand
                 drawLine(accent, Offset(0f, y - 6.dp.toPx()), Offset(size.width, y - 6.dp.toPx()), strokeWidth = 3.dp.toPx())
             }
         },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        for (b in shown) {
+        shown.forEachIndexed { index, b ->
+            // 이어진 시안지는 한 장처럼 붙는다(사이 틈 없음, 절취선). 그 밖의 블록 사이는 12dp.
+            val prev = shown.getOrNull(index - 1)
+            val next = shown.getOrNull(index + 1)
+            val isSwatch = b.shownType == PageBlock.Swatch
+            val joinTop = isSwatch && prev?.shownType == PageBlock.Swatch
+            val joinBottom = isSwatch && next?.shownType == PageBlock.Swatch
             val lifted = menuFor == b.id || b.id in dragSet
             val actions = remember(b.id, canEdit) {
                 BlockActions(
@@ -136,6 +146,7 @@ internal fun BlockList(c: BlockCtx, canEdit: Boolean, locked: Boolean, onCommand
             }
             Box(
                 Modifier
+                    .padding(top = if (index == 0 || joinTop) 0.dp else 12.dp)
                     .fillMaxWidth()
                     .onPlaced { tops[b.id] = it.positionInParent().y; heights[b.id] = it.size.height }
                     .zIndex(if (lifted) 1f else 0f)
@@ -149,7 +160,7 @@ internal fun BlockList(c: BlockCtx, canEdit: Boolean, locked: Boolean, onCommand
                         }
                     },
             ) {
-                BlockView(b, c, actions)
+                BlockView(b, c, actions, joinTop = joinTop, joinBottom = joinBottom)
                 DropdownMenu(expanded = menuFor == b.id, onDismissRequest = { menuFor = null; changeOpen = false }) {
                     BlockMenuItems(
                         b = b, c = c, locked = locked, changeOpen = changeOpen,
@@ -194,7 +205,8 @@ private fun BlockMenuItems(
         onClick = {
             close()
             c.editor.lockedEdit = b.id
-            c.editor.focus(b.id, null)
+            // 시안지는 이름 칸부터.
+            c.editor.focus(if (t == PageBlock.Swatch) "${b.id}:title" else b.id, null)
         },
     )
     when (t) {
@@ -205,6 +217,22 @@ private fun BlockMenuItems(
         PageBlock.Node -> DropdownMenuItem(text = { Text("범위 변경") }, leadingIcon = { Icon(Icons.Outlined.Hub, null) }, onClick = { close(); onCommand(BlockCommand.ChangeScope(b.id)) })
         // 링크 줄은 글 블록으로 바꾸지 않는다(주소를 잃지 않게).
         PageBlock.Link -> Unit
+        // 시안지: 색 변경 + (인물 · 국가 · 세력 문서) 대표색으로 정하기 / 대표색 해제. 글 블록으로 바꾸지 않는다(색을 잃지 않게).
+        PageBlock.Swatch -> {
+            DropdownMenuItem(text = { Text("색 변경") }, leadingIcon = { Icon(SwatchIcon, null) }, onClick = { close(); onCommand(BlockCommand.ChangeColor(b.id)) })
+            if (accentAllowed(c.env.page, c.noteMode)) {
+                if (c.env.page.accent == b.id) DropdownMenuItem(
+                    text = { Text("대표색 해제") },
+                    leadingIcon = { Icon(Icons.Outlined.StarOutline, null) },
+                    onClick = { close(); onCommand(BlockCommand.SetAccent(null)) },
+                ) else DropdownMenuItem(
+                    text = { Text("대표색으로 정하기") },
+                    leadingIcon = { Icon(Icons.Outlined.StarOutline, null, tint = Cv.colors.subtle) },
+                    enabled = b.color != null,
+                    onClick = { close(); onCommand(BlockCommand.SetAccent(b.id)) },
+                )
+            }
+        }
         else -> DropdownMenuItem(text = { Text("유형 변경") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = onChange)
     }
     val up = if (i >= 0) moveStep(all, i, up = true) else null

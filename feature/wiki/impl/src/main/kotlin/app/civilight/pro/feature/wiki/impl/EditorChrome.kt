@@ -93,6 +93,8 @@ internal fun EditorToolbar(
                 ToolButton(Icons.Outlined.Superscript, "각주") { insertNote(editor, env) }
                 ToolButton(Icons.Outlined.SwapHoriz, "유형 변경") {
                     val id = editor.activeBlockId ?: return@ToolButton
+                    // 시안지는 글 블록으로 바꾸지 않는다(색을 잃지 않게).
+                    if (env.page.blocks.firstOrNull { it.id == id }?.shownType == PageBlock.Swatch) return@ToolButton
                     editor.popup = if (editor.popup is Popup.Change) null else Popup.Change(id)
                 }
                 Spacer(Modifier.weight(1f))
@@ -297,7 +299,7 @@ private fun NoteField(p: Popup.Note, editor: EditorState, env: PageEnv) {
 /** 유형 변경: 문단 · 소제목 · 인용 · 콜아웃(+ 섹션 제목). 글은 그대로 옮긴다. */
 @Composable
 private fun ChangeRow(p: Popup.Change, editor: EditorState, env: PageEnv) {
-    val b = env.page.blocks.firstOrNull { it.id == p.blockId } ?: return
+    val b = env.page.blocks.firstOrNull { it.id == p.blockId }?.takeIf { it.shownType != PageBlock.Swatch } ?: return
     val copy = LocalAppCopy.current
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
@@ -381,7 +383,7 @@ internal fun BlockSheet(
                 val tiles = listOf(
                     PageBlock.Paragraph to "본문 글", PageBlock.Section to "1. 2.", PageBlock.Subsection to "2.1",
                     PageBlock.Quote to "출처 한 줄", PageBlock.Callout to "${copy.calloutNote} · ${copy.calloutWarn} · ${copy.calloutOpen}", PageBlock.Image to "자르고 캡션",
-                    PageBlock.Node to "읽기 전용 창",
+                    PageBlock.Node to "읽기 전용 창", PageBlock.Swatch to "색 · 이름",
                 ).filter { (t, _) -> !(env.note && t == PageBlock.Node) } // 메모에는 노드 블록이 없다(이을 프로젝트 노드가 없음).
                 Column(Modifier.padding(horizontal = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     tiles.chunked(4).forEach { row ->
