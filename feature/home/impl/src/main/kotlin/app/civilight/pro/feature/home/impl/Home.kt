@@ -470,14 +470,14 @@ private fun HomeStageScreen(
             stage(Modifier.fillMaxSize(), HourglassLayout.Cover)
             swipe(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeGestures.only(WindowInsetsSides.Horizontal)))
             PlusOnStage(n, pos, settled, reduced, onNew, Modifier.align(Alignment.Center))
-            // 위: ☰ · 서재(둥근 단추, 무대 위 반투명).
+            // 위: ☰ · 서재(아이콘만 — 링 · 바탕 없음).
             Row(
                 Modifier.fillMaxWidth().graphicsLayer { alpha = uiAlpha() }.windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (chrome != null && !chrome.panelPermanent) RoundIcon(Icons.Outlined.Menu, "사이드 패널 열기") { chrome.openPanel() }
+                if (chrome != null && !chrome.panelPermanent) PlainIcon(Icons.Outlined.Menu, "사이드 패널 열기") { chrome.openPanel() }
                 Spacer(Modifier.weight(1f))
-                RoundIcon(Icons.Outlined.AutoStories, copy.library) { nav.toLibrary() }
+                PlainIcon(Icons.Outlined.AutoStories, copy.library) { nav.toLibrary() }
             }
             HomeBottom(
                 items, pos, settled, n, empty, reduced, ::go, onOpen, onNew,
@@ -697,7 +697,20 @@ private fun PageDots(n: Int, pos: Float, settled: Int, reduced: Boolean) {
     }
 }
 
-/** 무대 위 둥근 단추(48dp, 반투명 유리 + 머리카락 테). */
+/** 무대 위 아이콘 단추(누름 영역 48dp, 링 · 바탕 없음) — ☰ · 서재. */
+@Composable
+private fun PlainIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(24.dp), tint = StageInk.title) }
+}
+
+/** 무대 위 둥근 단추(48dp, 반투명 유리 + 머리카락 테) — 이전 · 다음. */
 @Composable
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
@@ -792,7 +805,7 @@ private fun HomeWide(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                RoundIcon(Icons.Outlined.AutoStories, copy.library) { nav.toLibrary() }
+                PlainIcon(Icons.Outlined.AutoStories, copy.library) { nav.toLibrary() }
             }
             if (empty) {
                 Text(copy.say("${copy.home.iGa()} 비어 있어요", "${copy.home.iGa()} 비어 있군"), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SerifFamily), color = StageInk.title)
