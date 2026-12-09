@@ -388,8 +388,9 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
         blocks.firstOrNull { it.id == a }?.let { "「${preview(it, pageById)}」 아래에 삽입 중" }
     }
 
-    // 화자 아바타가 인물 문서의 프로필(사진 · 아이콘)을 찾도록 깔아 둔다.
-    val speakerPortraits = remember(store, pageById) { SpeakerPortraits(store, pageById) }
+    // 화자 아바타가 인물 문서의 프로필(사진 · 아이콘)과 대표색(「인물 대표색 보이기」가 켜졌을 때만)을 찾도록 깔아 둔다.
+    val showAccent = meta?.showAccent == true
+    val speakerPortraits = remember(store, pageById, showAccent) { SpeakerPortraits(store, pageById, showAccent) }
     CompositionLocalProvider(LocalSpeakerPortraits provides speakerPortraits) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side: Dp = max(16.dp, (maxWidth - ReadingWidth) / 2)
