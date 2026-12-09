@@ -100,6 +100,19 @@ class ProjectStore internal constructor(
     /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). */
     fun markOpened() = touch(bumpUpdated = false) { it.copy(openedAt = System.currentTimeMillis()) }
 
+    /**
+     * 표지 사진에서 뽑은 모래시계 색이 아직 없으면 채운다(0.3 프로젝트를 처음 열 때 한 번). 「고친 때」는 그대로.
+     * 이미 있으면 아무것도 하지 않는다(「그대로 두기」로 남긴 옛 색을 덮지 않음). 읽기 전용이면 화면 값만 바뀐다.
+     */
+    suspend fun fillHourglassPhoto(photo: app.civilight.pro.core.model.PhotoColors) {
+        awaitLoaded()
+        if (_meta.value?.hourglass?.photo != null) return
+        touch(bumpUpdated = false) { m ->
+            if (m.hourglass?.photo != null) m
+            else m.copy(hourglass = (m.hourglass ?: app.civilight.pro.core.model.HourglassColors()).copy(photo = photo))
+        }
+    }
+
     fun setLogline(title: String, logline: String) = touch { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline.trim()) }
 
     fun addCategory(name: String, icon: String): Category {

@@ -201,4 +201,41 @@ object HomeOrder {
         val rest = ids.filter { it !in head }.sortedByDescending(recent)
         return head + rest
     }
+
+    /**
+     * 저장할 차례: [saved]에서 즐겨찾기가 아닌 id(해제 · 지움)는 버리고, 가린 · 보관한 즐겨찾기([favorites]에는 있고 [shown]에는 없음)는
+     * 자리를 지킨 채 남기고, 처음 보는 [shown](새 즐겨찾기)은 맨 뒤에 붙인다(여럿이면 [recent] 큰 것부터).
+     * 홈에 보이는 차례는 결과에서 [shown]만 거른 것 = [arrange]와 같다.
+     */
+    fun normalize(saved: List<String>, favorites: Collection<String>, shown: List<String>, recent: (String) -> Long = { 0L }): List<String> {
+        val fav = favorites.toSet()
+        val keep = saved.distinct().filter { it in fav }
+        val add = shown.filter { it !in keep }.sortedByDescending(recent)
+        return keep + add
+    }
+
+    /** [id]를 [delta]칸(앞 = 음수) 옮긴다. 끝을 넘으면 끝에 멈춘다. 없는 id면 그대로. */
+    fun move(order: List<String>, id: String, delta: Int): List<String> {
+        val from = order.indexOf(id)
+        if (from < 0) return order
+        return moveTo(order, from, (from + delta).coerceIn(0, order.lastIndex))
+    }
+
+    /** [from] 자리의 것을 빼서 [to] 자리에 넣는다(끌어 놓기). 범위 밖이면 그대로. */
+    fun moveTo(order: List<String>, from: Int, to: Int): List<String> {
+        if (from !in order.indices || to !in order.indices || from == to) return order
+        val m = order.toMutableList()
+        m.add(to, m.removeAt(from))
+        return m
+    }
+
+    /** 빼기(즐겨찾기에서 빼기). 되돌리기는 뺀 자리([index])에 다시 넣는다. */
+    fun remove(order: List<String>, id: String): List<String> = order.filter { it != id }
+
+    /** 되돌리기: [id]를 [index] 자리에(넘으면 끝에) 다시 넣는다. 이미 있으면 그 자리로 옮긴다. */
+    fun insert(order: List<String>, id: String, index: Int): List<String> {
+        val m = order.filter { it != id }.toMutableList()
+        m.add(index.coerceIn(0, m.size), id)
+        return m
+    }
 }
