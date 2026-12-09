@@ -35,10 +35,12 @@ internal class Lq3Frame {
     val foc = FloatArray(4)
     val q4 = floatArrayOf(100f, 1f, 1f, 1f)
     var box: FloatArray? = null      // 감싸는 상자 x0 y0 z0 x1 y1 z1 (dp)
+    val dust = FloatArray(4)
+    var mlz = 0f
     var zb = 40f
     var off = 0f
 
-    fun clear() { n = 0; box = null; off = 0f; gold = 0f; cam[2] = 0f }
+    fun clear() { n = 0; box = null; off = 0f; gold = 0f; cam[2] = 0f; dust.fill(0f); mlz = 0f }
 
     private fun put(r0: Float, r1: Float, r2: Float, r3: Float, p0: Float, p1: Float, p2: Float, p3: Float, q0: Float, q1: Float, q2: Float, q3: Float) {
         if (n >= MAX) return
@@ -82,6 +84,8 @@ internal class Lq3Frame {
         s.setFloatUniform("uOrb", orbit)
         s.setFloatUniform("uZb", zb)
         s.setFloatUniform("uQ4", q4)
+        s.setFloatUniform("uDust", dust)
+        s.setFloatUniform("uMlz", mlz)
         s.setFloatUniform("uLt", light); s.setFloatUniform("uLA", la); s.setFloatUniform("uLB", lb)
         s.setFloatUniform("uHue", hue); s.setFloatUniform("uMt", mt); s.setFloatUniform("uGt", gt); s.setFloatUniform("uLq", lq); s.setFloatUniform("uFoc", foc)
         val b = box

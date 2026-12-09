@@ -15,6 +15,7 @@ package app.civilight.pro.core.effects.stage
  * - 화소마다 같은 값(CC · KK · 카메라 틀 · 광원 자리 · 회전 cos/sin)은 Kotlin에서 계산해 uniform으로 넘긴다
  *   (원본은 main 첫머리에서 전역 변수에 담았다).
  * - out 매개변수 대신 float2를 돌려준다(smw).
+ * - 금 먼지는 현상 액자 면의 일곱 점만(모래시계 보기는 0, 9판 사용자 결정).
  * - 9판 보충에서 뺀 것(금 먼지 · 반짝임 · 꼭짓점 별 글린트 · 가로 렌즈 줄기 · 광원 가운데 네 갈래 별)은 옮기지 않았다.
  * - 「녹아 다시 굳음」 · 「홈 열기 녹음」(uMl · uOp)은 새 시안을 기다리는 중이라 아직 없다.
  * - 2D 부품은 원(3) · 선분(4)만 — 모래시계 속 액체 · 줄기 · 방울. 아틀라스 모양은 쓰지 않는다.
@@ -28,6 +29,8 @@ uniform float4 uQ4;
 uniform float4 uLt; uniform float4 uLA; uniform float4 uLB;
 uniform float4 uHue; uniform float4 uMt; uniform float4 uGt; uniform float4 uLq; uniform float4 uFoc;
 uniform float4 uB0; uniform float4 uB1;
+uniform float4 uDust;    // 현상 액자 먼지: x 세기 · y 점 수 · z 퍼짐(dp) · w 안 씀
+uniform float uMlz;      // 현상 액자 면(1): 가운데 번짐을 낮추고 카드 뒤 넓고 옅은 번짐(원본 uMl.z)
 // Kotlin이 미리 계산한 값
 uniform float2 uCC; uniform float uKK; uniform float uNM; uniform float uNr; uniform float uOffPx;
 uniform float4 uCs;      // cos/sin(uCam.x), cos/sin(uCam.y)
@@ -210,6 +213,25 @@ float3 orbit(float3 ro,float3 rd,float th){
   float hd=pow(.5+.5*cos(an-uOrb.w),16.),hd2=pow(.5+.5*cos(an-uOrb.w+2.6),30.);
   float lit=1.+uLt.x*.5*(.6+.4*sin(an*3.+uT*.8));
   return TN(float3(.55,.74,1.))*(exp(-dp*dp/1.4)*(.45+2.6*hd+1.2*hd2)+exp(-dp/10.)*.2*(.5+hd))*uOrb.x*lit;}
+// 금 먼지(현상 액자 면 일곱 점만, 천천히 · 깜빡임 약하게): 작은 금 구슬, 도는 면이 위 소프트박스 · 점광을 받아 빛남
+float3 dust(float3 col,float3 ro,float3 rd,float th){
+  if(uDust.x<=0.||uQ4.w<=0.)return col;
+  float sp=uDust.z/uKK;float3 c0=float3(0.,-uGl.w/uKK,0.);
+  float nD=min(uDust.y,28.*uQ4.w),cm=.35;
+  for(int i=0;i<28;i++){
+    float fi=float(i);if(fi>=nD)break;float3 h=float3(h21(float2(fi,1.3)),h21(float2(fi,7.1)),h21(float2(fi,3.7)));
+    float3 P=c0+float3((h.x-.5)*2.4,(fract(h.y+uT*.018*cm*(.6+h.z))-.5)*1.5,(h.z-.5)*1.4)*sp;
+    float3 op=P-ro;float tp=dot(op,rd);if(tp<0.||(th>0.&&th<tp))continue;
+    float dd=length(op-rd*tp)*uKK;float sz=.8+1.6*h.x;
+    float a=smoothstep(sz+.9,sz-.3,dd);if(a<=0.)continue;
+    float uw=uT*cm;float3 nn=normalize(float3(sin(uw*1.3+fi*2.3),cos(uw*1.1+fi*1.7),.5+.5*sin(uw*.7+fi)));
+    float3 c=env(reflect(rd,nn))*float3(1.,.74,.3)*.9+float3(.06,.035,.01);
+    if(uLt.x>0.){float2 dl=S2(P)-uLCs;float rv=rays(dl)*uLt.y;float3 l=normalize(uLC-P);
+      c+=TN(float3(1.,.8,.5))*uLt.x*(.25+3.5*rv)*(.3+.7*max(dot(nn,l),0.));
+      c*=1.+2.5*rv*cm;}
+    col=mix(col,c,a*uDust.x);
+  }
+  return col;}
 half4 main(float2 fragCoord){
   float2 fc=float2(fragCoord.x,uRes.y-fragCoord.y);
   float2 uv=(fc-.5*uRes-float2(uOffPx,0.))/uNr;
@@ -240,11 +262,13 @@ half4 main(float2 fragCoord){
     col=mix(bg,fcol,exp(-max(tp-5.6,0.)*.9));
   }
   col+=orbit(ro,rd,th);
+  col=dust(col,ro,rd,th);
   if(uLt.x>0.){
     // 속 광원: 매질 산란 블룸(목 + 위 · 아래 덩어리) → 방사형 빛줄기 → 가운데 작고 둥근 점(9판: 별 · 렌즈 줄기 없음)
     float t1=th>0.?th:20.,sc=uGl.z/uKK;
-    float g=glw(uLC,rd,t1,sc*.05),gb=glw(uLAw,rd,t1,sc*.12)*uLA.z*.35+glw(uLBw,rd,t1,sc*.12)*uLB.z*.35;
+    float g=glw(uLC,rd,t1,sc*.05)*(1.-.2*uMlz),gb=glw(uLAw,rd,t1,sc*.12)*uLA.z*.35+glw(uLBw,rd,t1,sc*.12)*uLB.z*.35;
     col+=(TN(float3(.5,.7,1.))*g+TL(float3(.5,.7,1.))*gb*(1.+.45*uFoc.z))*uLt.x*sc*.009;
+    if(uMlz>0.)col+=TN(float3(.5,.7,1.))*glw(uLC,rd,t1,sc*.45)*uMlz*1.3*uLt.x*sc*.009;   // 카드 뒤 넓고 옅은 번짐 — 카드가 허공에 뜨지 않게
     float2 d=uv-uLCs;float su=sc*.33;float fl=.85+.15*sin(uT*2.3)*sin(uT*1.37);
     float rv=rays(d/(su*1.7))*uLt.y*fl;
     col+=TN(float3(.42,.6,1.))*rv*.3+TN(float3(.85,.92,1.))*rv*rv*.4;

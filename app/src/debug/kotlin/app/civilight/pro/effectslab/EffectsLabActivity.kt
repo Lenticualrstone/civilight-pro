@@ -51,6 +51,8 @@ class EffectsLabActivity : ComponentActivity() {
         val start = intent.getStringExtra("page")
         intent.getStringExtra("quality")?.let { q -> LabState.quality.value = EffectQuality.entries.first { it.name.equals(q, true) } }
         if (intent.getBooleanExtra("fallback", false)) EffectsDebug.forceFallback.value = true
+        if (intent.getBooleanExtra("noauto", false)) EffectsDebug.autoDowngrade.value = false
+        if (intent.getBooleanExtra("breakshader", false)) EffectsDebug.forceShaderFailure.value = true
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var page by rememberSaveable { mutableStateOf(start) }
@@ -59,12 +61,24 @@ class EffectsLabActivity : ComponentActivity() {
                     when (page) {
                         null -> Index(probe) { page = it }
                         "hourglass" -> HourglassPage()
+                        "ribbon" -> RibbonPage()
+                        "card" -> CardPage()
+                        "backdrop" -> BackdropPage()
+                        "tilt" -> TiltPage()
                     }
                 }
             }
         }
     }
 }
+
+internal val LAB_PAGES = listOf(
+    "hourglass" to "모래시계 무대(홈)",
+    "card" to "현상 액자(홈)",
+    "ribbon" to "금 리본(큰 연출)",
+    "tilt" to "기기 기울기",
+    "backdrop" to "뒤 배경 처리",
+)
 
 internal object LabState {
     val quality = mutableStateOf(EffectQuality.High)
@@ -74,7 +88,7 @@ internal object LabState {
 private fun Index(probe: List<Pair<String, String?>>, open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("연출 확인(디버그)", color = Color.White, fontSize = 20.sp)
-        listOf("hourglass" to "모래시계 무대(홈)").forEach { (k, n) ->
+        LAB_PAGES.forEach { (k, n) ->
             Text(n, color = Color.White, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().clickable { open(k) }.padding(vertical = 14.dp))
         }
         Text("AGSL 제약 시험", color = Color(0xFFAAAAAA), fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
@@ -87,14 +101,19 @@ private fun Index(probe: List<Pair<String, String?>>, open: (String) -> Unit) {
 internal fun Controls(extra: @Composable () -> Unit = {}) {
     var q by LabState.quality
     var fb by EffectsDebug.forceFallback
+    var auto by EffectsDebug.autoDowngrade
+    var broken by EffectsDebug.forceShaderFailure
     Column(Modifier.fillMaxWidth().safeDrawingPadding().padding(8.dp)) {
         FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
             EffectQuality.entries.forEach { e -> Chip((if (e == q) "● " else "") + e.name) { q = e } }
             Chip(if (fb) "대체 그림 켜짐" else "대체 그림") { fb = !fb }
+            Chip(if (auto) "자동 내리기 끄기" else "자동 내리기 꺼짐") { auto = !auto }
+            Chip(if (broken) "셰이더 일부러 실패 켜짐" else "셰이더 일부러 실패") { broken = !broken; EffectsDebug.compileResults.clear() }
             extra()
         }
         EffectsDebug.compileResults.forEach { (n, e) -> Text("$n: ${e ?: "컴파일 OK"} ${EffectsDebug.compileMs[n]?.let { "(${it}ms)" } ?: ""}", color = if (e == null) Color(0xFF9FE0A0) else Color(0xFFFF8080), fontSize = 10.sp) }
         EffectsDebug.stagePixels.forEach { (n, s) -> Text("$n: $s", color = Color(0xFFAAAAAA), fontSize = 10.sp) }
+        EffectsDebug.frameMedian.forEach { (n, s) -> Text("$n 자동 내리기: $s", color = Color(0xFFE0C080), fontSize = 10.sp) }
     }
 }
 

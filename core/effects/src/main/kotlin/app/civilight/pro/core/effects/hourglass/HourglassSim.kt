@@ -20,28 +20,14 @@ import kotlin.math.sqrt
 internal class HourglassSim {
     private var t0 = Double.NaN
     private var hold: Double? = null
-    // 기울기 스프링(강성 60 · 감쇠비 0.7)
-    private var g = 0f; private var p = 0f; private var vg = 0f; private var vp = 0f; private var last = 0.0
+    private val tilt = TiltSpring()
     var nudgeAt = -1.0
-
-    private fun tiltStep(now: Double, tg: Float, tp: Float, rm: Boolean) {
-        val dt = if (last > 0) min(.05, (now - last) / 1000).toFloat() else 0f
-        last = now
-        if (dt <= 0f) return
-        val k = 60f; val c = 2 * .7f * sqrt(k)
-        val gT = if (rm) 0f else tg; val pT = if (rm) 0f else tp
-        vg += (k * (gT - g) - c * vg) * dt; g += vg * dt
-        vp += (k * (pT - p) - c * vp) * dt; p += vp * dt
-        if (rm) { g = 0f; p = 0f; vg = 0f; vp = 0f }
-    }
-
-    /** 스프링이 아직 움직이는 중인지(멈춘 그림에서도 다시 그릴지 판단). */
-    fun settling(): Boolean = kotlin.math.abs(vg) > 1e-3f || kotlin.math.abs(vp) > 1e-3f
 
     fun build(
         f: Lq3Frame, now: Double, wDp: Float, hDp: Float,
         colors: HourglassColors, lit: Float, tiltX: Float, tiltY: Float,
         quality: EffectQuality, rm: Boolean, areaFraction: Float, areaCenter: Float, sizeScale: Float,
+        cardFace: Boolean = false,
     ) {
         if (t0.isNaN()) t0 = now - 2400
         f.clear()
@@ -55,7 +41,8 @@ internal class HourglassSim {
         // 누르면 살짝 반응: 340ms 동안 기울었다 돌아오며 속 모래가 출렁(감쇠 진동 1.5번)
         val u = if (nudgeAt >= 0 && !rm) ((now - nudgeAt) / 340.0).toFloat() else 1f
         val nud = if (u > 0f && u < 1f) .2f * sin(PI.toFloat() * 1.5f * u) * (1 - u).pow(1.4f) else 0f
-        tiltStep(now, tiltX * GMAX, tiltY * PMAX, rm)
+        tilt.step(now, tiltX, tiltY, rm)
+        val g = tilt.g; val p = tilt.p
 
         val ph = if (rm) FLOW * .55 else hold ?: ((now - t0) % CYC)
         val tt = if (rm) 3f else (now / 1000.0 % 10000.0).toFloat()
@@ -74,8 +61,8 @@ internal class HourglassSim {
         }
         val thR = th + roll
         fun X(x: Float, y: Float) = floatArrayOf(cx + s * (x * cos(thR) - y * sin(thR)), cy - s * (x * sin(thR) + y * cos(thR)))
-        for (c in L) { val a = X(c[0], c[1]); f.cir(a[0], a[1], c[2] * s, 10 * s) }
-        if (flow) {
+        if (!cardFace) for (c in L) { val a = X(c[0], c[1]); f.cir(a[0], a[1], c[2] * s, 10 * s) }
+        if (flow && !cardFace) {
             val top = -86 + 32 * sqrt(1 - fl); val a = X(0f, 5f); val len = (5 - top) * s
             val a2 = a[0] + sin(grav) * len; val b2 = a[1] + cos(grav) * len
             f.seg(a[0], a[1], a2, b2, 1.4f * s, 1.4f * s, 1.4f * s, 4 * s)
@@ -104,11 +91,16 @@ internal class HourglassSim {
         // 품질(원본 CVQ ql): 걸음 수 · 유리 안 굴절 · 바닥 되비침 · 먼지
         f.q4[0] = quality.steps; f.q4[1] = quality.glassWalk; f.q4[2] = quality.floorReflect; f.q4[3] = quality.dust
         tint(f, colors, lit)
+        if (cardFace) {
+            // 현상 액자 면(원본 hgHome, flip = 1): 모래시계 몸 · 빛 고리 · 빛줄기 없음, 번짐만 + 카드 뒤 넓은 번짐, 먼지 일곱 점
+            f.glass[0] = 0f; f.orbit[0] = 0f
+            f.light[1] = 0f; f.light[2] = 0f; f.la[2] = 0f; f.lb[2] = 0f
+            f.mlz = 1f
+            f.dust[0] = .6f * lit; f.dust[1] = 7f; f.dust[2] = Hh * 1.3f
+        }
     }
 
     companion object {
-        const val GMAX = .61f   // 중력 ±35°
-        const val PMAX = .15f   // 앞뒤 ±8.6°
         private val HANG = arrayOf(floatArrayOf(-.4f, .52f, -.5f, 0f), floatArrayOf(-.27f, .3f, .35f, 1f), floatArrayOf(.29f, .42f, -.3f, 1f), floatArrayOf(.41f, .24f, .45f, 0f))
         private fun topl(f: Float): List<FloatArray> { val r = sqrt(f); return listOf(floatArrayOf(0f, 8 + 26 * r, 22 * r), floatArrayOf(0f, 6 + 6 * r, 7 * r), floatArrayOf(-14 * r, 22 + 30 * r, 15 * r), floatArrayOf(14 * r, 22 + 30 * r, 15 * r)) }
         private fun pool(g: Float): List<FloatArray> { val r = sqrt(g); return listOf(floatArrayOf(0f, -86 + 16 * r, 16 * r), floatArrayOf(0f, -86 + 24 * r, 9 * r), floatArrayOf(-22 * r, -86 + 12 * r, 12 * r), floatArrayOf(22 * r, -86 + 12 * r, 12 * r)) }
@@ -135,5 +127,28 @@ internal class HourglassSim {
             hueOf(c.liquid, f.lq, l)
             hueOf(c.light, f.hue, l)
         }
+    }
+}
+
+/** 기울기 스프링(강성 60 · 감쇠비 0.7) — 원본 TILT. 입력은 -1‥1, [g] · [p]는 라디안(중력 ±35° · 앞뒤 ±8.6°). */
+internal class TiltSpring {
+    var g = 0f; private set
+    var p = 0f; private set
+    private var vg = 0f; private var vp = 0f; private var last = 0.0
+
+    fun step(now: Double, tx: Float, ty: Float, rm: Boolean) {
+        val dt = if (last > 0) min(.05, (now - last) / 1000).toFloat() else 0f
+        last = now
+        if (dt <= 0f) return
+        val k = 60f; val c = 2 * .7f * sqrt(k)
+        val gT = if (rm) 0f else tx * GMAX; val pT = if (rm) 0f else ty * PMAX
+        vg += (k * (gT - g) - c * vg) * dt; g += vg * dt
+        vp += (k * (pT - p) - c * vp) * dt; p += vp * dt
+        if (rm) { g = 0f; p = 0f; vg = 0f; vp = 0f }
+    }
+
+    companion object {
+        const val GMAX = .61f
+        const val PMAX = .15f
     }
 }
