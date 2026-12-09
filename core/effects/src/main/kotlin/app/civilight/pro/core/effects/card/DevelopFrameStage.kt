@@ -47,7 +47,10 @@ import app.civilight.pro.core.effects.stage.Lq3Stage
 import app.civilight.pro.core.effects.stage.ShaderCache
 import app.civilight.pro.core.effects.stage.StageFailure
 import app.civilight.pro.core.effects.stage.drawShaderLowRes
+import app.civilight.pro.core.effects.stage.MAX_STAGE_DENSITY
+import app.civilight.pro.core.effects.stage.StageRole
 import app.civilight.pro.core.effects.stage.rememberStageClock
+import app.civilight.pro.core.effects.stage.requestFrameRate
 import app.civilight.pro.core.effects.stage.stageScale
 import kotlin.math.PI
 import kotlin.math.max
@@ -164,18 +167,19 @@ private fun CardShaderLayer(
     val spring = remember { TiltSpring() }
     val tint = remember { Lq3Frame() }
     val layer = rememberGraphicsLayer()
-    val clock = rememberStageClock(running = !rm, quality = quality, tag = "현상 액자")
+    // 카드는 재지 않고 뒤 무대(또는 홈 무대)가 자리 잡은 칸을 따라간다 — 한 화면에서 두 시계가 함께 재면 한 번 느려질 때 두 칸이 내려감.
+    val clock = rememberStageClock(running = !rm, quality = quality, role = StageRole.Follow, tag = "현상 액자")
     val shA = remember(a) { BitmapShader(a.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR } }
     val pb = b ?: a
     val shB = remember(pb) { BitmapShader(pb.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR } }
-    Box(modifier.drawBehind {
+    Box(modifier.requestFrameRate(clock.runFps, clock.go).drawBehind {
         val now = clock.ms.longValue.toDouble()
-        val q = clock.level ?: EffectQuality.Low
         val wDp = size.width / density; val hDp = size.height / density
-        // 그림이 흐려지지 않게 무대의 2.5배 픽셀(카드 셰이더는 가벼움 — 원본 0.7–1ms)
-        val s = stageScale(density, wDp, hDp, layout.pixelBudget * 2.5f, q.res)
+        // 표지 그림이 흐려지지 않게 칸 밀도의 1.5배(최대 2배, 카드 셰이더는 가벼움 — 원본 0.7–1ms). 멈춘 그림은 2배.
+        val cardDensity = if (rm) MAX_STAGE_DENSITY else min(MAX_STAGE_DENSITY, clock.tier.density * CARD_DENSITY_K)
+        val s = stageScale(density, wDp, hDp, layout.pixelBudget * 2.5f, cardDensity)
         drawShaderLowRes(layer, shader, s, "현상 액자", failure) { pw, ph ->
-            // 기울기는 그릴 때만 읽고 지켜보지 않는다 — 센서 값마다 다시 그리면 60fps 상한이 깨짐(시계가 다시 그림).
+            // 기울기는 그릴 때만 읽고 지켜보지 않는다 — 센서 값마다 다시 그리면 그리는 횟수 상한이 깨짐(시계가 다시 그림).
             val tl = Snapshot.withoutReadObservation { tilt() }
             spring.step(now, tl.x, tl.y, rm)
             val tt = (now / 1000.0 % 10000.0).toFloat()
@@ -201,6 +205,9 @@ private fun CardShaderLayer(
         }
     })
 }
+
+/** 카드 밀도 = 칸 밀도 × 이 값(최대 [MAX_STAGE_DENSITY]). 1.34 → 2.0, 1.0 → 1.5, 0.67 → 1.0. */
+private const val CARD_DENSITY_K = 1.5f
 
 /** 대체(API 29–32): 깎인 팔각 판에 그림 + 판 두 장 윤곽(정지 그림). */
 @Composable

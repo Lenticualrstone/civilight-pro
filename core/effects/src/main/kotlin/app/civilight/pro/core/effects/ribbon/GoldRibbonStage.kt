@@ -22,6 +22,7 @@ import app.civilight.pro.core.effects.mix
 import app.civilight.pro.core.effects.rememberReducedMotion
 import app.civilight.pro.core.effects.stage.Lq3Frame
 import app.civilight.pro.core.effects.stage.Lq3Stage
+import app.civilight.pro.core.effects.stage.StageRole
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
@@ -40,7 +41,8 @@ class GoldRibbonState {
 fun rememberGoldRibbonState(): GoldRibbonState = remember { GoldRibbonState() }
 
 /**
- * 큰 연출 — 금 액체 리본(실시간 3D, 60fps 상한). 원본 liquid.py `rib.build` · liquid3d.py 띠 조각.
+ * 큰 연출 — 금 액체 리본(실시간 3D, 평소 무대 주사율 상한). 원본 liquid.py `rib.build` · liquid3d.py 띠 조각.
+ * 무대가 자리 잡은 칸(아직 없으면 사용자 설정의 한 칸 아래)에서 시작해 다시 재고, 더 내려가면 그 칸을 나눠 준다.
  * 무대를 비스듬히 한 바퀴 감는 3D 곡선 위에 비틀린 금 띠(조각 46개, 평행 이동 틀). 바닥 되비침 · 커스틱 있음.
  * 동작 줄이기면 멈춘 그림.
  */
@@ -51,7 +53,7 @@ fun GoldRibbonStage(
     reducedMotion: Boolean = rememberReducedMotion(),
     state: GoldRibbonState = rememberGoldRibbonState(),
 ) {
-    Lq3Stage(modifier, "금 리본", quality, reducedMotion, 300_000f, fallback = { RibbonFallback(it) }) { f, now, wDp, hDp, _ ->
+    Lq3Stage(modifier, "금 리본", quality, reducedMotion, 300_000f, fallback = { RibbonFallback(it) }, role = StageRole.Inherit) { f, now, wDp, hDp, _ ->
         buildRibbon(f, now, wDp, hDp, state.windAt, reducedMotion)
     }
 }

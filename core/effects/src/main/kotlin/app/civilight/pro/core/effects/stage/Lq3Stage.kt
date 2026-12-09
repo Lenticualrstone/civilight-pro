@@ -11,11 +11,13 @@ import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
 
 /**
- * 늘 도는 3D 무대(모래시계 · 금 리본 · 액자 뒤 무대)의 공통 틀.
+ * 늘 도는 3D 무대(모래시계 · 금 리본 · 액자 뒤 무대 · 녹음)의 공통 틀.
  * - API 33 미만 · 셰이더 실패 · 그리기 실패 → [fallback]
- * - 60fps 상한 · 화면이 안 보이면 멈춤 · 자동 품질 내리기([rememberStageClock])
- * - 픽셀 상한 [budget](dp², 품질 배율을 곱함)
- * [build]는 매 프레임 (프레임, 시각 ms, 무대 dp 폭 · 높이, 실제 품질)을 받아 [Lq3Frame]을 채운다.
+ * - 품질 사다리 · 그리는 횟수 상한 · 화면이 안 보이면 멈춤 · 발열 내리기([rememberStageClock])
+ * - 도는 동안 화면에 주사율을 요청한다([requestFrameRate]): 평소 무대 주사율(칸의 fps), [fps]를 주면 그 값(전환 주사율)
+ * - 픽셀 상한: 칸 상한([StageLadder.pixelCap])과 [budget](px) 중 작은 것
+ * - 동작 줄이기(멈춘 그림)는 사용자 품질 · 화면 밀도(최대 [MAX_STAGE_DENSITY])로 또렷하게 한 장
+ * [build]는 매 프레임 (프레임, 시각 ms, 무대 dp 폭 · 높이, 실제 품질 칸)을 받아 [Lq3Frame]을 채운다.
  */
 @Composable
 internal fun Lq3Stage(
@@ -25,7 +27,9 @@ internal fun Lq3Stage(
     reducedMotion: Boolean,
     budget: Float,
     fallback: @Composable (Modifier) -> Unit,
-    adaptive: Boolean = true,
+    role: StageRole = StageRole.Lead,
+    measure: Boolean = true,
+    fps: Int? = null,
     build: (f: Lq3Frame, now: Double, wDp: Float, hDp: Float, q: EffectQuality) -> Unit,
 ) {
     if (Build.VERSION.SDK_INT < 33 || EffectsDebug.forceFallback.value) { fallback(modifier); return }
@@ -34,13 +38,13 @@ internal fun Lq3Stage(
     if (shader == null || failure.failed) { fallback(modifier); return }
     val frame = remember { Lq3Frame() }
     val layer = rememberGraphicsLayer()
-    val clock = rememberStageClock(running = !reducedMotion, quality = quality, tag = tag, adaptive = adaptive)
-    Box(modifier.drawBehind {
+    val clock = rememberStageClock(running = !reducedMotion, quality = quality, role = role, tag = tag, measure = measure, fps = fps)
+    Box(modifier.requestFrameRate(clock.runFps, clock.go).drawBehind {
         val now = clock.ms.longValue.toDouble()
-        val level = clock.level
-        val q = level ?: EffectQuality.Low   // 정지 그림 = 낮음 품질로 한 장
+        val tier = clock.tier
+        val q = if (reducedMotion) quality else tier.quality
         val wDp = size.width / density; val hDp = size.height / density
-        val s = stageScale(density, wDp, hDp, budget, q.res)
+        val s = stageScale(density, wDp, hDp, budget, if (reducedMotion) MAX_STAGE_DENSITY else tier.density)
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
             build(frame, now, wDp, hDp, q)
             frame.apply(shader, pw, ph, s)

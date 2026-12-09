@@ -29,7 +29,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
+import app.civilight.pro.core.effects.LocalEffectsPacing
+import app.civilight.pro.core.effects.stage.FramePacing
 import app.civilight.pro.core.effects.stage.ShaderCache
+import app.civilight.pro.core.effects.stage.StageLadder
+import app.civilight.pro.core.effects.stage.rememberInheritedTier
+import app.civilight.pro.core.effects.stage.requestFrameRate
 import app.civilight.pro.core.effects.stage.StageFailure
 import app.civilight.pro.core.effects.stage.MAX_STAGE_DENSITY
 import app.civilight.pro.core.effects.stage.drawShaderLowRes
@@ -49,7 +54,9 @@ private val K1 = lin(0x6C46C4); private val K2 = lin(0xA08F7C); private val INK 
 
 /**
  * 2D 액체 은 덮개의 공통 틀. [build]가 null을 돌려주면 아무것도 그리지 않는다.
- * - 해상도: 화면 밀도(최대 1.5배) × 품질(높음 1 · 보통 .85 · 낮음 .7). 순간 · 전환은 짧아서 픽셀 예산 대신 이 배율만 쓴다.
+ * - 해상도: 도는 동안은 무대가 자리 잡은 칸을 이어받은 밀도 · 칸 픽셀 상한([rememberInheritedTier]).
+ *   멈춘 그림(끝 그림 유지 등)은 화면 밀도(최대 2배) × 품질(높음 1 · 보통 .85 · 낮음 .7)로 또렷하게.
+ * - 도는 동안만 「전환 주사율」([LocalEffectsPacing])을 요청하고, 시계도 그 횟수까지만 돈다.
  * - API 33 미만 · 셰이더 실패: 같은 조각을 Canvas로 단색 은 모양으로 그린다([drawLiqFallback]).
  * @param dark 뒤 바탕이 어두운지(먹 바탕 = 어두운 스튜디오 반사, 종이 = 밝은 스튜디오)
  * @param running 참인 동안만 프레임마다 다시 그림
@@ -65,22 +72,25 @@ internal fun LiqOverlay(
     build: (f: LiqParts, now: Long, wDp: Float, hDp: Float) -> Boolean,
 ) {
     val parts = remember { LiqParts() }
-    val clock = rememberRunClock(running)
+    val fps = LocalEffectsPacing.current.transitionFps
+    val clock = rememberRunClock(running, fps)
+    val tier = rememberInheritedTier(quality)
+    val mod = modifier.requestFrameRate(fps, running)
     val atlasReady = if (needsAtlas) rememberAtlas() else remember { mutableStateOf(true) }
     val useShader = Build.VERSION.SDK_INT >= 33 && !EffectsDebug.forceFallback.value
-    if (!useShader) { LiqFallback(modifier, parts, clock, build); return }
+    if (!useShader) { LiqFallback(mod, parts, clock, build); return }
     val shader = remember(EffectsDebug.forceShaderFailure.value) { ShaderCache.create("액체 은 2D(liq)", LIQ_AGSL) }
     val failure = remember(shader) { StageFailure() }
-    if (shader == null || failure.failed) { LiqFallback(modifier, parts, clock, build); return }
-    if (needsAtlas && !atlasReady.value) { Box(modifier); return }
-    LiqShaderOverlay(modifier, tag, shader, failure, parts, clock, dark, quality, needsAtlas, build)
+    if (shader == null || failure.failed) { LiqFallback(mod, parts, clock, build); return }
+    if (needsAtlas && !atlasReady.value) { Box(mod); return }
+    LiqShaderOverlay(mod, tag, shader, failure, parts, clock, dark, quality, if (running) tier.density else null, needsAtlas, build)
 }
 
 @RequiresApi(33)
 @Composable
 private fun LiqShaderOverlay(
     modifier: Modifier, tag: String, shader: RuntimeShader, failure: StageFailure, parts: LiqParts, clock: State<Long>,
-    dark: Boolean, quality: EffectQuality, needsAtlas: Boolean, build: (LiqParts, Long, Float, Float) -> Boolean,
+    dark: Boolean, quality: EffectQuality, tierDensity: Float?, needsAtlas: Boolean, build: (LiqParts, Long, Float, Float) -> Boolean,
 ) {
     val layer = rememberGraphicsLayer()
     val atlas = remember(needsAtlas) {
@@ -92,8 +102,8 @@ private fun LiqShaderOverlay(
         val wDp = size.width / density; val hDp = size.height / density
         parts.clear()
         if (!build(parts, now, wDp, hDp) || parts.n == 0) return@drawBehind
-        val qk = when (quality) { EffectQuality.High -> 1f; EffectQuality.Medium -> .85f; EffectQuality.Low -> .7f }
-        val s = min(density, MAX_STAGE_DENSITY) * qk
+        val s = if (tierDensity != null) StageLadder.scale(density, wDp, hDp, tierDensity, StageLadder.pixelCap(tierDensity))
+        else min(density, MAX_STAGE_DENSITY) * when (quality) { EffectQuality.High -> 1f; EffectQuality.Medium -> .85f; EffectQuality.Low -> .7f }
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
             shader.setFloatUniform("uRes", pw.toFloat(), ph.toFloat())
             shader.setFloatUniform("uScale", pw / wDp)
@@ -112,13 +122,21 @@ private fun LiqShaderOverlay(
     })
 }
 
-/** 돌 때만 도는 시계(ms, uptime 기준). 화면 주사율 그대로(순간 · 전환은 짧아서 60fps 상한 없음). */
+/**
+ * 돌 때만 도는 시계(ms, uptime 기준). 직전에 바꾼 뒤 [FramePacing.capMs]([fps]) 안이면 값을 바꾸지 않아
+ * 이 시계를 읽는 그림은 [fps]까지만 다시 그린다(처음 값 = 「전환 주사율」).
+ */
 @Composable
-internal fun rememberRunClock(running: Boolean): State<Long> {
+internal fun rememberRunClock(running: Boolean, fps: Int = LocalEffectsPacing.current.transitionFps): State<Long> {
     val clock = remember { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
-    LaunchedEffect(running) {
+    val cap = FramePacing.capMs(fps)
+    LaunchedEffect(running, cap) {
         if (!running) { clock.longValue = android.os.SystemClock.uptimeMillis(); return@LaunchedEffect }
-        while (true) withFrameNanos { clock.longValue = android.os.SystemClock.uptimeMillis() }
+        var last = 0L; var has = false
+        while (true) withFrameNanos { ns ->
+            val ms = ns / 1_000_000
+            if (!has || ms - last >= cap) { last = ms; has = true; clock.longValue = android.os.SystemClock.uptimeMillis() }
+        }
     }
     return clock
 }

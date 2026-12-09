@@ -34,11 +34,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
+import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.effects.clamp01
 import app.civilight.pro.core.effects.liquid.rememberRunClock
 import app.civilight.pro.core.effects.rememberReducedMotion
 import app.civilight.pro.core.effects.stage.ShaderCache
 import app.civilight.pro.core.effects.stage.StageFailure
+import app.civilight.pro.core.effects.stage.StageLadder
+import app.civilight.pro.core.effects.stage.StageTier
+import app.civilight.pro.core.effects.stage.rememberInheritedTier
+import app.civilight.pro.core.effects.stage.requestFrameRate
 import app.civilight.pro.core.effects.stage.MAX_STAGE_DENSITY
 import app.civilight.pro.core.effects.stage.drawShaderLowRes
 import kotlinx.coroutines.delay
@@ -81,7 +86,8 @@ private fun lin(c: Color) = floatArrayOf(Math.pow(c.red.toDouble(), 2.2).toFloat
 
 /**
  * 큰 연출 — 진홍 밀랍 봉인(기밀 서고 잠금 · 풀기). 정지 그림이고, 잠글 때 · 풀 때만 돈다.
- * 해상도: 화면 밀도(최대 2배) × 품질 sealRes(1 · .85 · .65), 도는 동안 .7배. 그림자 표본 = 품질 sealSamples(4 · 3 · 2).
+ * 해상도: 멈춘 그림은 화면 밀도(최대 2배) × 품질 sealRes(1 · .85 · .65) · 그림자 표본 sealSamples(4 · 3 · 2)로 또렷하게.
+ * 도는 동안은 무대가 자리 잡은 칸을 이어받는다(칸 밀도 · 칸 픽셀 상한 · 칸 품질의 표본 수), 「전환 주사율」을 요청한다.
  * 동작 줄이기면 끝 그림으로 바로.
  * @param paper 봉인이 놓인 종이 색(화면 바탕)
  */
@@ -109,24 +115,32 @@ fun WaxSeal(
     val shader = remember(EffectsDebug.forceShaderFailure.value) { ShaderCache.create("밀랍 봉인(seal)", SEAL_AGSL) }
     val failure = remember(shader) { StageFailure() }
     if (shader == null || failure.failed) { SealFallback(modifier, paper) { values(clock.value) }; return }
-    SealShaderView(modifier, shader, failure, paper, quality) { values(clock.value) to state.animating }
+    val tier = rememberInheritedTier(quality)
+    val mod = modifier.requestFrameRate(LocalEffectsPacing.current.transitionFps, state.animating && !reducedMotion)
+    SealShaderView(mod, shader, failure, paper, quality, tier) { values(clock.value) to state.animating }
 }
 
 @RequiresApi(33)
 @Composable
-private fun SealShaderView(modifier: Modifier, shader: RuntimeShader, failure: StageFailure, paper: Color, quality: EffectQuality, read: () -> Pair<Pair<Float, Float>, Boolean>) {
+private fun SealShaderView(
+    modifier: Modifier, shader: RuntimeShader, failure: StageFailure, paper: Color, quality: EffectQuality, tier: StageTier,
+    read: () -> Pair<Pair<Float, Float>, Boolean>,
+) {
     val layer = rememberGraphicsLayer()
     val emb = remember { BitmapShader(Emblem.get(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR } }
     Box(modifier.drawBehind {
         val (tb, anim) = read()
-        val s = min(density, MAX_STAGE_DENSITY) * quality.sealRes * (if (anim) .7f else 1f)
+        val wDp = size.width / density; val hDp = size.height / density
+        val s = if (anim) StageLadder.scale(density, wDp, hDp, tier.density, StageLadder.pixelCap(tier.density))
+        else min(density, MAX_STAGE_DENSITY) * quality.sealRes
+        val samples = if (anim) tier.quality.sealSamples else quality.sealSamples
         drawShaderLowRes(layer, shader, s, "밀랍 봉인", failure) { pw, ph ->
             shader.setFloatUniform("uRes", pw.toFloat(), ph.toFloat())
             shader.setFloatUniform("uT", tb.first); shader.setFloatUniform("uB", tb.second)
             shader.setFloatUniform("uAlb", lin(CRIMSON)); shader.setFloatUniform("uSpec", lin(SPEC)); shader.setFloatUniform("uMet", METAL)
             shader.setFloatUniform("uPaper", lin(paper))
             shader.setFloatUniform("uZoom", 1.42f)
-            shader.setFloatUniform("uQs", quality.sealSamples)
+            shader.setFloatUniform("uQs", samples)
             shader.setInputShader("uEmb", emb)
         }
     })

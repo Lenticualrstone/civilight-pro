@@ -20,7 +20,7 @@ import app.civilight.pro.core.effects.stage.Lq3Stage
 /**
  * 무대 배치. 원본 home.py의 data-aw · data-ax · data-hs · data-bud.
  * - [areaFraction] 모래시계 영역 폭(무대 폭 비율), [areaCenter] 그 가운데(무대 폭 비율) — 렌즈를 옆으로 옮겨 원근이 비틀리지 않음
- * - [sizeScale] 모래시계 크기 배율, [pixelBudget] 오프스크린 픽셀 수 상한(밀도 2배로 그릴 때 걸리지 않을 만큼)
+ * - [sizeScale] 모래시계 크기 배율, [pixelBudget] 오프스크린 픽셀 수 상한(바깥 상한 — 보통은 사다리 칸 상한 `StageLadder.pixelCap`이 먼저 걸림)
  * - [cardScale] 현상 액자 크기(원본 data-cs)
  */
 @Immutable
@@ -53,7 +53,7 @@ class HourglassStageState {
 fun rememberHourglassStageState(): HourglassStageState = remember { HourglassStageState() }
 
 /**
- * 홈 무대 — 유리 모래시계(실시간 3D, AGSL). 늘 도는 연출이라 60fps 상한, 화면이 안 보이면 멈춘다.
+ * 홈 무대 — 유리 모래시계(실시간 3D, AGSL). 늘 도는 연출이라 품질 사다리 · 평소 무대 주사율 상한을 따르고, 화면이 안 보이면 멈춘다.
  *
  * @param colors 색 네 칸. 넘기는 동안은 [lerp]로 앞뒤 프로젝트 색을 섞어 넘긴다.
  * @param tilt 기울기(-1‥1, [app.civilight.pro.core.effects.rememberDeviceTilt]). x = 좌우(중력 ±35°), y = 앞뒤(±8.6°)

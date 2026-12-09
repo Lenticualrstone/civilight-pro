@@ -10,6 +10,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
@@ -27,10 +30,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
+import app.civilight.pro.core.effects.LocalEffectsPacing
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * 셰이더 만들기. 컴파일 오류 · 그 밖의 예외는 잡아서 null을 돌려준다 → 부르는 쪽은 대체 그림으로 내려간다(앱이 죽지 않음).
@@ -66,42 +71,113 @@ internal class StageFailure {
     }
 }
 
-/** 한 단계 아래 품질. 낮음 아래는 null = 정지 그림. */
-internal fun EffectQuality.lower(): EffectQuality? = when (this) {
-    EffectQuality.High -> EffectQuality.Medium
-    EffectQuality.Medium -> EffectQuality.Low
-    EffectQuality.Low -> null
+/** 무대 시계의 역할. */
+internal enum class StageRole {
+    /** 사용자 「연출 품질」 칸에서 시작해 재고, 자리 잡으면 나눠 준다(홈 무대 · 모래시계 · 액자 뒤 무대). */
+    Lead,
+    /** 이어받은 칸에서 시작해 재고, 자리 잡으면 나눠 준다(금 리본). */
+    Inherit,
+    /** 이어받은 칸 그대로 — 재지 않고, 나눠 쓰는 칸이 바뀌면 따라간다(녹음 · 액자 카드). */
+    Follow,
 }
 
 /**
- * 늘 도는 무대의 시계 + 자동 품질 내리기.
- * - [ms]: 프레임 시각(ms). [running]이 참이고 화면이 보이는(STARTED) 동안만 [withFrameNanos]로 돈다.
- *   [cap60]이면 직전에 그린 뒤 15ms 안에는 다시 그리지 않음(원본 cap60, [FramePacing.CAP_MS]).
- * - [level]: 이 화면에서 실제로 쓰는 품질. 처음엔 사용자 설정값. null이면 정지 그림(시계 멈춤).
+ * 늘 도는 무대의 시계 + 품질 사다리([StageLadder]).
+ * - [ms]: 프레임 시각(ms). 도는 동안(화면이 보이고 움직임이 있음)만 [withFrameNanos]로 돈다.
+ *   직전에 그린 뒤 [FramePacing.capMs]([runFps]) 안이면 다시 그리지 않는다.
+ * - [step] · [tier]: 이 화면에서 실제로 쓰는 칸.
  *   재는 법([FrameMeter]): 시작 300ms 뒤부터 1.5초 동안 상한을 거쳐 실제로 그린 프레임 사이 간격을 모아,
- *   가운데값이 화면 주사율로 정한 기대 간격(60 · 120Hz 16.7ms, 90Hz 22.2ms, 144Hz 20.8ms)의 1.2배를 넘으면
- *   한 단계 내리고 다시 잰다. 낮음에서도 넘으면 정지 그림. 사용자 설정값은 바꾸지 않는다(화면을 나갔다 오면 다시 잼).
+ *   가운데값이 화면 주사율 · 목표 fps로 정한 기대 간격의 1.2배를 넘으면 한 칸 내리고 다시 잰다.
+ *   맨 아래에서도 넘으면 그 칸 그대로 계속 돈다(정지 그림 없음). 자리 잡으면 [StageShare]에 나눠 준다.
+ * - 발열: 재는 무대가 도는 동안 10초마다 [ThermalWatch]를 읽어 0.85 이상이면 한 칸, 0.95 이상이면 맨 아래로 내린다.
+ * 사용자 설정값은 바꾸지 않고, 올리지도 않는다(화면을 나갔다 오면 시작 칸부터 다시 잼).
  */
 @Stable
-internal class StageClock(initial: EffectQuality) {
+internal class StageClock(ladder: List<StageTier>, step: Int) {
     val ms = mutableLongStateOf(SystemClock.uptimeMillis())
-    var level by mutableStateOf<EffectQuality?>(initial)
-    var lastMedianMs by mutableStateOf(0f)
+    var ladder by mutableStateOf(ladder)
+    var step by mutableIntStateOf(step)
+    val tier: StageTier get() = ladder[step.coerceIn(0, ladder.lastIndex)]
+    var lastMedianMs by mutableFloatStateOf(0f)
+    /** 부르는 쪽이 준 fps(전환 동안 등). null이면 칸의 fps. 구성할 때마다 다시 넣는다. */
+    internal var fpsOverride: Int? = null
+    /** 시계가 도는지(화면이 보이고 움직임이 있음). 구성할 때마다 다시 넣는다. */
+    var go = false; internal set
+    /** 지금 그리는 횟수 상한이자 화면에 요청하는 주사율. */
+    val runFps: Int get() = fpsOverride ?: tier.fps
+    /** 이 시계가 이미 반영한 발열 읽기 시각(같은 읽기로 두 번 내리지 않게). */
+    internal var thermalSeenAt = Long.MIN_VALUE
+}
+
+/** 이어받는 칸(재지 않는 연출용). 자동 내리기를 끈 디버그에서는 사용자 설정 칸 그대로. */
+@Composable
+internal fun rememberInheritedTier(quality: EffectQuality): StageTier {
+    val stageFps = LocalEffectsPacing.current.stageFps
+    val ladder = remember(stageFps) { StageLadder.ladder(stageFps) }
+    return ladder[startOrInherited(StageRole.Follow, quality, ladder.size)]
 }
 
 @Composable
-internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60: Boolean = true, tag: String = "", adaptive: Boolean = true): StageClock {
-    val clock = remember { StageClock(quality) }
+private fun startOrInherited(role: StageRole, quality: EffectQuality, size: Int): Int {
+    val auto = EffectsDebug.autoDowngrade.value
+    val step = if (role == StageRole.Lead || !auto) StageLadder.startStep(quality)
+    else StageLadder.inheritedStep(StageShare.settled.value, quality, size)
+    return step.coerceIn(0, size - 1)
+}
+
+/**
+ * @param running 움직임이 있는지(동작 줄이기면 거짓 = 멈춘 그림)
+ * @param quality 사용자 「연출 품질」(시작 칸 · 아직 재지 않았을 때 이어받을 칸을 정함)
+ * @param measure 거짓이면 이 동안 재지 않는다(칸은 그대로 — 홈 무대가 녹아 바뀌는 동안)
+ * @param fps 주면 칸의 fps 대신 이 값으로 그리고 요청한다(전환 주사율)
+ */
+@Composable
+internal fun rememberStageClock(
+    running: Boolean,
+    quality: EffectQuality,
+    role: StageRole = StageRole.Lead,
+    tag: String = "",
+    measure: Boolean = true,
+    fps: Int? = null,
+): StageClock {
+    val stageFps = LocalEffectsPacing.current.stageFps
+    val ladder = remember(stageFps) { StageLadder.ladder(stageFps) }
+    val start = startOrInherited(role, quality, ladder.size)
+    val clock = remember { StageClock(ladder, start) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val started by lifecycle.currentStateAsState()
     val view = LocalView.current
-    val adaptive = adaptive && EffectsDebug.autoDowngrade.value
-    LaunchedEffect(quality, adaptive) { clock.level = quality }
-    val go = running && started.isAtLeast(Lifecycle.State.STARTED) && clock.level != null
-    LaunchedEffect(go, cap60, adaptive, clock.level) {
+    val context = LocalContext.current
+    val auto = EffectsDebug.autoDowngrade.value
+    // 시작 칸: 품질 · 사다리(평소 주사율) · 디버그 자동 내리기가 바뀌면 처음부터. 이어받는 시계는 나눠 쓰는 칸이 바뀔 때마다.
+    LaunchedEffect(quality, ladder, auto, if (role == StageRole.Lead) Unit else start) { clock.ladder = ladder; clock.step = start }
+    val go = running && started.isAtLeast(Lifecycle.State.STARTED)
+    clock.go = go
+    clock.fpsOverride = fps
+    val measuring = role != StageRole.Follow && measure && auto
+    val capMs = FramePacing.capMs(clock.runFps)
+    LaunchedEffect(go, capMs, measuring, clock.step, clock.ladder) {
         if (!go) return@LaunchedEffect
-        // 주사율은 잴 때마다 새로 읽는다(커버 ↔ 펼친 화면 · 절전에서 바뀜). 모르면 60Hz.
-        val meter = FrameMeter(cap60, view.display?.refreshRate ?: 60f, adaptive)
+        val lad = clock.ladder
+        val step = clock.step.coerceIn(0, lad.lastIndex)
+        val tier = lad[step]
+        if (tag.isNotEmpty()) EffectsDebug.stageTier[tag] = tier.label + (if (fps != null) " · 지금 ${fps}fps" else "") + (if (measuring) " · 재는 중" else "")
+        // 발열: 재는 무대만, 도는 동안만, 앱 전체에서 10초에 한 번.
+        if (measuring) launch {
+            while (true) {
+                val r = ThermalWatch.poll(context, SystemClock.uptimeMillis()) ?: break   // API 30 미만
+                if (r.atMs != clock.thermalSeenAt) {
+                    clock.thermalSeenAt = r.atMs
+                    val ns = StageLadder.thermalStep(step, r.value, lad.size)
+                    EffectsDebug.thermal.value = "열 여유 ${if (r.value.isFinite()) "%.2f".format(r.value) else "읽기 없음"}(${ThermalWatch.FORECAST_S}초 앞) · " +
+                        (if (ns != step) "$tag ${lad[ns].label}로 내림" else "그대로")
+                    if (ns != step) { StageShare.publish(ns, lad[ns], tag); clock.step = ns; break }   // 키가 바뀌어 새로 시작
+                }
+                delay(ThermalWatch.waitMs(SystemClock.uptimeMillis()).coerceAtLeast(250L))
+            }
+        }
+        // 주사율은 잴 때마다 새로 읽는다(커버 ↔ 펼친 화면 · 절전 · ARR에서 바뀜). 모르면 60Hz.
+        val meter = FrameMeter(capMs, view.display?.refreshRate ?: 60f, measuring)
         while (true) {
             withFrameNanos { ns ->
                 val ms = ns / 1_000_000
@@ -109,29 +185,33 @@ internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60:
             }
             if (meter.verdict == FrameMeter.Verdict.Measuring) continue
             val med = meter.medianMs; clock.lastMedianMs = med
+            val down = meter.verdict == FrameMeter.Verdict.Downgrade
+            val bottom = step >= lad.lastIndex
             if (tag.isNotEmpty()) EffectsDebug.frameMedian[tag] =
-                "${clock.level?.name ?: "정지"}에서 잰 가운데값 ${"%.1f".format(med)}ms · 예산 ${"%.1f".format(meter.budgetMs)}ms"
-            if (meter.verdict == FrameMeter.Verdict.Downgrade) { clock.level = clock.level?.lower(); return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
-            // 통과 — 더 재지 않고 시계만 돌린다.
+                "${tier.label}에서 잰 가운데값 ${"%.1f".format(med)}ms · 예산 ${"%.1f".format(meter.budgetMs)}ms · " +
+                    when { !down -> "통과"; bottom -> "맨 아래 — 그대로 계속"; else -> "한 칸 내림" }
+            if (down && !bottom) { clock.step = step + 1; return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
+            // 통과 · 맨 아래 — 자리 잡음. 나눠 주고 시계만 돌린다.
+            StageShare.publish(step, tier, tag)
+            if (tag.isNotEmpty()) EffectsDebug.stageTier[tag] = tier.label + " · 자리 잡음"
             while (true) withFrameNanos { ns -> val ms = ns / 1_000_000; if (meter.onFrame(ms)) clock.ms.longValue = ms }
         }
     }
     return clock
 }
 
-/** 셰이더를 그리는 최대 밀도(px / dp). 폴드 커버 화면(약 2.6)의 77% — 부드러운 유리 · 액체는 이 밖에서 차이가 거의 안 보임. */
+/** 멈춘 그림(동작 줄이기)을 그리는 밀도(px / dp) 상한 — 한 장만 그리므로 또렷하게. 폴드 커버 화면(약 2.6)의 77%. */
 internal const val MAX_STAGE_DENSITY = 2f
 
 /**
- * 오프스크린 밀도(px / dp) = min(화면 밀도, [MAX_STAGE_DENSITY]) × √[res], 다만 픽셀 수가 [budget]을 넘지 않게.
- * [budget]은 오프스크린 픽셀 수 상한, [res]는 품질의 픽셀 수 배율(높음 1 · 보통 .7 · 낮음 .45).
- * 0.4.0.0은 원본 웹 시안 식(밀도 1.5 상한 × .85, 16만 px)을 그대로 써서 폴드 커버 전체 화면이 화면 해상도의 1/4 폭으로 그려졌다(흐림 · 계단).
+ * 오프스크린 밀도(px / dp) = min(화면 밀도, [density]), 다만 픽셀 수가 칸 상한([StageLadder.pixelCap])과 [budget] 중 작은 것을 넘지 않게.
+ * 도는 동안은 [density] = 칸 밀도, 멈춘 그림이면 [MAX_STAGE_DENSITY].
+ * 0.4.0.1은 밀도 2.0 · 1.67 · 1.34를 써서 폴드8에서 어느 단계도 60fps를 못 냈다(실기기 측정 0.67 → 60, 1.34 → 약 40, 2.0 → 19fps).
  */
-internal fun stageScale(density: Float, wDp: Float, hDp: Float, budget: Float, res: Float): Float {
-    app.civilight.pro.core.effects.EffectsDebug.scaleOverride.value?.let { return it }
-    var s = min(density, MAX_STAGE_DENSITY) * sqrt(res)
-    if (budget > 0f) s = min(s, sqrt(budget / max(1f, wDp * hDp)))
-    return s
+internal fun stageScale(screenDensity: Float, wDp: Float, hDp: Float, budget: Float, density: Float): Float {
+    EffectsDebug.scaleOverride.value?.let { return it }
+    val cap = StageLadder.pixelCap(density)
+    return StageLadder.scale(screenDensity, wDp, hDp, density, if (budget > 0f) min(budget, cap) else cap)
 }
 
 /**

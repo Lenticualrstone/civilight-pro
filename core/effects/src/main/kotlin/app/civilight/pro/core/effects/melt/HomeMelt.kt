@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.Ease
+import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.effects.card.BackFallback
 import app.civilight.pro.core.effects.card.CardLayer
 import app.civilight.pro.core.effects.card.DevelopFrameState
@@ -57,6 +58,7 @@ import app.civilight.pro.core.effects.liquid.rememberRunClock
 import app.civilight.pro.core.effects.rememberReducedMotion
 import app.civilight.pro.core.effects.seg as sg
 import app.civilight.pro.core.effects.stage.Lq3Stage
+import app.civilight.pro.core.effects.stage.StageRole
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.floor
@@ -115,6 +117,7 @@ fun HomeStage(
         flipState.floatValue = target; at.longValue = -1L
     }
     val clock = rememberRunClock(at.longValue >= 0)
+    val transitionFps = LocalEffectsPacing.current.transitionFps
     fun flipAt(now: Long): Float {
         if (at.longValue < 0) return flipState.floatValue
         EffectsDebug.freezeProgress.value?.let { return from.floatValue + (target - from.floatValue) * it }
@@ -127,11 +130,13 @@ fun HomeStage(
     val picB = remember(coverNext, icon, litOn) { coverNext?.let { preparePicture(it, icon, litOn) } }
     val melting = at.longValue >= 0
     Box(modifier) {
+        // 녹는 동안은 재지 않고(칸은 그대로) 「전환 주사율」로 그린다.
         Lq3Stage(Modifier.fillMaxSize(), "홈 무대", quality, reducedMotion && !melting, layout.pixelBudget,
-            fallback = { if (flipState.floatValue < .5f) HourglassFallback(it, colors, litF) else BackFallback(it, colors, litF) }, adaptive = !melting) { f, now, wDp, hDp, q ->
+            fallback = { if (flipState.floatValue < .5f) HourglassFallback(it, colors, litF) else BackFallback(it, colors, litF) },
+            measure = !melting, fps = if (melting) transitionFps else null) { f, now, wDp, hDp, q ->
             sim.nudgeAt = hourglass.nudgeAt.toDouble()
             val fl = flipAt(clock.value)
-            // 기울기는 지켜보지 않고 읽는다 — 센서 값마다 다시 그리면 60fps 상한이 깨짐(무대 시계가 다시 그림).
+            // 기울기는 지켜보지 않고 읽는다 — 센서 값마다 다시 그리면 그리는 횟수 상한이 깨짐(무대 시계가 다시 그림).
             val tl = Snapshot.withoutReadObservation { tilt() }
             sim.build(f, now, wDp, hDp, colors, litF, tl.x, tl.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale,
                 flip = fl, cardScale = layout.cardScale)
@@ -255,7 +260,9 @@ fun HomeOpenMelt(
     val pic = remember(snap.cover, snap.view) { if (snap.view == HomeStageView.Frame) preparePicture(snap.cover, null, true) else null }
     val cardState = rememberDevelopFrameState()
     Box(modifier.graphicsLayer { clip = true; shape = AboveEdge(state.t(clock.value), density) }) { Box(stageBox(snap.stage) { state.t(clock.value) }) {
-        Lq3Stage(Modifier.fillMaxSize(), "홈 열기", quality, false, snap.layout.pixelBudget, fallback = { WaveCover(it, state, quality, clock.value) }, adaptive = false) { f, now, wDp, hDp, q ->
+        // 녹음은 중간에 재지 않고 홈 무대가 자리 잡은 칸의 밀도 · 품질로, 「전환 주사율」로 그린다.
+        Lq3Stage(Modifier.fillMaxSize(), "홈 열기", quality, false, snap.layout.pixelBudget, fallback = { WaveCover(it, state, quality, clock.value) },
+            role = StageRole.Follow, fps = LocalEffectsPacing.current.transitionFps) { f, now, wDp, hDp, q ->
             val t = state.t(clock.value); state.progressNow = t
             val v = openValues(t, hDp, snap.view == HomeStageView.Frame)
             sim.build(f, now, wDp, hDp, snap.colors, 1f, snap.tilt.x, snap.tilt.y, q, false, snap.layout.areaFraction, snap.layout.areaCenter, snap.layout.sizeScale,
