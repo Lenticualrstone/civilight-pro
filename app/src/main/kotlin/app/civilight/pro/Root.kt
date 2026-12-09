@@ -328,7 +328,8 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
     ModalNavigationDrawer(
         drawerState = drawer,
         // 홈은 좌우로 넘겨 프로젝트를 바꾸므로 쓸기로 패널을 열지 않는다(☰로만).
-        gesturesEnabled = panelInDrawer && top != HomeKey,
+        // 다만 열린 뒤에는 홈에서도 켠다 — 꺼 두면 반대로 쓸기 · 바깥 누르기(scrim)로 닫히지 않는다.
+        gesturesEnabled = panelInDrawer && (top != HomeKey || drawer.currentValue == DrawerValue.Open || drawer.targetValue == DrawerValue.Open),
         drawerContent = {
             // 패널 틀은 늘 둔다: 폭이 0이 되면 닫힘 위치를 잃어 다음에 패널이 열린 채 시작한다.
             val last = remember { mutableStateOf<ProjectKey?>(null) }
