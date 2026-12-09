@@ -1,7 +1,6 @@
 package app.civilight.pro.core.ui
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -239,6 +238,6 @@ object EyedropperImages {
     /** 기기 사진(시스템 사진 선택기 `PickVisualMedia`로 받은 주소). EXIF 방향 반영, 긴 변 ≤ 2048. */
     fun fromUri(context: Context, uri: Uri): ImageBitmap? = runCatching { PhotoDecode.decode(context, uri)?.asImageBitmap() }.getOrNull()
 
-    /** 프로젝트 안 사진 파일(프로필 · 이미지 블록 — `ProjectStore.imageFile`). */
-    fun fromFile(file: File): ImageBitmap? = runCatching { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+    /** 프로젝트 안 사진 파일(프로필 · 이미지 블록 — `ProjectStore.imageFile`). 긴 변 ≤ 2048로 줄여 읽는다. */
+    fun fromFile(file: File): ImageBitmap? = runCatching { PhotoDecode.decodeFile(file)?.asImageBitmap() }.getOrNull()
 }
