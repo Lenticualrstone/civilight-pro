@@ -1,21 +1,38 @@
-# feature/home/impl — 서재 · 개요 · 분류 페이지 · 보관한 문서
+# feature/home/impl — 홈 · 서재 · 개요 · 분류 페이지 · 보관한 문서
 
 패키지 `app.civilight.pro.feature.home.impl`. 범위: `docs/00-scope.md` 1절(artifact 저장소), 화면 구조: `design/features/gen/flow.py`의 `scr_library` · `scr_overview*` · `scr_category` · `add_sheet` · 과업 1 · 2.
 
 ## 역할
 
-앱 첫 화면(서재)과 프로젝트 홈(개요), 개요에서 들어가는 분류 페이지와 보관한 문서 화면. 데이터는 모두 `ProjectRepository` / `ProjectStore` / `SettingsRepository`(core:data)로만 읽고 쓴다. 파일을 직접 만지지 않는다.
+앱 첫 화면(홈 · 탐정 용어 「사무소」), 관리 화면(서재), 프로젝트 홈(개요), 개요에서 들어가는 분류 페이지와 보관한 문서 화면. 데이터는 모두 `ProjectRepository` / `ProjectStore` / `SettingsRepository`(core:data)로만 읽고 쓴다. 파일을 직접 만지지 않는다.
 
 ## 공개 화면 (`Screens.kt`, 이름 · 매개변수 고정)
 
 | 함수 | 키 | 하는 일 |
 | --- | --- | --- |
-| `LibraryScreen()` | `LibraryKey` | 서재 |
+| `HomeScreen()` | `HomeKey` | 홈(앱 첫 화면 · 쌓인 화면 맨 아래) |
+| `LibraryScreen()` | `LibraryKey` | 서재(관리 화면) |
+| `HourglassColorsScreen(key)` | `HourglassColorsKey` | 프로젝트 설정 › 표지 › 모래시계 색 |
 | `OverviewScreen(key)` | `OverviewKey` | 개요(프로젝트 홈 = 문서 목차) |
 | `CategoryScreen(key)` | `CategoryKey` | 분류 페이지(소속별 묶음) |
 | `ArchiveScreen(key)` | `ArchiveKey` | 보관한 문서 |
 
 ## 화면별
+
+### 홈 (`Home.kt` · `HomeArrange.kt` · `HomeList.kt` · `HomeColors.kt`)
+탐정 시안 홈(artifact `design/detective-motion/` 홈 · `design/features/gen/home.py`).
+- 먹 무대(라이트 테마에서도) 위 모래시계(core:effects `HourglassStage`) 또는 현상 액자(`DevelopFrameStage`, 「홈 보기」 설정). 전체 화면이면 edge-to-edge · 밝은 시스템 아이콘, 글자 · 단추는 safeContent 안. 「무대 안」이면 위아래 막대 사이에만 무대.
+- 보이는 것 = 즐겨찾기 · 보관 안 함 · 가리지 않음, 차례 = `homeOrder`(`HomeOrder.normalize` — 새 즐겨찾기는 맨 뒤, 가린 · 보관한 것 자리는 남김). 서재 「즐겨찾기 맨 앞」 · 즐겨찾기 목록도 같은 차례.
+- 좌우 넘기기(`HorizontalPager`는 보이지 않는 손짓 층): 무대는 그대로, 빛 색 · 이름 · 소개 · 메타만 실수 위치로 섞인다. ‹ › 단추 · 점 표시(9개 넘으면 숫자). TalkBack 동작 다음 · 이전 · 열기 · 새 프로젝트 · 홈 정리.
+- 누르면 모래시계 nudge / 액자 press. 「열기」는 늘 개요(`HomeOpenTransition` 훅 — 지금은 바로 이동).
+- 끝 칸(불 꺼진 회색 + 「+」) = 새 프로젝트: 시트 → 서재에만 넣고 바로 개요 → 개요에서 한 번 「서재에 넣었어요 · 즐겨찾기하면 홈에 떠요」 + 「즐겨찾기」(`NewProjectNotice`).
+- 빈 홈: 「홈이 비어 있어요」 + 「서재로」.
+- 홈 정리(무대 길게 누르기 500ms): 줄 목록, 손잡이 끌기 또는 줄 길게 눌러 끌기, 든 줄 먹 테 · 놓일 자리 점선. ⋮ = TalkBack 동작(앞으로 · 뒤로 옮기기 · 서재에서 보기 · 즐겨찾기에서 빼기 → 「되돌리기」). 끝 칸은 「늘 맨 끝」.
+- 펼친 화면: 무대 + 옆 요약(뒤 배경 처리 설정을 따름 — 흐림은 서리 패널로 근사).
+- 모래시계 색: `ProjectMeta.hourglass`를 `HourglassPresets.resolve`로 풀고, 표지 색은 `coverColor`(인물 대표색 밝은 글자 톤, 없으면 #8FB2F2). 0.3 프로젝트는 처음 열 때(`openProject`) 표지 사진에서 `PhotoPalette`로 한 번 채운다.
+
+### 모래시계 색 (`HourglassColors.kt`)
+프리셋 견본 넷(원 4분할, 이름 없음 — TalkBack 「색 조합 1, 한 빛」…; 두 번째는 사진이 없으면 흐림) · 네 줄(시계 · 유리 · 액체 · 광원, 바꾼 줄 「직접」) · 줄을 누르면 같은 화면에서 공용 색 고르기(밝기 하한 35%, 「사진에서 뽑은 색」 칩). 고치는 칸은 미리보기에서 숨 쉬듯 밝아짐(효과 쪽 강조 매개변수가 없어 색을 흰 쪽으로 오가게 해 근사). 표지 사진을 바꾸면 「모래시계 색도 새 사진에 맞출까요?」(`rememberCoverSaver`).
 
 ### 서재 (`Library.kt`, 조각은 `LibraryShelf.kt`)
 시안 11 「가 · 표지 책장」 + 펼친 화면 「펼침 2 · 왼쪽 기둥 + 오른쪽 책장」(2026-12-08 확정, artifact `design/features/gen/home.py`의 `a_phone` · `a_wide2`).
@@ -65,7 +82,7 @@
 
 ## 의존
 
-core:ui(→ core:data · core:designsystem · core:navigation), feature:home:api, 그리고 이동용 키만: feature:scenario:api(`ManuscriptKey` · `ChapterKey`), feature:wiki:api(`PageKey`), feature:mindmap:api(`NodesKey`), feature:settings:api(`SettingsKey`).
+core:ui(→ core:data · core:designsystem · core:navigation), core:effects(홈 무대 · 모래시계 색 미리보기), feature:home:api, 그리고 이동용 키만: feature:scenario:api(`ManuscriptKey` · `ChapterKey`), feature:wiki:api(`PageKey`), feature:mindmap:api(`NodesKey`), feature:settings:api(`SettingsKey`).
 
 ## 남은 문제
 
