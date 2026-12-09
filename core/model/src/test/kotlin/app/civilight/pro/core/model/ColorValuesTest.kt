@@ -80,6 +80,19 @@ class ColorValuesTest {
     }
 
     @Test
+    fun shownAccentOnlyForAccentKinds() {
+        val p = WikiPage(
+            "pg_a", Category.Character, "하늬",
+            blocks = listOf(PageBlock("k1", PageBlock.Swatch, color = 0xFF1F2A44L)),
+            accent = "k1",
+        )
+        for (k in listOf(Category.Character, Category.Nation, Category.Faction)) assertEquals(0xFF1F2A44L, p.copy(kind = k).shownAccent, k)
+        for (k in listOf(Category.Place, Category.Term, Category.Event, Category.Note, "custom")) assertNull(p.copy(kind = k).shownAccent, k)
+        // 블록이 지워지면 아무것도 보이지 않는다.
+        assertNull(p.copy(blocks = emptyList()).shownAccent)
+    }
+
+    @Test
     fun homeOrderArrange() {
         val recent = mapOf("a" to 1L, "b" to 3L, "c" to 2L, "d" to 5L)
         assertEquals(listOf("c", "a", "d", "b"), HomeOrder.arrange(listOf("a", "b", "c", "d"), listOf("x", "c", "a"), { recent.getValue(it) }))

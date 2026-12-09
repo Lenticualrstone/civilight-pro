@@ -383,6 +383,19 @@ private fun chipEdge(argb: Long): Color {
     }
 }
 
+/**
+ * 대표색 테 색(원고 프로필 테 · 입력란 화자 원 · 화자 목록, 시안 19 8부). 종이와 대비가 1.5 : 1 미만이면
+ * 칩의 짙은 테와 같은 회색으로 물러난다(라이트 #707070 · 다크 #8A8A8A). 노드 점은 [ColorSwatchChip]이 같은 규칙을 쓴다.
+ */
+@Composable
+fun accentRingColor(argb: Long): Color {
+    val surface = MaterialTheme.colorScheme.surface
+    val surfaceArgb = ColorValues.rgb((surface.red * 255).roundToInt(), (surface.green * 255).roundToInt(), (surface.blue * 255).roundToInt())
+    return if (ColorValues.contrast(argb, surfaceArgb) < WEAK_EDGE) {
+        if (Cv.colors.dark) Color(0xFF8A8A8A) else Color(0xFF707070)
+    } else Color(ColorValues.opaque(argb).toInt())
+}
+
 /** 색 칩 하나(그림만). 정사각 둥근 모서리 · 안쪽 1dp 테. 시안지 블록 · 크게 보기에서도 쓴다. */
 @Composable
 fun ColorSwatchChip(argb: Long, size: Dp, corner: Dp = 8.dp, modifier: Modifier = Modifier) {

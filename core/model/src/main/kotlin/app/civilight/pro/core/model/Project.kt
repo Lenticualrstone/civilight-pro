@@ -190,6 +190,13 @@ data class WikiPage(
             val b = blocks.firstOrNull { it.id == id } ?: return null
             return if (b.type == PageBlock.Swatch) b.color else null
         }
+
+    /**
+     * 원고 테 · 노드 점에 보일 대표색: 대표색을 둘 수 있는 분류([Category.AccentKinds])이고 [accentColor]가 있을 때만.
+     * 「인물 대표색 보이기」([ProjectMeta.showAccent])는 쓰는 곳이 따로 본다.
+     */
+    val shownAccent: Long?
+        get() = if (kind in Category.AccentKinds) accentColor else null
 }
 
 /**
