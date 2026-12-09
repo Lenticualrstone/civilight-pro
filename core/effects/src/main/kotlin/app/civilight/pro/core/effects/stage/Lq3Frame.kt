@@ -18,6 +18,9 @@ internal class Lq3Frame {
     val r = FloatArray(MAX * 4)
     val p = FloatArray(MAX * 4)
     val q = FloatArray(MAX * 4)
+    /** 셰이더로 넘기는 부품 자리(무대 가운데 기준으로 옮긴 것) — [apply]에서 채움. */
+    private val rc = FloatArray(MAX * 4)
+    private val pc = FloatArray(MAX * 4)
     var n = 0
     var t = 0f
     var ir = .7f
@@ -70,6 +73,16 @@ internal class Lq3Frame {
     @RequiresApi(33)
     fun apply(s: RuntimeShader, pxW: Int, pxH: Int, scale: Float) {
         val rw = pxW.toFloat(); val rh = pxH.toFloat()
+        val ccx = rw / scale * .5f + off; val ccy = rh / scale * .5f
+        // 부품 · 상자 자리를 무대 가운데(uCC) 기준으로 옮겨 넘김 — 셰이더의 거리 계산 좌표가 작아진다(정밀도)
+        r.copyInto(rc, 0, 0, n * 4); p.copyInto(pc, 0, 0, n * 4)
+        for (k in 0 until n) {
+            val i = k * 4
+            rc[i] -= ccx; rc[i + 1] -= ccy
+            val ty = p[i]
+            if (ty in 9.5f..10.5f) { pc[i + 1] -= ccx; pc[i + 2] -= ccy }   // 띠 조각 끝점 b
+            else if (ty in 3.5f..4.5f) { rc[i + 2] -= ccx; rc[i + 3] -= ccy }   // 선분 끝점 b
+        }
         s.setFloatUniform("uRes", rw, rh)
         s.setFloatUniform("uScale", scale)
         s.setFloatUniform("uT", t)
@@ -79,7 +92,7 @@ internal class Lq3Frame {
         s.setFloatUniform("uK2", K2[0], K2[1], K2[2])
         s.setFloatUniform("uBg", BG[0], BG[1], BG[2])
         s.setFloatUniform("uN", n.toFloat())
-        s.setFloatUniform("uR", r); s.setFloatUniform("uP", p); s.setFloatUniform("uQ", q)
+        s.setFloatUniform("uR", rc); s.setFloatUniform("uP", pc); s.setFloatUniform("uQ", q)
         s.setFloatUniform("uCam", cam)
         s.setFloatUniform("uGl", glass)
         s.setFloatUniform("uOrb", orbit)
@@ -92,10 +105,9 @@ internal class Lq3Frame {
         s.setFloatUniform("uLt", light); s.setFloatUniform("uLA", la); s.setFloatUniform("uLB", lb)
         s.setFloatUniform("uHue", hue); s.setFloatUniform("uMt", mt); s.setFloatUniform("uGt", gt); s.setFloatUniform("uLq", lq); s.setFloatUniform("uFoc", foc)
         val b = box
-        if (b != null) { s.setFloatUniform("uB0", b[0], b[1], b[2], 1f); s.setFloatUniform("uB1", b[3], b[4], b[5], 1f) }
+        if (b != null) { s.setFloatUniform("uB0", b[0] - ccx, b[1] - ccy, b[2], 1f); s.setFloatUniform("uB1", b[3] - ccx, b[4] - ccy, b[5], 1f) }
         else { s.setFloatUniform("uB0", 0f, 0f, 0f, 0f); s.setFloatUniform("uB1", 0f, 0f, 0f, 0f) }
         // 화소마다 같은 값(원본 main 첫머리)
-        val ccx = rw / scale * .5f + off; val ccy = rh / scale * .5f
         val nr = min(rw * .62f, rh)
         val kk = ccy / (6.2f * .5f * rh / nr / 2.05f)
         s.setFloatUniform("uCC", ccx, ccy); s.setFloatUniform("uKK", kk); s.setFloatUniform("uNr", nr); s.setFloatUniform("uOffPx", off * scale)

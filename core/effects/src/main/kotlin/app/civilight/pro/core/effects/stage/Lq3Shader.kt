@@ -22,7 +22,7 @@ package app.civilight.pro.core.effects.stage
  *
  * 디버그 색(uDbg, 디버그 빌드 `--ef civDbg N`) — 실기기 「우윳빛 유리 + 점무늬」 원인 가르기용. 해당 없는 화소는 원래 그림을 어둡게(×0.2).
  * - 1 유리 뒤 2차 걷기 결과: 자홍 출발 즉시 맞힘(t = 0, 지금 식은 빗나감으로 처리) · 파랑 빗나감 · 청록 걸음 소진
- *   · 빨강 유리를 2dp 안에서 맞힘(자기 맞힘 의심) · 회색 유리 뒷벽(정상) · 주황 / 초록 액체(가까움 / 멂) · 분홍 / 노랑 크롬(가까움 / 멂)
+ *   · 빨강 빠져나온 같은 면을 2dp 안에서 다시 맞힘(빠져나감으로 셈) · 붉은 회색 이웃 면을 2dp 안에서 맞힘 · 회색 유리 뒷벽(정상) · 주황 / 초록 액체(가까움 / 멂) · 분홍 / 노랑 크롬(가까움 / 멂)
  * - 2 벽 안 · 출구: 파랑 벽 안 출발점이 벽 밖 · 노랑 벽 안 걷기 소진 · 빨강 출구 전반사 · 초록 정상 굴절(밝기 = 1 − 안쪽 프레넬)
  * - 3 NaN: 평소 그림, 톤 매핑 앞 색이 NaN이면 자홍 · 무한대면 청록 · 유리 중간값(법선 · 굴절 방향)이 NaN이면 주황
  * - 4 1차 걸음 히트맵(밝기 = 걸음 / 상한, 소진 빨강) · 5 2차 걸음 히트맵(유리 화소)
@@ -51,7 +51,7 @@ uniform float uDbg;      // 디버그 색 번호(0이면 끔) — 머리 주석�
 const float TAU=6.2831853;
 // 디버그 색에 쓰는 값(main 첫머리에서 0으로 둠). DG 유리 경로 · DH 2차 걷기(t, id) · DH0 2차가 출발 즉시 맞힘 · DX2 2차 걸음 소진
 // DTIR 출구 전반사 · DPO 벽 안 출발점이 벽 밖 · DWX 벽 안 걷기 소진 · DS1 · DS2 걸음 수 · DX1 1차 걸음 소진 · DNAN 중간값 NaN
-float DG,DH0,DX2,DTIR,DPO,DWX,DS1,DS2,DX1,DNAN,DSC,DXH,DFI;float2 DH;float3 DN1,DNE,DTR,DREF,DENV;
+float DG,DSF,DH0,DX2,DTIR,DPO,DWX,DS1,DS2,DX1,DNAN,DSC,DXH,DFI;float2 DH;float3 DN1,DNE,DTR,DREF,DENV;
 float bad3(float3 v){return (v.x==v.x&&v.y==v.y&&v.z==v.z&&abs(v.x)<1e30&&abs(v.y)<1e30&&abs(v.z)<1e30)?0.:1.;}
 float h21(float2 p){return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}   // 작은 인자(부채꼴 · 먼지 번호)에만 — 큰 인자에선 sin 정밀도가 무너짐
 // 화면 디더용 사인 없는 해시 — Dave Hoskins 「Hash without Sine」(MIT) https://www.shadertoy.com/view/4djSRW
@@ -63,7 +63,8 @@ float3 OBJ(float3 p){
   p.xz=float2(uCs.x*p.x-uCs.y*p.z,uCs.y*p.x+uCs.x*p.z);
   p.yz=float2(uCs.z*p.y-uCs.w*p.z,uCs.w*p.y+uCs.z*p.z);
   return p;}
-float3 PX(float3 p){return float3(uCC.x+p.x*uKK,uCC.y-p.y*uKK,p.z*uKK);}
+// 월드 → 무대 dp. 가운데(uCC) 기준이라 값이 작다(부품 · 상자 자리도 Kotlin이 같은 기준으로 옮겨 넘김) — 큰 좌표의 정밀도 손실을 줄임
+float3 PX(float3 p){return float3(p.x*uKK,-p.y*uKK,p.z*uKK);}
 // 2차 smooth min — Inigo Quilez, MIT (iquilezles.org/articles/smin)
 float smin3(float a,float b,float k){if(k<=0.)return min(a,b);float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 // 섞임 비율을 함께 돌려줌(x = 거리, y = 비율) — 같은 출처
@@ -82,49 +83,49 @@ float sdRib(float3 q,float4 r,float4 k,float4 s){
   float rr=s.z*.85;
   float3 bb=float3(abs(u-h),abs(dot(c,wd))-(s.x-rr),abs(dot(c,td))-(s.z-rr));
   return length(max(bb,0.))+min(max(bb.y,bb.z),0.)-rr;}
-float RND=0.,SOL=0.;   // 녹는 동안: 육각 → 둥근 단면 · 속 빈 껍질 → 꽉 찬 덩이
 float hexr0(float2 p){p=abs(p);return max(p.x*.8660254+p.y*.5,p.y);}
-float hexr(float2 p){return RND>0.?mix(hexr0(p),length(p)*.94,RND):hexr0(p);}
+float hexr(float2 p,float rn){return rn>0.?mix(hexr0(p),length(p)*.94,rn):hexr0(p);}
 float sdS(float2 p,float2 a,float2 b){float2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h);}
-// 각진 수정 모래시계(육각 단면 회전체, 속 빈 껍질 + 위 · 아래 육각 판), 단위 px, y 위
-float sdGlass(float3 p){
-  float H=uGl.z;float2 q=float2(hexr(p.xz),abs(p.y));
+// 각진 수정 모래시계(육각 단면 회전체, 속 빈 껍질 + 위 · 아래 육각 판), 단위 dp, y 위
+// 녹는 동안: rn 육각 → 둥근 단면 · so 속 빈 껍질 → 꽉 찬 덩이(예전엔 전역 변수 — 기기 컴파일러 차이를 피해 매개변수로)
+float sdGlassM(float3 p,float rn,float so){
+  float H=uGl.z;float hx=hexr(p.xz,rn);float2 q=float2(hx,abs(p.y));
   float nk=H*.1,B=H*.5,y1=H*.62,tp=H*.9;
   float2 a0=float2(nk,0.),a1=float2(B,y1),a2=float2(B*.9,tp),a3=float2(0.,tp);
   float d=min(min(sdS(q,a0,a1),sdS(q,a1,a2)),sdS(q,a2,a3));
   float R=q.y<y1?mix(nk,B,q.y/y1):mix(B,B*.9,(q.y-y1)/(tp-y1));
   if(q.x<R&&q.y<tp)d=-d;
-  float sh=SOL>0.?mix(abs(d),d,SOL)-H*.024:abs(d)-H*.024;
+  float sh=so>0.?mix(abs(d),d,so)-H*.024:abs(d)-H*.024;
   float pt=H*.045,Pr=B*1.1,rr=1.4;
-  float2 e=float2(hexr(p.xz)-Pr+rr,abs(abs(p.y)-tp-pt)-pt+rr);
+  float2 e=float2(hx-Pr+rr,abs(abs(p.y)-tp-pt)-pt+rr);
   float pl=length(max(e,0.))+min(max(e.x,e.y),0.)-rr;
   return min(sh,pl);}
-float3 GLQ(float3 p){float3 q=p-float3(uCC.x,uCC.y+uGl.w,0.);q.y=-q.y;q.xy=float2(uGr.x*q.x+uGr.y*q.y,-uGr.y*q.x+uGr.x*q.y);return q;}
+float sdGlass(float3 p){return sdGlassM(p,0.,0.);}
+float3 GLQ(float3 p){float3 q=p-float3(0.,uGl.w,0.);q.y=-q.y;q.xy=float2(uGr.x*q.x+uGr.y*q.y,-uGr.y*q.x+uGr.x*q.y);return q;}
 // ── 녹음(9판 보충): 한 덩이 액체(거리장 하나로 잇기). 타원체 거리 · 부드러운 합집합 = Inigo Quilez(MIT) ──
 float sdEll(float3 p,float3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/max(k1,1e-5);}
-float FRONT=0.;float OPF=0.;   // OPF: 열기 녹음 거리장을 재는 중(sdSlump 모양 갈래)
-float sdSlump(float3 q0,float m,float yF){
+// op: 1이면 열기 녹음 모양 갈래
+float sdSlump(float3 q0,float m,float yF,float op){
   float H=uGl.z,U0=H-yF,u=q0.y-yF,fh=U0*(1.-m),C=1.+5.*m;
   float an=atan(q0.z,q0.x),lb=1.+.5*sin(an*5.+.4)+.3*sin(an*3.-1.1);
-  bool OP=OPF>.5;
+  bool OP=op>.5;
   u+=(OP?H*.42*sin(3.1416*min(m*1.3,1.))*pow(clamp(length(q0.xz)/(H*.66),0.,1.3),3.)*lb:H*.32*sin(3.1416*min(m*1.4,1.))*pow(length(q0.xz)/(H*.62),2.))*step(fh,u);
   bool ab=u>fh;float u0=ab?fh+(u-fh)*C:u;
   float sx=ab&&OP?1.-.3*smoothstep(.1,.6,m):1.+.28*m*(ab?1.:1.-u/max(fh,1.));
   float3 sp=float3(q0.x/sx,yF+u0,q0.z/sx);sp.xy=float2(uGr.x*sp.x+uGr.y*sp.y,-uGr.y*sp.x+uGr.x*sp.y);
-  RND=m;SOL=smoothstep(0.,.45,m);float g=sdGlass(sp)/(sx*(ab?C:1.));RND=0.;SOL=0.;
+  float g=sdGlassM(sp,m,smoothstep(0.,.45,m))/(sx*(ab?C:1.));
   g-=H*(.03*m+(ab?.07*smoothstep(0.,.5,m):0.));
   g+=H*.012*m*(1.-m)*sin(q0.y*.09+uT*2.4+atan(q0.z,q0.x)*3.);
-  FRONT=yF+fh;
   if(OP){float w=smoothstep(.1,.45,m);
     float3 dq=q0-float3(0.,yF,0.);dq.xz*=1.+.06*sin(an*5.+.4+q0.y*.02);
     float dl=sdEll(dq,float3(H*(.62+.1*m),fh+H*(.12+.22*smoothstep(.1,.5,m)),H*(.62+.1*m)));
     g=mix(g,smin3(g,dl,H*.14),w);}
   float mo=sdEll(q0-float3(0.,yF,0.),float3(H*(.42+.5*m),H*(.08+.4*m),H*(.42+.5*m)));
   return mix(smin3(g,mo,H*(.04+.2*m)),mo,.7*smoothstep(.5,.95,m));}
-// 흘러내리는 줄기 다섯: 덩이 겉을 타고 — 위가 굵고 아래로 가늘어짐, 끝에 방울, 줄기마다 시작 시각이 다름
-float sdDrips(float3 q0,float m,float yF){
+// 흘러내리는 줄기 다섯: 덩이 겉을 타고 — 위가 굵고 아래로 가늘어짐, 끝에 방울, 줄기마다 시작 시각이 다름. fr = 덩이 앞머리 높이
+float sdDrips(float3 q0,float m,float yF,float fr){
   float H=uGl.z,d=1e5;
-  float fh=FRONT-yF,Rx=H*(.62+.1*m),Ry=fh+H*(.12+.22*smoothstep(.1,.5,m));
+  float fh=fr-yF,Rx=H*(.62+.1*m),Ry=fh+H*(.12+.22*smoothstep(.1,.5,m));
   for(int i=0;i<5;i++){float fi=float(i),hs=fract(sin(fi*91.7)*437.5),a=fi*1.2566+.234+.15*(hs-.5);
     float st=.16+.3*hs,g=clamp((m-st)/(.38+.16*hs),0.,1.);if(g<=0.)continue;
     float gt=clamp((m-st-.42)/.3,0.,1.);gt=gt*gt*(3.-2.*gt);g=g*(2.-g);
@@ -149,16 +150,16 @@ float sdPool(float3 q0,float m,float s,float yF){
   float ry=(2.2*s+1.4*uOq.w)*(sin(q0.x*.052+q0.z*.031+uT*1.7)+.7*sin(q0.z*.067-q0.x*.029-uT*1.3)+.5*sin(q0.x*.09+q0.z*.083+uT*2.1));
   float2 e=float2(length(q0.xz)-R+hp,abs(q0.y-yF-hp-ry));
   return length(max(e,0.))+min(max(e.x,e.y),0.)-hp;}
-float2 opLG(float3 p){float3 q0=p-float3(uCC.x,uCC.y+uGl.w,0.);q0.y=-q0.y;float yF=-uGl.z*.99,m=uOp.x,s=uOp.y;
-  OPF=1.;float g=sdSlump(q0,min(m+.1*s,1.),yF)+uGl.z*.9*s*s;OPF=0.;
-  float l=smin3(sdDrips(q0,m,yF)+uGl.z*.3*s,sdPool(q0,m,s,yF),uGl.z*.05);
+float2 opLG(float3 p){float3 q0=p-float3(0.,uGl.w,0.);q0.y=-q0.y;float yF=-uGl.z*.99,m=uOp.x,s=uOp.y;
+  float m1=min(m+.1*s,1.);float g=sdSlump(q0,m1,yF,1.)+uGl.z*.9*s*s;
+  float l=smin3(sdDrips(q0,m,yF,yF+(uGl.z-yF)*(1.-m1))+uGl.z*.3*s,sdPool(q0,m,s,yF),uGl.z*.05);
   return float2(g,l);}
 float sdMl(float3 p){
   float g=sdGlass(GLQ(p));
   float H=uGl.z,m=uMl.x,s=uMl.y;
-  float3 q0=p-float3(uCC.x,uCC.y+uGl.w,0.);q0.y=-q0.y;
+  float3 q0=p-float3(0.,uGl.w,0.);q0.y=-q0.y;
   float bs=sdEll(q0-float3(0.,-H*.24,0.),float3(H*.78,H*.66,H*.62)*mix(.25,1.,smoothstep(.1,.85,m)));
-  float gs=sdSlump(q0,m,-H*.5)+H*.5*smoothstep(.55,1.,m);
+  float gs=sdSlump(q0,m,-H*.5,0.)+H*.5*smoothstep(.55,1.,m);
   float b=smin3(gs,bs,H*.12);
   float an=atan(q0.y,q0.x);
   float3 sr=float3(uMs.x,uMs.y,H*.035);float3 bq=abs(q0)-sr+H*.03;
@@ -188,11 +189,15 @@ float2 map3(float3 pw){
   float id=d3<=dm+1e-3?2.:0.;
   if(uGl.x>.5){float g=sdObj(p)*(uMl.w>0.||uOp.w>0.?.75:1.);if(g<dm){dm=g;id=1.;}}
   return float2(dm/uKK,id);}
+// 0에 가까운 벡터도 NaN 없이(normalize(0)은 정의되지 않음 — 기기마다 다름)
+float3 nz(float3 v){return v*inversesqrt(max(dot(v,v),1e-24));}
+// 굴절 — GLSL refract와 같은 식. 전반사면 w = 0(기기마다 다른 처리를 피해 직접 계산)
+float4 rfr(float3 I,float3 N,float eta){float d=dot(N,I);float k=1.-eta*eta*(1.-d*d);return k<0.?float4(0.):float4(eta*I-(eta*d+sqrt(k))*N,1.);}
 // 사면체 법선 — Inigo Quilez, MIT (iquilezles.org/articles/normalsSDF)
 float3 nrm(float3 p){const float2 k=float2(1.,-1.);float h=(1.4+2.2*uGold)/uKK;
-  return normalize(k.xyy*map3(p+k.xyy*h).x+k.yyx*map3(p+k.yyx*h).x+k.yxy*map3(p+k.yxy*h).x+k.xxx*map3(p+k.xxx*h).x);}
+  return nz(k.xyy*map3(p+k.xyy*h).x+k.yyx*map3(p+k.yyx*h).x+k.yxy*map3(p+k.yxy*h).x+k.xxx*map3(p+k.xxx*h).x);}
 float3 nrmG(float3 p){const float2 k=float2(1.,-1.);float h=.5/uKK;
-  return normalize(k.xyy*gl3(p+k.xyy*h)+k.yyx*gl3(p+k.yyx*h)+k.yxy*gl3(p+k.yxy*h)+k.xxx*gl3(p+k.xxx*h));}
+  return nz(k.xyy*gl3(p+k.xyy*h)+k.yyx*gl3(p+k.yyx*h)+k.yxy*gl3(p+k.yxy*h)+k.xxx*gl3(p+k.xxx*h));}
 float2 slab(float3 ro,float3 rd,float zb,float tm){
   if(abs(rd.z)<1e-4)return abs(ro.z)<=zb?float2(0.,tm):float2(1.,0.);
   float a=(-zb-ro.z)/rd.z,b=(zb-ro.z)/rd.z;return float2(max(min(a,b),0.),min(max(a,b),tm));}
@@ -219,7 +224,7 @@ float3 env(float3 r){
   c+=mix(mix(uK1,float3(dot(uK1,float3(.299,.587,.114))),NM),float3(1.,.5,.2),uGold)*3.6*sbox(r,normalize(float3(1.,.05,-.35)),float2(.05,1.1),.035);
   c+=float3(.95,.97,1.)*.9*exp(-abs(r.y-.03)*70.)*smoothstep(-.2,.6,-r.z);
   c+=float3(1.)*16.*smoothstep(.9965,.9995,dot(r,normalize(float3(-.45,.62,.75))));
-  c+=mix(mix(uK2,float3(dot(uK2,float3(.299,.587,.114))),NM)*.22,float3(.42,.24,.08),uGold)*smoothstep(-.1,-.7,r.y);
+  c+=mix(mix(uK2,float3(dot(uK2,float3(.299,.587,.114))),NM)*.22,float3(.42,.24,.08),uGold)*(1.-smoothstep(-.7,-.1,r.y));
   c+=float3(.1,.102,.11)*smoothstep(-.1,.95,r.z)*smoothstep(-.7,.8,r.y);
   return c;}
 float3 envT(float3 r){float3 bd=normalize(float3(.05,.1,-1.));float g=max(dot(r,bd),0.);
@@ -227,7 +232,7 @@ float3 envT(float3 r){float3 bd=normalize(float3(.05,.1,-1.));float g=max(dot(r,
 float3 chrome(float3 p,float3 rd,float3 n){
   float3 r=reflect(rd,n);float ct=clamp(dot(n,-rd),0.,1.);
   float3 F0=mix(mix(float3(.74,.76,.8),float3(.76),uNM),float3(1.,.77,.33),uGold);float3 F=F0+(1.-F0)*pow(1.-ct,5.);
-  float3 po=PX(OBJ(p))/uKK;
+  float3 po=(PX(OBJ(p))+float3(uCC,0.))/uKK;   // 박막 무늬 위상은 예전(무대 왼쪽 위 기준) 그대로
   float th=.5+.5*sin(po.x*2.3+po.y*3.1-uT*.6)*sin(po.z*2.7+po.y*1.3+uT*.4);
   // 박막 간섭 근사 — 코사인 팔레트(IQ palettes, MIT)
   float3 film=.5+.5*cos(TAU*(float3(0.,.33,.67)+th*.85+(1.-ct)*1.15));
@@ -252,7 +257,7 @@ float3 liqE(float3 p,float3 rd,float3 n){
 float3 glass(float3 p,float3 rd,float3 n){
   float ct=clamp(dot(n,-rd),0.,1.);float Fr=.04+.96*pow(1.-ct,5.);
   float3 col=env(reflect(rd,n))*Fr;
-  float3 ri=refract(rd,n,1./1.5);
+  float3 ri=rfr(rd,n,1./1.5).xyz;
   float3 pi=p-n*(1.2/uKK);float ti=0.;
   float3 pe;float3 ne;
   if(uDbg>0.)DPO=gl3(pi)>0.?1.:0.;
@@ -260,16 +265,21 @@ float3 glass(float3 p,float3 rd,float3 n){
     pe=pi+ri*ti;ne=nrmG(pe);}
   else{ti=(uGl.z*.048/uKK)/max(dot(ri,-n),.35);pe=pi+ri*ti;ne=-n;}
   float3 ab=exp(-float3(1.6,.95,.5)*ti*uKK*.03);
-  float3 o=refract(ri,-ne,1.5);float tir=dot(o,o)<.5?1.:0.;if(tir>.5)o=reflect(ri,-ne);DTIR=tir;DNE=ne;
-  float3 oR=refract(ri,-ne,1.47),oB=refract(ri,-ne,1.535);
-  if(dot(oR,oR)<.5)oR=o;if(dot(oB,oB)<.5)oB=o;
+  float4 o4=rfr(ri,-ne,1.5);float tir=1.-o4.w;float3 o=tir>.5?reflect(ri,-ne):o4.xyz;DTIR=tir;DNE=ne;
+  float4 oR4=rfr(ri,-ne,1.47),oB4=rfr(ri,-ne,1.535);
+  float3 oR=oR4.w>.5?oR4.xyz:o,oB=oB4.w>.5?oB4.xyz:o;
   float3 tr;float hitL=0.;
-  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float2 h=march(p2,o,9.);if(h.x>0.&&h.y<.5)hitL=1.;
-  DG=1.;DH=h;DH0=h.x==0.?1.:0.;DS2=DSC;DX2=DXH;DENV=envT(o);if(uDbg>0.)DNAN=max(DNAN,bad3(n)+bad3(ri)+bad3(o)+bad3(ne));
-  if(h.x>0.){float3 q=p2+o*h.x;float3 n2=nrm(q);
+  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float2 h=march(p2,o,9.);
+  float3 q=p2+o*max(h.x,0.);float3 n2=h.x>0.?nrm(q):ne;
+  // 빠져나온 바로 그 면을 2dp 안에서 다시 맞힘(같은 면: 법선이 출구 법선과 거의 같음) = 출발 즉시 맞힘(t = 0)과 같게 「빠져나감」.
+  // 예전 식은 t = 0만 빠져나감이고 0 < t인 같은 면 맞힘은 뒷벽(밝은 반사)으로 갈려, 계산 오차에 따라 화소마다 흰 점이 될 수 있었다.
+  // 모서리에서 이웃 면을 가까이 맞히는 것(법선이 다름)은 그대로 맞힘.
+  bool sf=h.x>0.&&h.y>.5&&h.y<1.5&&h.x*uKK<2.&&dot(n2,ne)>.9;
+  bool hv=h.x>0.&&!sf;if(hv&&h.y<.5)hitL=1.;
+  DG=1.;DH=h;DH0=h.x==0.?1.:0.;DSF=sf?1.:0.;DS2=DSC;DX2=DXH;DENV=envT(o);if(uDbg>0.)DNAN=max(DNAN,bad3(n)+bad3(ri)+bad3(o)+bad3(ne));
+  if(hv){
     if(h.y<.5)tr=liqE(q,o,n2);else if(h.y>1.5)tr=chrome(q,o,n2);
-    else{float c2=clamp(dot(n2,-o),0.,1.);float F2=.04+.96*pow(1.-c2,5.);float3 r3=refract(o,n2,1./1.5);
-      if(dot(r3,r3)<.5)r3=o;
+    else{float c2=clamp(dot(n2,-o),0.,1.);float F2=.04+.96*pow(1.-c2,5.);float4 r4=rfr(o,n2,1./1.5);float3 r3=r4.w>.5?r4.xyz:o;
       tr=env(reflect(o,n2))*F2+(1.-F2)*float3(envT(r3+(oR-o)*1.6).r,envT(r3).g,envT(r3+(oB-o)*1.6).b)*mix(float3(.82,.9,1.),float3(.9),uNM);}
   }else tr=float3(envT(oR).r,envT(o).g,envT(oB).b);
   float ci=clamp(dot(ne,ri),0.,1.);float Fi=.04+.96*pow(1.-ci,5.);
@@ -314,7 +324,7 @@ float3 dust(float3 col,float3 ro,float3 rd,float th){
     float3 P=c0+float3((h.x-.5)*2.4,(fract(h.y+uT*.018*cm*(.6+h.z))-.5)*1.5,(h.z-.5)*1.4)*sp;
     float3 op=P-ro;float tp=dot(op,rd);if(tp<0.||(th>0.&&th<tp))continue;
     float dd=length(op-rd*tp)*uKK;float sz=.8+1.6*h.x;
-    float a=smoothstep(sz+.9,sz-.3,dd);if(a<=0.)continue;
+    float a=1.-smoothstep(sz-.3,sz+.9,dd);if(a<=0.)continue;
     float uw=uT*cm;float3 nn=normalize(float3(sin(uw*1.3+fi*2.3),cos(uw*1.1+fi*1.7),.5+.5*sin(uw*.7+fi)));
     float3 c=env(reflect(rd,nn))*float3(1.,.74,.3)*.9+float3(.06,.035,.01);
     if(uLt.x>0.){float2 dl=S2(P)-uLCs;float rv=rays(dl)*uLt.y;float3 l=normalize(uLC-P);
@@ -331,7 +341,8 @@ float3 dbg(float3 col,float2 hm){
     if(DH0>.5)return float3(1.,0.,1.);                         // 출발 즉시 맞힘(t = 0) — 지금 코드는 빗나감으로 처리
     if(DH.x<0.)return DX2>.5?float3(0.,1.,1.):float3(0.,.3,1.); // 걸음 소진 청록 · 진짜 빗나감 파랑
     bool nr=DH.x*uKK<2.;                                       // 2dp 안의 가까운 맞힘
-    if(DH.y>.5&&DH.y<1.5)return nr?float3(1.,0.,0.):float3(.45);// 유리: 가까우면 빨강(자기 맞힘 의심) · 멀면 회색(뒷벽)
+    if(DSF>.5)return float3(1.,0.,0.);                         // 유리: 빠져나온 같은 면을 다시 맞힘(빠져나감으로 고쳐 셈) 빨강
+    if(DH.y>.5&&DH.y<1.5)return nr?float3(.75,.45,.45):float3(.45);// 유리: 이웃 면을 가까이 맞힘 붉은 회색 · 멀면 회색(뒷벽)
     if(DH.y<.5)return nr?float3(1.,.5,0.):float3(0.,1.,.2);    // 액체: 가까우면 주황 · 멀면 초록
     return nr?float3(1.,.4,.7):float3(1.,.85,0.);}             // 크롬(실 · 조각): 가까우면 분홍 · 멀면 노랑
   if(m==2.){if(DG<.5)return bk;
@@ -355,7 +366,7 @@ half4 main(float2 fragCoord){
   float3 rd=normalize(uv.x*uUU+uv.y*uVV+2.05*uWW);
   float3 bg=uBg*(1.1-.5*dot(uv,uv))+float3(.5,.68,1.)*uCam.w*.035*exp(-dot(uv,uv)*6.);
   float3 col=bg;
-  DG=0.;DH0=0.;DX2=0.;DTIR=0.;DPO=0.;DWX=0.;DS2=0.;DNAN=0.;DFI=0.;DH=float2(-1.,0.);DN1=float3(0.);DNE=float3(0.);DTR=float3(0.);DREF=float3(0.);DENV=float3(0.);
+  DG=0.;DSF=0.;DH0=0.;DX2=0.;DTIR=0.;DPO=0.;DWX=0.;DS2=0.;DNAN=0.;DFI=0.;DH=float2(-1.,0.);DN1=float3(0.);DNE=float3(0.);DTR=float3(0.);DREF=float3(0.);DENV=float3(0.);
   DSC=0.;DXH=0.;
   float2 hm=march(ro,rd,12.);DS1=DSC;DX1=DXH;
   float tp=-1.;
