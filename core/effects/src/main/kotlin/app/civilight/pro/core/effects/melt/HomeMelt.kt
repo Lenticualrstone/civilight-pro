@@ -16,7 +16,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -133,6 +137,8 @@ data class HomeOpenSnapshot(
     val tilt: Offset = Offset.Zero,
     val cover: ImageBitmap? = null,
     val layout: HourglassLayout = HourglassLayout.Cover,
+    /** 무대 사각형(덮개 좌표계 px, 덮개 = 앱 창 전체). null이면 화면 전체가 무대. 펼친 화면 · 「무대 안」에서 쓴다. */
+    val stage: Rect? = null,
 )
 
 /**
@@ -144,7 +150,7 @@ class HomeOpenMeltState {
     internal var snapshot by mutableStateOf<HomeOpenSnapshot?>(null)
     internal var reverse by mutableStateOf(false)
     internal var startAt by mutableLongStateOf(-1L)
-    internal var lowQ = false
+    internal var lowQ by mutableStateOf(false)
     // 빨리 감기: 누른 시각 · 그때 진행
     internal var ffAt = -1L; internal var ffFrom = 0f
     var running by mutableStateOf(false); internal set
@@ -194,6 +200,7 @@ private const val COVER_AT_WAVE = .43f
  * 하나의 3D 무대 셰이더 · 거리장 하나로 끝까지 이어짐(따로 만든 물체 · 교차 페이드 없음).
  * 거꾸로(1500ms) = 같은 길을 되감음: 위에서 막이 내려와 덮고 → [onCovered](여기서 홈으로) → 모여 모래시계로 굳음 → [onFinished].
  * 현상 액자 보기에서 열면(시안 없음): 「녹아 다시 굳음」의 녹기 절반(카드 → 덩이) 뒤 같은 퍼짐 · 덮음 · 밀려 올라감으로 근사.
+ * [HomeOpenSnapshot.stage]를 주면 그 사각형 안에서 녹기 시작해 퍼짐 동안 화면 전체로 넓어짐(근사 — 시안은 화면 전체 무대만 있음).
  * 품질 낮음 = 장 넘기기 물결 세 박자(960 · 700ms). 동작 줄이기 = 그리지 않고 [onCovered] 뒤 150ms에 [onFinished](부르는 쪽 기본 교차 페이드).
  */
 @Composable
@@ -207,9 +214,11 @@ fun HomeOpenMelt(
 ) {
     val covered = rememberUpdatedState(onCovered); val finished = rememberUpdatedState(onFinished)
     val clock = rememberRunClock(state.running && !reducedMotion)
+    // 시작할 때 한 번 정함 — 품질 낮음이거나 3D 무대를 못 쓰면 물결 대안(첫 프레임부터)
+    val low = remember(state.startAt) { quality == EffectQuality.Low || android.os.Build.VERSION.SDK_INT < 33 || EffectsDebug.forceFallback.value }
     LaunchedEffect(state.startAt, reducedMotion) {
+        state.lowQ = low
         if (!state.running) return@LaunchedEffect
-        state.lowQ = quality == EffectQuality.Low || android.os.Build.VERSION.SDK_INT < 33 || EffectsDebug.forceFallback.value   // 3D 무대를 못 쓰면 물결 대안
         if (reducedMotion) { covered.value(); delay(150); state.running = false; finished.value(); return@LaunchedEffect }
         val cAt = if (state.lowQ) COVER_AT_WAVE else COVER_AT
         var sent = false
@@ -225,11 +234,11 @@ fun HomeOpenMelt(
     val snap = state.snapshot
     val frozen = EffectsDebug.freezeProgress.value != null
     if ((!state.running && !frozen) || snap == null || reducedMotion) return
-    if (state.lowQ) { WaveCover(modifier, state, quality, clock.value); return }
+    if (low) { WaveCover(modifier, state, quality, clock.value); return }
     val sim = remember { HourglassSim() }
     val pic = remember(snap.cover, snap.view) { if (snap.view == HomeStageView.Frame) preparePicture(snap.cover, null, true) else null }
     val cardState = rememberDevelopFrameState()
-    Box(modifier.graphicsLayer { clip = true; shape = AboveEdge(state.t(clock.value), density) }) {
+    Box(modifier.graphicsLayer { clip = true; shape = AboveEdge(state.t(clock.value), density) }) { Box(stageBox(snap.stage) { state.t(clock.value) }) {
         Lq3Stage(Modifier.fillMaxSize(), "홈 열기", quality, false, snap.layout.pixelBudget, fallback = { HourglassFallback(it, snap.colors, 1f) }, adaptive = false) { f, now, wDp, hDp, q ->
             val t = state.t(clock.value); state.progressNow = t
             val v = openValues(t, hDp, snap.view == HomeStageView.Frame)
@@ -240,8 +249,22 @@ fun HomeOpenMelt(
             val v = openValues(state.t(clock.value), 1000f, true)
             CardLayer(Modifier.fillMaxSize(), pic, null, 0f, snap.colors, snap.tilt, quality, false, cardState, snap.layout, hardness = sgm(v.flip, .68f, 1f))
         }
-    }
+    } }
 }
+
+/**
+ * 무대 자리: 녹는 동안(진행 .39까지)은 [stage] 사각형 그대로 — 홈 무대와 같은 자리 · 크기에서 녹기 시작하고,
+ * 퍼짐 .39–.62 동안 화면 전체로 넓어져 덮음(거꾸로는 화면 전체에서 사각형 안으로 모여 굳음). null이면 늘 화면 전체.
+ */
+private fun stageBox(stage: Rect?, t: () -> Float): Modifier =
+    if (stage == null) Modifier.fillMaxSize() else Modifier.layout { m, c ->
+        val e = sm5(sg(t(), .39f, .62f))
+        val W = c.maxWidth; val H = c.maxHeight
+        val w = (stage.width + (W - stage.width) * e).roundToInt().coerceIn(1, W)
+        val h = (stage.height + (H - stage.height) * e).roundToInt().coerceIn(1, H)
+        val p = m.measure(Constraints.fixed(w, h))
+        layout(W, H) { p.place((stage.left * (1 - e)).roundToInt(), (stage.top * (1 - e)).roundToInt()) }
+    }
 
 private class OpenValues(val flip: Float, val open: FloatArray?)
 
@@ -266,7 +289,7 @@ private data class AboveEdge(val t: Float, val d: Float) : Shape {
         val W = size.width / d; val H = size.height / d
         val b = sg(t, .78f, 1f); val y = H + 60 - Ease.SP(b) * (H + 130); val amp = 12 * sin(PI.toFloat() * b) + 2; val ph = t * 9
         val p = Path()
-        if (y >= H + 30) { p.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)); return Outline.Generic(p) }
+        if (y >= H + 30) { p.addRect(Rect(0f, 0f, size.width, size.height)); return Outline.Generic(p) }
         p.moveTo(0f, 0f); p.lineTo(size.width, 0f)
         for (i in 24 downTo 0) { val x = W * i / 24; p.lineTo(x * d, (y + LiqParts.wave(x, amp, .022f, ph)) * d) }
         p.close()
