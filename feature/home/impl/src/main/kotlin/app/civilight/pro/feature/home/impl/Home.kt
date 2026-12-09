@@ -117,6 +117,13 @@ import app.civilight.pro.core.effects.hourglass.lerp
 import app.civilight.pro.core.effects.hourglass.rememberHourglassStageState
 import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.rememberReducedMotion
+import app.civilight.pro.core.effects.melt.HomeOpenMelt
+import app.civilight.pro.core.effects.melt.HomeOpenMeltState
+import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
+import app.civilight.pro.core.effects.melt.HomeStageView
+import app.civilight.pro.core.effects.melt.rememberHomeOpenMeltState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.rememberUpdatedState
 import app.civilight.pro.core.model.BackdropMode
 import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.HomeLayout
@@ -160,19 +167,56 @@ private val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEa
 private val StandardEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
- * 「열기」 전환 자리(훅). 효과 쪽에 녹음 전환(모래시계가 한 덩이로 녹아 덮고 밀려 올라감) API가 생기면
- * [start]에서 무대를 녹이고 덮은 뒤 [go]를 부르면 된다. 지금은 바로 [go] — 기본 화면 전환으로 개요.
- * [opening]은 녹는 동안 다른 누르기를 막을 때 쓴다(지금은 늘 null).
+ * 「열기」 녹음 전환(core:effects `HomeOpenMelt`): 무대가 한 덩이로 녹아 화면을 덮은 순간 개요로 가고, 개요 위에서 밀려 올라간다.
+ * 오버레이는 홈 · 개요 위 가장 위층이라 앱 껍데기가 [HomeOpenHost]로 감싸고, 홈은 [LocalHomeOpen]으로 받는다.
+ * 녹음은 전체 화면 무대(폰 · 「무대 안」 아님 · 펼친 화면 아님)에서 큰 연출이 켜져 있을 때만 — 나머지는 기본 화면 전환.
  */
 @Stable
-internal class HomeOpenTransition {
-    var opening by mutableStateOf<String?>(null)
-        private set
+internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
+    private var pending: (() -> Unit)? = null
 
-    fun start(projectId: String, go: () -> Unit) {
-        opening = projectId
-        go()
-        opening = null
+    /** 녹는 중(홈 글자 · 단추를 흐리게, 다른 누르기는 「서두르기」). */
+    val opening: Boolean get() = melt?.running == true
+    val uiAlpha: Float get() = melt?.uiAlpha ?: 1f
+
+    /** [snapshot]이 null이면(녹음 안 쓰는 배치 · 큰 연출 끔) 바로 [go]. 녹는 동안 다시 누르면 남은 녹기를 서두른다. */
+    fun start(snapshot: HomeOpenSnapshot?, go: () -> Unit) {
+        val m = melt
+        when {
+            m == null || snapshot == null -> go()
+            m.running -> m.hurry()
+            else -> { pending = go; m.open(snapshot) }
+        }
+    }
+
+    internal fun covered() {
+        if (melt?.isClosing == true) return
+        pending?.invoke(); pending = null
+    }
+
+    internal fun finished() { pending?.invoke(); pending = null }
+}
+
+internal val LocalHomeOpen = staticCompositionLocalOf<HomeOpenTransition?> { null }
+
+/** 앱 껍데기를 감싸 「열기」 녹음 오버레이를 맨 위에 둔다(홈 → 개요로 넘어가도 이어서 그림). */
+@Composable
+fun HomeOpenHost(content: @Composable () -> Unit) {
+    val app = LocalAppContainer.current
+    val settings by app.settings.settings.collectAsState()
+    val melt = rememberHomeOpenMeltState()
+    val transition = remember(melt) { HomeOpenTransition(melt) }
+    CompositionLocalProvider(LocalHomeOpen provides transition) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            HomeOpenMelt(
+                state = melt,
+                modifier = Modifier.fillMaxSize(),
+                quality = settings.effectQuality.toStage(),
+                onCovered = transition::covered,
+                onFinished = transition::finished,
+            )
+        }
     }
 }
 
@@ -188,7 +232,7 @@ internal fun HomeContent() {
     val items = rememberHomeProjects()
     val chrome = LocalProjectChrome.current
     val snackbar = remember { SnackbarHostState() }
-    val transition = remember { HomeOpenTransition() }
+    val transition = LocalHomeOpen.current ?: remember { HomeOpenTransition(null) }
 
     var arranging by rememberSaveable { mutableStateOf(false) }
     var showNew by rememberSaveable { mutableStateOf(false) }
@@ -202,11 +246,13 @@ internal fun HomeContent() {
     }
 
     val reducedSystem = Cv.reducedMotion || rememberReducedMotion()
-    val open: (ProjectMeta) -> Unit = { m -> transition.start(m.id) { openProject(app, nav, m.id) } }
-    val openChapter: (ProjectMeta, String) -> Unit = { m, ch -> transition.start(m.id) { openProject(app, nav, m.id, ch) } }
-
     val wide = chrome?.panelPermanent == true
     val fullScreen = wide || settings.homeLayout == HomeLayout.FullScreen
+    // 녹음은 화면 전체가 무대일 때만(오버레이가 화면 전체에 같은 자리로 그리므로).
+    val melts = fullScreen && !wide && settings.bigEffects && !reducedSystem
+    var snapshot by remember { mutableStateOf<(ProjectMeta) -> HomeOpenSnapshot?>({ null }) }
+    val open: (ProjectMeta) -> Unit = { m -> transition.start(if (melts) snapshot(m) else null) { openProject(app, nav, m.id) } }
+    val openChapter: (ProjectMeta, String) -> Unit = { m, ch -> transition.start(null) { openProject(app, nav, m.id, ch) } }
     LightSystemBars(enabled = fullScreen && !arranging)
 
     Box(Modifier.fillMaxSize().background(if (arranging) MaterialTheme.colorScheme.background else StageInk.ground)) {
@@ -231,7 +277,9 @@ internal fun HomeContent() {
                 onOpen = open,
                 onOpenChapter = openChapter,
                 onNew = { showNew = true },
-                onArrange = { if (items.isNotEmpty()) arranging = true },
+                onArrange = { if (items.isNotEmpty() && !transition.opening) arranging = true },
+                uiAlpha = { transition.uiAlpha },
+                onSnapshot = { snapshot = it },
             )
         }
         CvSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -266,6 +314,8 @@ private fun HomeStageScreen(
     onOpenChapter: (ProjectMeta, String) -> Unit,
     onNew: () -> Unit,
     onArrange: () -> Unit,
+    uiAlpha: () -> Float,
+    onSnapshot: ((ProjectMeta) -> HomeOpenSnapshot?) -> Unit,
 ) {
     val app = LocalAppContainer.current
     val nav = LocalNavigator.current
@@ -309,6 +359,16 @@ private fun HomeStageScreen(
         else -> 1f - (pos - (n - 1)).coerceIn(0f, 1f)
     }
 
+    // 「열기」 녹음이 시작할 때 무대를 그대로 넘겨 받을 수 있게 지금 그림을 알려 준다.
+    val frameCover = if (settings.homeView == HomeView.Frame) rememberCoverImage(items.getOrNull(settled)) else null
+    val snap by rememberUpdatedState(
+        HomeOpenSnapshot(
+            view = if (settings.homeView == HomeView.Frame) HomeStageView.Frame else HomeStageView.Hourglass,
+            colors = colors, tilt = tilt, cover = frameCover, layout = HourglassLayout.Cover,
+        ),
+    )
+    LaunchedEffect(Unit) { onSnapshot { snap } }
+
     val label = { k: Int -> if (k < n) items[k].title else "새 ${copy.project}" }
     val a11y = Modifier.semantics {
         contentDescription = if (empty) copy.say("${copy.home.iGa()} 비어 있어요", "${copy.home.iGa()} 비어 있다")
@@ -350,7 +410,7 @@ private fun HomeStageScreen(
             PlusOnStage(n, pos, settled, reduced, onNew, Modifier.align(Alignment.Center))
             // 위: ☰ · 서재(둥근 단추, 무대 위 반투명).
             Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = 4.dp),
+                Modifier.fillMaxWidth().graphicsLayer { alpha = uiAlpha() }.windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (chrome != null && !chrome.panelPermanent) RoundIcon(Icons.Outlined.Menu, "사이드 패널 열기") { chrome.openPanel() }
@@ -359,7 +419,7 @@ private fun HomeStageScreen(
             }
             HomeBottom(
                 items, pos, settled, n, empty, reduced, ::go, onOpen, onNew,
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = uiAlpha() }
                     .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(bottom = 8.dp),
             )

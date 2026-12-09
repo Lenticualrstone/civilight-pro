@@ -83,6 +83,7 @@ import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.home.api.LibraryKey
 import app.civilight.pro.feature.home.api.HomeKey
 import app.civilight.pro.feature.home.api.HourglassColorsKey
+import app.civilight.pro.feature.home.impl.HomeOpenHost
 import app.civilight.pro.feature.home.impl.HomeScreen
 import app.civilight.pro.feature.home.impl.HourglassColorsScreen
 import app.civilight.pro.feature.home.api.OverviewKey
@@ -179,7 +180,8 @@ fun CivilightRoot(
                             }
                         },
                 ) {
-                    if (introDone) AppShell(stack, navigator)
+                    // 홈 「열기」 녹음은 홈 · 개요 위 맨 위층에 그린다(홈 → 개요로 넘어가도 이어서).
+                    if (introDone) HomeOpenHost { AppShell(stack, navigator) }
                     else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
                 }
             }

@@ -1,12 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.effects.hourglass.HourglassLayout
+import app.civilight.pro.core.effects.hourglass.HourglassSlot
 import app.civilight.pro.core.effects.hourglass.HourglassStage
 import app.civilight.pro.core.effects.hourglass.rememberHourglassStageState
 import app.civilight.pro.core.effects.input.rememberDeviceTilt
@@ -92,7 +86,7 @@ import app.civilight.pro.core.model.HourglassColors as HourglassSetting
  * 모래시계 색(프로젝트 설정 › 표지 › 모래시계 색, 탐정 시안 홈 3 · 6절 · home.py `light_screens`).
  * 위 = 작은 실시간 모래시계, 그 아래 프리셋 견본 넷(이름 없는 원 4분할 — 시계 · 유리 · 액체 · 광원, One UI 색상 팔레트처럼),
  * 그 아래 네 줄(이름 · 지금 색 칩 · 바꾼 줄만 「직접」). 줄을 누르면 같은 화면에서 그 칸의 색 고르기(공용 부품, 밝기 하한 35%).
- * 고치는 칸은 미리보기 · 칩에서 숨 쉬듯 은은하게 밝아진다(1.25초 주기). 직접 바꾼 칸이 있으면 고른 견본에 「바뀜」 점, 맨 아래 「프리셋으로 되돌리기」.
+ * 고치는 칸은 미리보기에서 숨 쉬듯 강조된다(core:effects `focus`, 1.25초 주기). 직접 바꾼 칸이 있으면 고른 견본에 「바뀜」 점, 맨 아래 「프리셋으로 되돌리기」.
  * 견본을 고르면 네 칸이 그 조합으로 채워진다(직접 바꾼 칸은 비움).
  */
 
@@ -143,22 +137,11 @@ internal fun HourglassColorsContent(key: HourglassColorsKey) {
             scope.launch { store.updateMeta { it.copy(hourglass = change(it.hourglass ?: HourglassSetting())) } }
         }
 
-        // 고치는 칸: 숨 쉬듯 은은하게 밝아짐(1.25초 주기, 동작 줄이기면 멈춤).
+        // 고치는 칸: 효과 쪽이 숨 쉬듯 강조한다(1.25초 주기, 동작 줄이기면 고정 강조).
         val reduced = Cv.reducedMotion || rememberReducedMotion()
-        val breath = if (editing != null && !reduced) {
-            rememberInfiniteTransition(label = "숨").animateFloat(0f, 1f, infiniteRepeatable(tween(625, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "숨").value
-        } else 0f
         val shown = editing?.let { i -> live?.let { resolved.with(i, it) } } ?: resolved
-        val stageColors = shown.toStage().let { c ->
-            val i = editing ?: return@let c
-            val k = 0.22f * breath
-            when (i) {
-                0 -> c.copy(clock = lerp(c.clock, Color.White, k))
-                1 -> c.copy(glass = lerp(c.glass, Color.White, k))
-                2 -> c.copy(liquid = lerp(c.liquid, Color.White, k))
-                else -> c.copy(light = lerp(c.light, Color.White, k))
-            }
-        }
+        val stageColors = shown.toStage()
+        val focus = editing?.let { HourglassSlot.entries[it] }
 
         Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             Column(
@@ -175,7 +158,7 @@ internal fun HourglassColorsContent(key: HourglassColorsKey) {
                 Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF0A0A0C))) {
                     HourglassStage(
                         Modifier.fillMaxSize(), stageColors, tilt, settings.effectQuality.toStage(), 1f,
-                        reduced || !settings.bigEffects, rememberHourglassStageState(), HourglassLayout(pixelBudget = 60_000f),
+                        reduced || !settings.bigEffects, rememberHourglassStageState(), HourglassLayout(pixelBudget = 60_000f), focus,
                     )
                 }
 
