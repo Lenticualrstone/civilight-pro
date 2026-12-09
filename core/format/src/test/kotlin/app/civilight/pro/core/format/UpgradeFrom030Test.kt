@@ -6,6 +6,7 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.ColorPickerMode
 import app.civilight.pro.core.model.DarkMode
 import app.civilight.pro.core.model.EffectQuality
+import app.civilight.pro.core.model.FrameRates
 import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.HomeLayout
 import app.civilight.pro.core.model.HomeView
@@ -57,6 +58,8 @@ class UpgradeFrom030Test {
         assertEquals(LinkWidth.Normal, s.linkWidth)
         assertTrue(s.bigEffects)
         assertEquals(EffectQuality.High, s.effectQuality)
+        assertEquals(60, s.stageFps)
+        assertEquals(120, s.transitionFps)
         assertTrue(s.tiltFollow)
         assertEquals(HomeLayout.FullScreen, s.homeLayout)
         assertEquals(HomeView.Hourglass, s.homeView)
@@ -67,10 +70,10 @@ class UpgradeFrom030Test {
     @Test
     fun newSettingsRoundTripWithStableNames() {
         val s = AppSettings(backdrop = BackdropMode.Frost, frostLevel = FrostLevel.Weak, linkWidth = LinkWidth.Thick, bigEffects = false,
-            effectQuality = EffectQuality.Low, tiltFollow = false, homeLayout = HomeLayout.Stage, homeView = HomeView.Frame,
+            effectQuality = EffectQuality.Low, stageFps = 30, transitionFps = 60, tiltFollow = false, homeLayout = HomeLayout.Stage, homeView = HomeView.Frame,
             homeOrder = listOf("prj_b", "prj_a"), colorPickerMode = ColorPickerMode.Board)
         val text = CvltJson.encodeToString(AppSettings.serializer(), s)
-        for (k in listOf("\"frost\"", "\"weak\"", "\"thick\"", "\"low\"", "\"stage\"", "\"frame\"", "\"board\"")) assertTrue(k in text, k)
+        for (k in listOf("\"frost\"", "\"weak\"", "\"thick\"", "\"low\"", "\"stage\"", "\"frame\"", "\"board\"", "\"stageFps\":30", "\"transitionFps\":60")) assertTrue(k in text, k)
         assertEquals(s, CvltJson.decodeFromString(AppSettings.serializer(), text))
     }
 
@@ -185,5 +188,19 @@ class UpgradeFrom030Test {
         assertTrue("\"glass\":\"#D0C3FF\"" in File(f.root, "project.json").readText())
         assertEquals(meta, f.readProject())
         assertEquals(Category.Defaults.map { it.id }, meta.categories.map { it.id })
+    }
+
+    /** 0.4.0.1 설정 파일(주사율 칸 없음)은 처음 값, 고를 수 없는 값은 가장 가까운 값으로 맞춘다. */
+    @Test
+    fun frameRatesDefaultAndNormalize() {
+        val old = CvltJson.decodeFromString(AppSettings.serializer(), """{"themeId":"lilac-raven","effectQuality":"medium","bigEffects":true}""")
+        assertEquals(EffectQuality.Medium, old.effectQuality)
+        assertEquals(FrameRates.STAGE_DEFAULT, old.stageFps)
+        assertEquals(FrameRates.TRANSITION_DEFAULT, old.transitionFps)
+        val odd = CvltJson.decodeFromString(AppSettings.serializer(), """{"stageFps":90,"transitionFps":24}""")
+        assertEquals(60, FrameRates.stage(50))
+        assertEquals(60, FrameRates.stage(odd.stageFps))   // 같은 거리면 낮은 쪽
+        assertEquals(60, FrameRates.transition(odd.transitionFps))
+        assertEquals(30, FrameRates.stage(0))
     }
 }

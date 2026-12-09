@@ -128,6 +128,24 @@ enum class EffectQuality {
     @kotlinx.serialization.SerialName("low") Low,
 }
 
+/**
+ * 주사율 고르기(설정 › 화면 효과). 저장은 숫자(fps)로 한다 — 모르는 값이 와도 설정 전체를 잃지 않게 enum 대신 Int.
+ * 읽을 때 [stage] · [transition]으로 고를 수 있는 값 중 가장 가까운 것으로 맞춘다.
+ */
+object FrameRates {
+    /** 「평소 무대 주사율」 — 모래시계 · 현상 액자 · 금 리본. */
+    val STAGE = listOf(30, 60, 120)
+    /** 「전환 주사율」 — 전환 · 녹음 · 봉인 · 순간 효과가 도는 동안. */
+    val TRANSITION = listOf(60, 120)
+    const val STAGE_DEFAULT = 60
+    const val TRANSITION_DEFAULT = 120
+
+    fun stage(v: Int): Int = nearest(v, STAGE)
+    fun transition(v: Int): Int = nearest(v, TRANSITION)
+
+    private fun nearest(v: Int, choices: List<Int>): Int = choices.minBy { kotlin.math.abs(it - v) }
+}
+
 /** 홈 배치: 전체 화면(무대가 화면 끝까지, 시스템 바 투명) / 무대 안(앱 막대 아래 먹 카드). */
 @kotlinx.serialization.Serializable
 enum class HomeLayout {
@@ -176,6 +194,10 @@ data class AppSettings(
     /** 큰 연출(봉인 · 모래시계 · 금 리본 · 액체 은 전환). 끄면 끝 그림 · Material 기본 전환. */
     val bigEffects: Boolean = true,
     val effectQuality: EffectQuality = EffectQuality.High,
+    /** 평소 무대 주사율(fps, [FrameRates.STAGE]). 옛 파일(0.4.0.1까지)에는 없어 처음 값. */
+    val stageFps: Int = FrameRates.STAGE_DEFAULT,
+    /** 전환 주사율(fps, [FrameRates.TRANSITION]). 옛 파일(0.4.0.1까지)에는 없어 처음 값. */
+    val transitionFps: Int = FrameRates.TRANSITION_DEFAULT,
     /** 기울이면 따라 움직임(자이로). */
     val tiltFollow: Boolean = true,
     val homeLayout: HomeLayout = HomeLayout.FullScreen,

@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.effects.EffectQuality
+import app.civilight.pro.core.effects.EffectsPacing
 import app.civilight.pro.core.effects.backdrop.BackdropMode
 import app.civilight.pro.core.effects.backdrop.FrostStrength
 import app.civilight.pro.core.effects.liquid.LinkThickness
@@ -16,6 +17,7 @@ import app.civilight.pro.core.effects.rememberReducedMotion
 import app.civilight.pro.core.model.AppSettings
 import app.civilight.pro.core.model.BackdropMode as BackdropSetting
 import app.civilight.pro.core.model.EffectQuality as QualitySetting
+import app.civilight.pro.core.model.FrameRates
 import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.LinkWidth
 
@@ -35,6 +37,8 @@ data class Fx(
     /** 시스템 동작 줄이기(애니메이터 배율 0 · 앱 관례). 연출에 `reducedMotion`으로 넘긴다. */
     val reduced: Boolean,
     val quality: EffectQuality,
+    /** 평소 무대 · 전환 주사율. 앱 뿌리에서 `LocalEffectsPacing`으로 넣는다. */
+    val pacing: EffectsPacing,
     val link: LinkThickness,
     /** 노드의 쉬는 연결선 굵기 배수(시안 7판 불투명 폭 비율, 보통 = 1). */
     val edgeScale: Float,
@@ -84,6 +88,7 @@ fun AppSettings.toFx(reduced: Boolean, dark: Boolean): Fx = Fx(
     bigEffects = bigEffects,
     reduced = reduced,
     quality = effectQuality.toEffect(),
+    pacing = EffectsPacing(FrameRates.stage(stageFps), FrameRates.transition(transitionFps)),
     link = linkWidth.toEffect(),
     edgeScale = linkWidth.edgeScale,
     backdrop = backdrop.toEffect(),

@@ -74,6 +74,7 @@ import app.civilight.pro.core.designsystem.SectionLabel
 import app.civilight.pro.core.model.AppSettings
 import app.civilight.pro.core.model.BackdropMode as BackdropSetting
 import app.civilight.pro.core.model.EffectQuality
+import app.civilight.pro.core.model.FrameRates
 import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.HomeLayout
 import app.civilight.pro.core.model.HomeView
@@ -153,6 +154,20 @@ internal fun EffectsContent() {
                     options = listOf(EffectQuality.High to "높음", EffectQuality.Medium to "보통", EffectQuality.Low to "낮음"),
                     current = settings.effectQuality,
                     onSelect = { focus = PreviewFocus.Home; s.setEffectQuality(it) },
+                )
+                SegRow(
+                    title = "평소 무대 주사율",
+                    sub = "모래시계 · 현상 액자 · 금 리본 · 30 = 발열 · 배터리 절약",
+                    options = FrameRates.STAGE.map { it to "$it" },
+                    current = FrameRates.stage(settings.stageFps),
+                    onSelect = { focus = PreviewFocus.Home; s.setStageFps(it) },
+                )
+                SegRow(
+                    title = "전환 주사율",
+                    sub = "열기 · 화면 전환 · 봉인 · 순간 효과가 도는 동안만",
+                    options = FrameRates.TRANSITION.map { it to "$it" },
+                    current = FrameRates.transition(settings.transitionFps),
+                    onSelect = { s.setTransitionFps(it) },
                 )
                 SwitchRow("기울이면 따라 움직임", copy.say("모래시계가 기울기를 따라가요", "모래시계가 기울기를 따라간다."), settings.tiltFollow, s::setTiltFollow)
                 Hairline(Modifier.padding(top = 8.dp))

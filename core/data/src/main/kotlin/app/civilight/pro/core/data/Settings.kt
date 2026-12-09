@@ -46,6 +46,8 @@ class SettingsRepository internal constructor(context: Context, private val scop
     fun setLinkWidth(w: app.civilight.pro.core.model.LinkWidth) = update { it.copy(linkWidth = w) }
     fun setBigEffects(on: Boolean) = update { it.copy(bigEffects = on) }
     fun setEffectQuality(q: app.civilight.pro.core.model.EffectQuality) = update { it.copy(effectQuality = q) }
+    fun setStageFps(fps: Int) = update { it.copy(stageFps = app.civilight.pro.core.model.FrameRates.stage(fps)) }
+    fun setTransitionFps(fps: Int) = update { it.copy(transitionFps = app.civilight.pro.core.model.FrameRates.transition(fps)) }
     fun setTiltFollow(on: Boolean) = update { it.copy(tiltFollow = on) }
     fun setHomeLayout(l: app.civilight.pro.core.model.HomeLayout) = update { it.copy(homeLayout = l) }
     fun setHomeView(v: app.civilight.pro.core.model.HomeView) = update { it.copy(homeView = v) }
