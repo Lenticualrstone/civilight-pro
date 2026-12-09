@@ -19,6 +19,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.ImageBitmap
@@ -259,16 +265,38 @@ fun HomeOpenMelt(
 /**
  * 무대 자리: 녹는 동안(진행 .39까지)은 [stage] 사각형 그대로 — 홈 무대와 같은 자리 · 크기에서 녹기 시작하고,
  * 퍼짐 .39–.62 동안 화면 전체로 넓어져 덮음(거꾸로는 화면 전체에서 사각형 안으로 모여 굳음). null이면 늘 화면 전체.
+ * 넓어지는 동안 가장자리는 둥근 모서리 + 부드러운 가장자리(거리 기반 페더)로 가려 직선이 보이지 않게 — 화면 전체가 되면 페더 0.
  */
-private fun stageBox(stage: Rect?, t: () -> Float): Modifier =
-    if (stage == null) Modifier.fillMaxSize() else Modifier.layout { m, c ->
-        val e = sm5(sg(t(), .39f, .62f))
-        val W = c.maxWidth; val H = c.maxHeight
-        val w = (stage.width + (W - stage.width) * e).roundToInt().coerceIn(1, W)
-        val h = (stage.height + (H - stage.height) * e).roundToInt().coerceIn(1, H)
-        val p = m.measure(Constraints.fixed(w, h))
-        layout(W, H) { p.place((stage.left * (1 - e)).roundToInt(), (stage.top * (1 - e)).roundToInt()) }
-    }
+private fun stageBox(stage: Rect?, t: () -> Float): Modifier {
+    if (stage == null) return Modifier.fillMaxSize()
+    fun grow(): Float = sm5(sg(t(), .39f, .62f))
+    val edge = FloatArray(4)   // 왼 · 위 · 오른 · 아래 페더 너비(px) — 재기에서 정하고 그리기에서 씀
+    return Modifier
+        .layout { m, c ->
+            val e = grow()
+            val W = c.maxWidth.toFloat(); val H = c.maxHeight.toFloat()
+            val l0 = stage.left * (1 - e); val t0 = stage.top * (1 - e)
+            val w0 = stage.width + (W - stage.width) * e; val h0 = stage.height + (H - stage.height) * e
+            // 페더는 무대 사각형 바깥으로만 — 원래 무대 자리는 늘 다 덮여 아래 홈 무대의 테가 비치지 않음. 화면 끝에 닿은 변은 페더 없음
+            val f = if (e <= 0f || e >= 1f) 0f else 44.dp.toPx() * sin(PI.toFloat() * e)
+            edge[0] = min(f, l0); edge[1] = min(f, t0); edge[2] = min(f, W - l0 - w0).coerceAtLeast(0f); edge[3] = min(f, H - t0 - h0).coerceAtLeast(0f)
+            val w = (w0 + edge[0] + edge[2]).roundToInt().coerceIn(1, c.maxWidth)
+            val h = (h0 + edge[1] + edge[3]).roundToInt().coerceIn(1, c.maxHeight)
+            val p = m.measure(Constraints.fixed(w, h))
+            layout(c.maxWidth, c.maxHeight) { p.place((l0 - edge[0]).roundToInt(), (t0 - edge[1]).roundToInt()) }
+        }
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (edge.all { it < .5f }) return@drawWithContent
+            // 가로 · 세로 가장자리 페더를 차례로 곱함(DstIn) — 모서리는 두 페더가 겹쳐 둥글게 옅어짐
+            val clear = Color.Transparent; val keep = Color.Black
+            val a0 = edge[0] / size.width; val a1 = 1 - edge[2] / size.width
+            val b0 = edge[1] / size.height; val b1 = 1 - edge[3] / size.height
+            drawRect(Brush.horizontalGradient(0f to (if (a0 > 0f) clear else keep), a0 to keep, a1 to keep, 1f to (if (a1 < 1f) clear else keep)), blendMode = BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(0f to (if (b0 > 0f) clear else keep), b0 to keep, b1 to keep, 1f to (if (b1 < 1f) clear else keep)), blendMode = BlendMode.DstIn)
+        }
+}
 
 private class OpenValues(val flip: Float, val open: FloatArray?)
 
@@ -279,10 +307,12 @@ private fun openValues(t: Float, H: Float, frame: Boolean): OpenValues {
     val yB = H + 60 - Ease.SP(b) * (H + 130); val amp = 12 * sin(PI.toFloat() * b) + 2; val ph = t * 9
     val up = clamp01(t * 1800f / 170f)   // 기운 채 눌렀으면 녹기 시작 170ms 안에 곧게 섬(확정)
     if (frame) {
-        // 근사: 카드가 녹아 덩이가 되는 동안(flip 1 → .42)은 녹아 다시 굳음, 그 뒤는 다 녹은 웅덩이에서 같은 퍼짐 · 덮음 · 밀려 올라감
+        // 근사: 카드가 녹아 덩이가 되는 동안(flip 1 → .42)은 녹아 다시 굳음, 그 뒤는 다 녹은 웅덩이에서 같은 퍼짐 · 덮음 · 밀려 올라감.
+        // 두 거리장은 .32–.46 동안 거리값 자체를 섞어 잇는다(셰이더 sdObj, 무게 = 마지막 값) — 한 프레임에 바뀌지 않게. 빛 · 바닥 · 기울기도 같은 무게로.
         val fl = 1f - .58f * sgm(t, 0f, .39f)
-        if (t < .39f) return OpenValues(fl, null)
-        return OpenValues(0f, floatArrayOf(1f, sp, dv, if (b > 0f) yB else 1e5f, amp, ph, rp, 1f))
+        val w = sgm(t, .32f, .46f)
+        if (w <= 0f) return OpenValues(fl, null)
+        return OpenValues(if (w >= 1f) 0f else fl, floatArrayOf(1f, sp, dv, if (b > 0f) yB else 1e5f, amp, ph, rp, w, w))
     }
     return OpenValues(0f, floatArrayOf(m, sp, dv, if (b > 0f) yB else 1e5f, amp, ph, rp, up))
 }

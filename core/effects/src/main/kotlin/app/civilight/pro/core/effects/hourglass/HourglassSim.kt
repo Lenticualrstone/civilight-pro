@@ -109,15 +109,16 @@ internal class HourglassSim {
             f.la[2] *= 1 - mlM; f.lb[2] *= 1 - mlM
         }
         if (open != null) {   // 홈 「열기」: 한 덩이로 녹아 처지고 · 흘러내려 고이고 · 퍼져 화면을 덮음(셰이더 sdSlump · sdDrips · sdPool)
-            val m = open[0]
+            val m = open[0]; val w = if (open.size > 8) open[8] else 1f   // w: 열기 무게(액자 보기 근사에서 녹아 다시 굳음 → 열기로 넘어가는 동안 0 → 1)
+            fun mx(a: Float, b: Float) = a + (b - a) * w
             val g1 = f.glass[1]; val n0 = (PI * kotlin.math.round(g1 / PI)).toFloat()
             f.glass[1] = n0 + (g1 - n0) * (1 - open[7])   // 기운 채로 눌러도 녹기 첫머리에 곧게 섬(가까운 쪽으로)
-            for (i in 0 until 4) { f.op[i] = if (i == 3) 1f else open[i]; f.oq[i] = open[3 + i] }
-            f.light[0] *= (1 - m) * (1 - m); f.light[1] *= 1 - m; f.light[2] *= 1 - m
-            f.orbit[0] *= (1 - m) * (1 - m); f.la[2] *= 1 - m; f.lb[2] *= 1 - m
-            f.cam[0] *= 1 - open[2]; f.cam[1] *= 1 - min(1f, m * 3)   // 녹기 첫 1/3 동안 카메라 기울기가 풀림
+            for (i in 0 until 4) { f.op[i] = if (i == 3) w else open[i]; f.oq[i] = open[3 + i] }
+            f.light[0] *= mx(1f, (1 - m) * (1 - m)); f.light[1] *= mx(1f, 1 - m); f.light[2] *= mx(1f, 1 - m)
+            f.orbit[0] *= mx(1f, (1 - m) * (1 - m)); f.la[2] *= mx(1f, 1 - m); f.lb[2] *= mx(1f, 1 - m)
+            f.cam[0] *= 1 - open[2]; f.cam[1] *= 1 - min(1f, m * 3) * w   // 녹기 첫 1/3 동안 카메라 기울기가 풀림
             f.zb = 1e5f; f.dust.fill(0f)
-            f.cam[2] = cy + Hh * .99f + 1.5f   // 받침 면(옅은 바닥 빛 · 그림자 · 되비침) — 셰이더가 녹기와 함께 나타나게
+            f.cam[2] = cy + Hh * .99f + 1.5f   // 받침 면(옅은 바닥 빛 · 그림자 · 되비침) — 셰이더가 녹기와 함께, 열기 무게만큼 나타나게
         }
     }
 

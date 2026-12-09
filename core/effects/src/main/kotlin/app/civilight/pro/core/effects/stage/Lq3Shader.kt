@@ -86,11 +86,11 @@ float sdGlass(float3 p){
 float3 GLQ(float3 p){float3 q=p-float3(uCC.x,uCC.y+uGl.w,0.);q.y=-q.y;q.xy=float2(uGr.x*q.x+uGr.y*q.y,-uGr.y*q.x+uGr.x*q.y);return q;}
 // ── 녹음(9판 보충): 한 덩이 액체(거리장 하나로 잇기). 타원체 거리 · 부드러운 합집합 = Inigo Quilez(MIT) ──
 float sdEll(float3 p,float3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/max(k1,1e-5);}
-float FRONT=0.;
+float FRONT=0.;float OPF=0.;   // OPF: 열기 녹음 거리장을 재는 중(sdSlump 모양 갈래)
 float sdSlump(float3 q0,float m,float yF){
   float H=uGl.z,U0=H-yF,u=q0.y-yF,fh=U0*(1.-m),C=1.+5.*m;
   float an=atan(q0.z,q0.x),lb=1.+.5*sin(an*5.+.4)+.3*sin(an*3.-1.1);
-  bool OP=uOp.w>0.;
+  bool OP=OPF>.5;
   u+=(OP?H*.42*sin(3.1416*min(m*1.3,1.))*pow(clamp(length(q0.xz)/(H*.66),0.,1.3),3.)*lb:H*.32*sin(3.1416*min(m*1.4,1.))*pow(length(q0.xz)/(H*.62),2.))*step(fh,u);
   bool ab=u>fh;float u0=ab?fh+(u-fh)*C:u;
   float sx=ab&&OP?1.-.3*smoothstep(.1,.6,m):1.+.28*m*(ab?1.:1.-u/max(fh,1.));
@@ -134,13 +134,11 @@ float sdPool(float3 q0,float m,float s,float yF){
   float2 e=float2(length(q0.xz)-R+hp,abs(q0.y-yF-hp-ry));
   return length(max(e,0.))+min(max(e.x,e.y),0.)-hp;}
 float2 opLG(float3 p){float3 q0=p-float3(uCC.x,uCC.y+uGl.w,0.);q0.y=-q0.y;float yF=-uGl.z*.99,m=uOp.x,s=uOp.y;
-  float g=sdSlump(q0,min(m+.1*s,1.),yF)+uGl.z*.9*s*s;
+  OPF=1.;float g=sdSlump(q0,min(m+.1*s,1.),yF)+uGl.z*.9*s*s;OPF=0.;
   float l=smin3(sdDrips(q0,m,yF)+uGl.z*.3*s,sdPool(q0,m,s,yF),uGl.z*.05);
   return float2(g,l);}
-float sdObj(float3 p){
-  if(uOp.w>0.){float2 d=opLG(p);return smin3(d.x,d.y,uGl.z*.07*(.3+uOp.x));}
+float sdMl(float3 p){
   float g=sdGlass(GLQ(p));
-  if(uMl.w<=0.)return g;
   float H=uGl.z,m=uMl.x,s=uMl.y;
   float3 q0=p-float3(uCC.x,uCC.y+uGl.w,0.);q0.y=-q0.y;
   float bs=sdEll(q0-float3(0.,-H*.24,0.),float3(H*.78,H*.66,H*.62)*mix(.25,1.,smoothstep(.1,.85,m)));
@@ -150,6 +148,12 @@ float sdObj(float3 p){
   float3 sr=float3(uMs.x,uMs.y,H*.035);float3 bq=abs(q0)-sr+H*.03;
   float sl=length(max(bq,0.))+min(max(bq.x,max(bq.y,bq.z)),0.)-H*.03+uMs.z*sin(an*5.+uMs.w)*.5+uMs.z*sin(an*9.-uMs.w*1.3)*.3;
   return mix(m>0.?b:g,sl,smoothstep(0.,1.,s));}
+float sdObj(float3 p){
+  if(uOp.w>0.){float2 d=opLG(p);float o=smin3(d.x,d.y,uGl.z*.07*(.3+uOp.x));
+    if(uOp.w<1.&&uMl.w>0.)o=mix(sdMl(p),o,uOp.w);   // 액자 보기에서 열기(근사): 녹아 다시 굳음의 덩이 → 열기 웅덩이를 거리값 자체로 섞어 이음(튀지 않게)
+    return o;}
+  if(uMl.w<=0.)return sdGlass(GLQ(p));
+  return sdMl(p);}
 float gl3(float3 pw){return sdObj(PX(OBJ(pw)))/uKK;}
 float2 map3(float3 pw){
   float3 p=PX(OBJ(pw));
@@ -213,7 +217,7 @@ float3 chrome(float3 p,float3 rd,float3 n){
   float3 film=.5+.5*cos(TAU*(float3(0.,.33,.67)+th*.85+(1.-ct)*1.15));
   float fa=(.14+.46*pow(1.-ct,1.6))*uIr*(1.-.65*uGold);
   float3 c=env(r)*F*mix(float3(1.),film*1.3,fa);
-  if(uOp.w>0.)c+=F*float3(.3,.31,.34)*(.35+.65*smoothstep(-.3,.9,r.y))*smoothstep(0.,.35,uOp.x)*(1.-.85*uOp.y);   // 열기: 녹은 은이 먹 무대에 묻히지 않게 넓은 위 빛, 덮을 때는 낮춤
+  if(uOp.w>0.)c+=F*float3(.3,.31,.34)*(.35+.65*smoothstep(-.3,.9,r.y))*smoothstep(0.,.35,uOp.x)*(1.-.85*uOp.y)*uOp.w;   // 열기: 녹은 은이 먹 무대에 묻히지 않게 넓은 위 빛, 덮을 때는 낮춤
   float ao=clamp(map3(p+n*.16).x/.16,0.,1.);
   c*=(.35+.65*ao);
   if(uLt.x>0.){float3 l=uLC-p;float dl=length(l);l/=dl;
@@ -315,7 +319,7 @@ half4 main(float2 fragCoord){
   if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p);
     col=hm.y<.5?liqE(p,rd,n):hm.y>1.5?chrome(p,rd,n):glass(p,rd,n);th=hm.y<.5||hm.y>1.5?hm.x:-1.;
     float cw=uMl.w>0.&&hm.y>.5&&hm.y<1.5?smoothstep(.06,.6,uMl.x)*(1.-smoothstep(.0,.7,uMl.z)):0.;
-    if(uOp.w>0.&&hm.y>.5&&hm.y<1.5){float2 lg=opLG(PX(OBJ(p)));cw=lg.y<lg.x+2.?1.:smoothstep(.1,.7,uOp.x);}   // 열기: 줄기 · 웅덩이 · 막은 늘 액체 은, 몸은 천천히 유리 → 은
+    if(uOp.w>0.&&hm.y>.5&&hm.y<1.5){float2 lg=opLG(PX(OBJ(p)));cw=mix(cw,lg.y<lg.x+2.?1.:smoothstep(.1,.7,uOp.x),uOp.w);}   // 열기: 줄기 · 웅덩이 · 막은 늘 액체 은, 몸은 천천히 유리 → 은
     if(cw>0.){float3 lc=chrome(p,rd,n)*mix(1.7,.4,uOp.w>0.?uOp.y:0.)*(uMt.w>0.?mix(float3(1.),uMt.rgb*1.25,.65*(1.-uOp.y)):float3(1.));
       if(uOp.w>0.)lc=mix(lc,.95*lc/(1.+.95*lc),uOp.y);col=mix(col,lc,cw);if(cw>.5)th=hm.x;
       if(uOp.w>0.&&uOq.x<1e4){float xs=fragCoord.x/uScale,ys=fragCoord.y/uScale;   // 밀려 올라가는 막의 끝: 둥글게 말린 가장자리
@@ -334,10 +338,10 @@ half4 main(float2 fragCoord){
     float c2=abs(sin(q.y*7.2+sin(q.x*4.1-uT*.7)*1.6-uT*.35));
     float ca=pow(1.-min(c1,c2),9.)+.35*pow(1.-max(c1,c2),14.);
     float3 ctint=mix(.68+.32*cos(TAU*(float3(0.,.33,.67)+q.x*.35+q.y*.2+uT*.05)),float3(1.,.72,.34),uGold);
-    if(uOp.w<=0.)fcol+=ctint*ca*m*.42;
-    else{float rq=length(q*float2(1.,1.2));fcol+=float3(.15,.155,.165)*exp(-rq*rq*.13);}   // 열기: 덩이를 받치는 옅은 바닥 빛(되비침만, 물결무늬 없음)
+    fcol+=ctint*ca*m*.42*(1.-uOp.w);
+    if(uOp.w>0.){float rq=length(q*float2(1.,1.2));fcol+=float3(.15,.155,.165)*exp(-rq*rq*.13)*uOp.w;}   // 열기: 덩이를 받치는 옅은 바닥 빛(되비침만, 물결무늬 없음)
     fcol*=1.-.75*exp(-dot(qq,qq)*4.5);
-    col=mix(bg,fcol,exp(-max(tp-5.6,0.)*.9)*(uOp.w>0.?smoothstep(.05,.4,uOp.x):1.));   // 열기: 받침 면이 녹기와 함께 옅게 나타남
+    col=mix(bg,fcol,exp(-max(tp-5.6,0.)*.9)*(uOp.w>0.?smoothstep(.05,.4,uOp.x)*uOp.w:1.));   // 열기: 받침 면이 녹기와 함께 옅게 나타남
   }
   col+=orbit(ro,rd,th);
   col=dust(col,ro,rd,th);
