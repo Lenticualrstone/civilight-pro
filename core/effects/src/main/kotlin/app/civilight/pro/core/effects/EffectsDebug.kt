@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 object EffectsDebug {
     /** 참이면 API 33 이상에서도 대체 그림(셰이더 없음)으로 그린다. */
     val forceFallback = mutableStateOf(false)
+    /** 디버그: 순간 · 전환 · 녹음의 진행을 이 값(0‥1)에 멈춰 그림(null이면 끔). 느린 에뮬레이터에서 단계별 정지 그림을 찍는 용도. */
+    val freezeProgress = mutableStateOf<Float?>(null)
     /** 참이면 셰이더를 일부러 깨뜨려 만든다 — 실패하면 대체 그림으로 내려가는지 확인용. */
     val forceShaderFailure = mutableStateOf(false)
     /** 거짓이면 늘 도는 무대의 자동 품질 내리기를 끈다(에뮬레이터에서 원래 품질 보기). */

@@ -51,6 +51,7 @@ class EffectsLabActivity : ComponentActivity() {
         val start = intent.getStringExtra("page")
         intent.getStringExtra("quality")?.let { q -> LabState.quality.value = EffectQuality.entries.first { it.name.equals(q, true) } }
         if (intent.getBooleanExtra("fallback", false)) EffectsDebug.forceFallback.value = true
+        if (intent.hasExtra("freeze")) EffectsDebug.freezeProgress.value = intent.getFloatExtra("freeze", 0f)
         if (intent.getBooleanExtra("noauto", false)) EffectsDebug.autoDowngrade.value = false
         if (intent.getBooleanExtra("breakshader", false)) EffectsDebug.forceShaderFailure.value = true
         setContent {
@@ -68,6 +69,7 @@ class EffectsLabActivity : ComponentActivity() {
                         "moments" -> MomentsPage()
                         "splash" -> SplashPage()
                         "transitions" -> TransitionsPage()
+                        "seal" -> SealPage()
                     }
                 }
             }
@@ -83,8 +85,12 @@ internal val LAB_PAGES = listOf(
     "splash" to "스플래시(순간)",
     "moments" to "저장 · 사건 해결 · 연결 · 새 단서(순간)",
     "transitions" to "장 넘기기 물결 · 검은 태양 · 수은 막(전환)",
+    "seal" to "밀랍 봉인(큰 연출)",
     "backdrop" to "뒤 배경 처리",
 )
+
+/** 진행 멈춤 자리(원본 시안의 「한 단계씩」 자리 근처). */
+private val FREEZE_STEPS = listOf(null, .1f, .18f, .3f, .36f, .43f, .5f, .6f, .75f, .9f, 1f)
 
 internal object LabState {
     val quality = mutableStateOf(EffectQuality.High)
@@ -115,6 +121,8 @@ internal fun Controls(extra: @Composable () -> Unit = {}) {
             Chip(if (fb) "대체 그림 켜짐" else "대체 그림") { fb = !fb }
             Chip(if (auto) "자동 내리기 끄기" else "자동 내리기 꺼짐") { auto = !auto }
             Chip(if (broken) "셰이더 일부러 실패 켜짐" else "셰이더 일부러 실패") { broken = !broken; EffectsDebug.compileResults.clear() }
+            var fz by EffectsDebug.freezeProgress
+            Chip(fz?.let { "진행 멈춤 %.2f".format(it) } ?: "진행 멈춤") { fz = FREEZE_STEPS[(FREEZE_STEPS.indexOf(fz) + 1) % FREEZE_STEPS.size] }
             extra()
         }
         EffectsDebug.compileResults.forEach { (n, e) -> Text("$n: ${e ?: "컴파일 OK"} ${EffectsDebug.compileMs[n]?.let { "(${it}ms)" } ?: ""}", color = if (e == null) Color(0xFF9FE0A0) else Color(0xFFFF8080), fontSize = 10.sp) }

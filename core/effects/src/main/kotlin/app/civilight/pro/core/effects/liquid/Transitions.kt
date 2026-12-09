@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import app.civilight.pro.core.effects.EffectQuality
+import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.Ease
 import app.civilight.pro.core.effects.clamp01
 import app.civilight.pro.core.effects.rememberReducedMotion
@@ -59,6 +60,7 @@ class LiquidTransitionState(showingIncoming: Boolean = false) {
     fun back() { if (!showingIncoming && !running) return; reverse = true; showingIncoming = false; startAt = SystemClock.uptimeMillis(); running = true }
 
     internal fun t(now: Long, kind: LiquidTransitionKind): Float {
+        EffectsDebug.freezeProgress.value?.let { return it }
         if (!running) return if (showingIncoming) 1f else 0f
         val d = if (reverse) kind.backMs else kind.forwardMs
         val u = clamp01((now - startAt).toFloat() / d)
@@ -92,18 +94,24 @@ fun LiquidTransition(
         delay(dur + 32L); state.running = false
     }
     val clock = rememberRunClock(state.running)
+    val frozen = EffectsDebug.freezeProgress.value != null
+    val active = state.running || frozen
     Box(modifier) {
-        val showOut = state.running || !state.showingIncoming
-        val showIn = state.running || state.showingIncoming
+        val showOut = active || !state.showingIncoming
+        val showIn = active || state.showingIncoming
         if (showOut) Box(Modifier.fillMaxSize()) { outgoing() }
         if (showIn) {
             val inMod = if (reducedMotion) Modifier.fillMaxSize().graphicsLayer {
                 val now = clock.value
                 alpha = if (!state.running) 1f else { val u = clamp01((now - state.startAt) / 150f); if (state.reverse) 1 - u else u }
-            } else Modifier.fillMaxSize().graphicsLayer { clip = state.running; shape = TransitionClip(kind, state.t(clock.value, kind)) }
+            } else Modifier.fillMaxSize().graphicsLayer {
+                val t = state.t(clock.value, kind)
+                clip = active; shape = TransitionClip(kind, t)
+                alpha = if (active && clipEmpty(kind, t, size.width / density, size.height / density)) 0f else 1f   // 빈 모양은 자르지 못함 → 아예 숨김
+            }
             Box(inMod) { incoming() }
         }
-        if (state.running && !reducedMotion) {
+        if (active && !reducedMotion) {
             LiqOverlay(Modifier.fillMaxSize(), "전환 · ${kind.name}", dark, quality, running = true) { f, now, w, h ->
                 val t = state.t(now, kind)
                 if (t <= 0f && !state.reverse) return@LiqOverlay false
@@ -141,6 +149,13 @@ private data class TransitionClip(val kind: LiquidTransitionKind, val t: Float) 
         }
         return Outline.Generic(path)
     }
+}
+
+/** 자르는 모양이 비었는지(들어오는 화면이 아직 하나도 안 보임). */
+private fun clipEmpty(kind: LiquidTransitionKind, t: Float, W: Float, H: Float): Boolean = when (kind) {
+    LiquidTransitionKind.BlackSun -> { val f = Ease.EMD(sg(t, 0f, .24f)); val o = Ease.SP(sg(t, .2f, 1f)); (6 + 16 * f + (hypot(W, H) * .62f - 22) * o - 2) * o <= 0f }
+    LiquidTransitionKind.PageWave -> H + 60 - Ease.SP(sg(t, .5f, 1f)) * (H + 130) >= H + 30
+    LiquidTransitionKind.MercuryVeil -> H + 8 - Ease.SP(t) * (H + 40) + 16 >= H + 30
 }
 
 /** 원본 clipBelow: 물결 경계(점 25개) 아래만. */

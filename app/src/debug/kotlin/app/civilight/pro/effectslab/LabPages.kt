@@ -47,6 +47,8 @@ import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.ribbon.GoldRibbonStage
 import app.civilight.pro.core.effects.ribbon.rememberGoldRibbonState
 import app.civilight.pro.core.effects.liquid.ClueMoment
+import app.civilight.pro.core.effects.seal.WaxSeal
+import app.civilight.pro.core.effects.seal.rememberWaxSealState
 import app.civilight.pro.core.effects.liquid.LinkMoment
 import app.civilight.pro.core.effects.liquid.LinkThickness
 import app.civilight.pro.core.effects.liquid.LiquidTransition
@@ -253,5 +255,21 @@ private fun FakeScreen(title: String, bg: Color, fg: Color) {
     Column(Modifier.fillMaxSize().background(bg).padding(top = 64.dp, start = 24.dp, end = 24.dp)) {
         Text(title, color = fg, fontSize = 22.sp)
         repeat(12) { Text("그날 밤 유리등은 세 번 깜빡였다. 하늬는 항로표를 접어 품에 넣었다. ($it)", color = fg.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
+    }
+}
+
+@Composable
+internal fun SealPage() {
+    var rm by rememberSaveable { mutableStateOf(false) }
+    val st = rememberWaxSealState(locked = true)
+    Box(Modifier.fillMaxSize().background(Color(0xFFF3EFE7))) {
+        WaxSeal(Modifier.fillMaxWidth().height(420.dp).padding(top = 48.dp), st, Color(0xFFF3EFE7), LabState.quality.value, rm)
+        Box(Modifier.align(Alignment.BottomStart)) {
+            Controls {
+                Chip("잠그기(1500ms)") { st.lock() }
+                Chip("풀기(1100ms)") { st.unlock() }
+                Chip(if (rm) "동작 줄이기 켜짐" else "동작 줄이기") { rm = !rm }
+            }
+        }
     }
 }

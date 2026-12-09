@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -111,10 +112,10 @@ fun Modifier.frostSource(capture: FrostCapture): Modifier = this
  */
 fun Modifier.frostedPanel(mode: BackdropMode, strength: FrostStrength, paper: Color, capture: FrostCapture?): Modifier {
     if (mode != BackdropMode.Frosted || capture == null || !canBlurBackdrop) return drawBehind { drawRect(paper) }
-    var origin = Offset.Zero
-    return this
-        .onGloballyPositioned { origin = it.positionInRoot() }
-        .drawBehind {
+    return composed {
+        val pos = remember { FloatArray(2) }   // 자리는 다시 그려도 남아 있어야 함(재구성 때 0으로 돌아가지 않게)
+        Modifier.onGloballyPositioned { val o = it.positionInRoot(); pos[0] = o.x; pos[1] = o.y }.drawBehind {
+            val origin = Offset(pos[0], pos[1])
             val r = strength.blur.toPx()
             val blurred = capture.blurred
             blurred.renderEffect = BlurEffect(r, r, TileMode.Clamp)
@@ -124,6 +125,7 @@ fun Modifier.frostedPanel(mode: BackdropMode, strength: FrostStrength, paper: Co
             clipRect { translate(d.x, d.y) { drawLayer(blurred) } }
             drawRect(paper.copy(alpha = strength.paperAlpha))
         }
+    }
 }
 
 /** 채도 · 밝기 행렬(CSS saturate() · brightness()와 같은 식). */

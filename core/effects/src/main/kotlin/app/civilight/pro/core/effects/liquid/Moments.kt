@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import app.civilight.pro.core.effects.EffectQuality
+import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.Ease
 import app.civilight.pro.core.effects.clamp01
 import app.civilight.pro.core.effects.mix
@@ -93,10 +94,11 @@ private fun Moment(
         delay(dDone); state.done = true
         delay(state.durationMs - dDone + 32L); state.playing = false
     }
-    val show = state.startAt >= 0 && (state.playing || holdEnd || reducedMotion)
+    val freeze = EffectsDebug.freezeProgress.value
+    val show = freeze != null || state.startAt >= 0 && (state.playing || holdEnd || reducedMotion)
     LiqOverlay(modifier.graphicsLayer { alpha = fade.value }, tag, dark, quality, state.playing && !reducedMotion, needsAtlas = atlas) { f, now, w, h ->
         if (!show) return@LiqOverlay false
-        val t = if (reducedMotion) 1f else state.progressAt(now)
+        val t = freeze ?: if (reducedMotion) 1f else state.progressAt(now)
         f.t = 2f + t
         f.build(t, w, h, density)
         true
