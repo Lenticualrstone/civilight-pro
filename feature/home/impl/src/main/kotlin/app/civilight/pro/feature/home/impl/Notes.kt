@@ -1,5 +1,14 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.ui.NewClues
+import app.civilight.pro.core.effects.liquid.ClueMoment
+import app.civilight.pro.core.effects.liquid.rememberClueMoment
+import app.civilight.pro.feature.home.api.NotesKey
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
 import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -159,6 +168,22 @@ internal fun NotesContent() {
         val memos = pages.filter { it.kind == Category.Note && !it.archived }.map { NoteItem.Memo(it, memoPreview(it, store)) }
         (memos + maps.values.map { NoteItem.Nodes(it) }).sortedByDescending { it.updatedAt }
     }
+    // 새 단서(공유받은 · 새로 적은 메모)가 목록에 처음 보이면 「새 단서」 순간 효과(700ms)를 그 메모 아이콘 자리에 한 번.
+    // 이 화면이 맨 위일 때만(새 메모 편집기로 넘어가는 동안 목록에서 먼저 소모하지 않게).
+    val fx = rememberFx()
+    val clue = rememberClueMoment()
+    var clueAt by remember { mutableStateOf<Offset?>(null) }
+    var listOrigin by remember { mutableStateOf(Offset.Zero) }
+    fun clueModifier(id: String): Modifier =
+        if (id !in NewClues.ids) Modifier
+        else Modifier.onGloballyPositioned { c ->
+            if (nav.current != NotesKey || clue.playing || id !in NewClues.ids) return@onGloballyPositioned
+            NewClues.seen(id)
+            if (!fx.live) return@onGloballyPositioned
+            val b = c.boundsInRoot()
+            clueAt = b.center - listOrigin
+            clue.play()
+        }
     val q = query.trim()
     val shown = remember(all, q) {
         if (q.isEmpty()) all else all.filter { it.title.contains(q, true) || (it as? NoteItem.Memo)?.preview?.contains(q, true) == true }
@@ -168,6 +193,7 @@ internal fun NotesContent() {
 
     fun newMemo(split: Boolean) {
         val p = store.createNote()
+        NewClues.add(p.id)
         if (split) { fresh = p.id; selected = p.id } else nav.go(NoteKey(p.id, focusEnd = true))
     }
 
@@ -205,7 +231,7 @@ internal fun NotesContent() {
                         placeholder = "${copy.memo} · ${copy.noteMap} 이름 검색",
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
                     )
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { listOrigin = it.positionInRoot() }) {
                         when {
                             !loaded -> Unit
                             all.isEmpty() -> EmptyState(
@@ -233,6 +259,7 @@ internal fun NotesContent() {
                                             onPin = { togglePin(store, item); menuFor = null },
                                             onSend = { menuFor = null; sending = item.id },
                                             onDelete = { menuFor = null; confirmDelete = item.id },
+                                            iconModifier = clueModifier(item.id),
                                         )
                                     }
                                 }
@@ -246,11 +273,17 @@ internal fun NotesContent() {
                                             onPin = { togglePin(store, item); menuFor = null },
                                             onSend = { menuFor = null; sending = item.id },
                                             onDelete = { menuFor = null; confirmDelete = item.id },
+                                            iconModifier = clueModifier(item.id),
                                         )
                                     }
                                 }
                             }
                         }
+                        val at = clueAt
+                        if (at != null && clue.playing) ClueMoment(
+                            badge = at, modifier = Modifier.matchParentSize(), state = clue,
+                            dark = fx.dark, quality = fx.quality, reducedMotion = fx.reduced,
+                        )
                     }
                     WriteBar(copy.memo, copy.noteMap, onMemo = { newMemo(split) }, onMap = { newMap() })
                 }
@@ -354,6 +387,8 @@ private fun NoteRow(
     onPin: () -> Unit,
     onSend: () -> Unit,
     onDelete: () -> Unit,
+    /** 앞 아이콘 자리(새 단서 순간 효과가 내려앉는 곳). */
+    iconModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val copy = LocalAppCopy.current
@@ -379,7 +414,7 @@ private fun NoteRow(
             Icon(
                 if (item is NoteItem.Nodes) Icons.Outlined.Hub else Icons.Outlined.StickyNote2,
                 contentDescription = if (item is NoteItem.Nodes) copy.noteMap else copy.memo,
-                tint = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp).size(20.dp),
+                tint = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp).size(20.dp).then(iconModifier),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(shown(item, copy), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
