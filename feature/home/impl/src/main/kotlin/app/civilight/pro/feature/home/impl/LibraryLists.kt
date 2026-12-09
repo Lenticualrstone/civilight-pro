@@ -1,5 +1,14 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.effects.liquid.LiquidTransition
+import app.civilight.pro.core.effects.liquid.LiquidTransitionKind
+import app.civilight.pro.core.effects.liquid.LiquidTransitionState
+import app.civilight.pro.core.effects.seal.WaxSeal
+import app.civilight.pro.core.effects.seal.WaxSealState
+import app.civilight.pro.core.effects.seal.rememberWaxSealState
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.delay
 import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -211,6 +220,25 @@ internal fun HiddenContent() {
     // 들어오면 바로 인증 창(따로 누를 단추 없이).
     LaunchedEffect(Unit) { if (!session.unlocked) ask() }
 
+    // 보이는 쪽(서고 안 · 밖)은 연출 순서에 맞춰 따로 둔다 — 잠금 자체(session)는 인증 즉시 풀리고 즉시 잠긴다.
+    val fx = rememberFx()
+    var inside by remember { mutableStateOf(session.unlocked) }
+    val seal = rememberWaxSealState(locked = !session.unlocked)
+    val door = remember(fx.live) { LiquidTransitionState(showingIncoming = inside) }
+    LaunchedEffect(session.unlocked, fx.live) {
+        val unlocked = session.unlocked
+        if (unlocked == inside) return@LaunchedEffect
+        if (unlocked) {
+            if (fx.bigEffects) { seal.unlock(); if (fx.live) delay(WaxSealState.UNLOCK_MS.toLong()) }
+            if (fx.live) door.forward()
+            inside = true
+        } else {
+            if (fx.live) { door.back(); delay(LiquidTransitionKind.BlackSun.backMs + 40L) }
+            inside = false
+            if (fx.bigEffects) seal.lock()
+        }
+    }
+
     val hiddenIds = settings.hiddenProjects
     val list = all.filter { it.id in hiddenIds }.sortedByDescending { it.updatedAt }
 
@@ -227,21 +255,34 @@ internal fun HiddenContent() {
         snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
-        Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            if (!session.unlocked) {
+        // 잠긴 서고: 진홍 밀랍 봉인(큰 연출) + 안내. 풀리면 봉인이 갈라지고(1100ms) 검은 태양(900ms)으로 서고 안에 들어간다.
+        // 다시 잠기면 문이 닫히고(검은 태양 거꾸로 650ms) 봉인을 다시 붓는다(1500ms, 시안 PLAN 5 「기밀 서고 잠금 · 풀기」).
+        // 큰 연출을 끄면 봉인 없이 지금처럼, 동작 줄이기면 끝 그림으로 바로.
+        val lockedView: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+              Column(Modifier.align(Alignment.Center).widthIn(max = 520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (fx.bigEffects) WaxSeal(
+                    modifier = Modifier.size(176.dp).clearAndSetSemantics { },
+                    state = seal,
+                    paper = MaterialTheme.colorScheme.background,
+                    quality = fx.quality,
+                    reducedMotion = fx.reduced,
+                )
                 EmptyState(
                     title = copy.say("${copy.hidden.iGa()} 잠겨 있어요", "${copy.hidden.iGa()} 잠겨 있다."),
                     body = problem ?: copy.say("지문 · 얼굴 인증이나 기기 PIN · 패턴으로 잠금을 풀어요.", "지문 · 얼굴이나 기기 PIN · 패턴으로 봉인을 풀자."),
-                    modifier = Modifier.align(Alignment.Center).widthIn(max = 520.dp),
                     action = {
-                        Button(onClick = { ask() }, enabled = !asking, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Button(onClick = { ask() }, enabled = !asking && !session.unlocked, modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.LockOpen, null, Modifier.size(18.dp))
                             Text("  열기")
                         }
                     },
                 )
-                return@Box
+              }
             }
+        }
+        val listView: @Composable () -> Unit = {
+          Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter)) {
                 // 알림: 잠금이 풀려 있음 · 5분 · 캡처 막힘.
                 Row(
@@ -298,6 +339,19 @@ internal fun HiddenContent() {
                     }
                 }
             }
+          }
+        }
+        Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            if (fx.live) LiquidTransition(
+                state = door,
+                kind = LiquidTransitionKind.BlackSun,
+                modifier = Modifier.fillMaxSize(),
+                dark = fx.dark,
+                quality = fx.quality,
+                reducedMotion = false,
+                outgoing = lockedView,
+                incoming = listView,
+            ) else if (inside) listView() else lockedView()
         }
     }
 
