@@ -12,6 +12,10 @@ import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.ui.OverlayBackdropHost
+import app.civilight.pro.core.effects.liquid.MomentDurations
+import app.civilight.pro.core.effects.liquid.SplashMoment
+import app.civilight.pro.core.effects.liquid.rememberSplashMoment
+import androidx.compose.ui.graphics.graphicsLayer
 import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.NotesKey
@@ -114,6 +118,9 @@ import app.civilight.pro.feature.wiki.api.WikiKey
 import app.civilight.pro.feature.wiki.impl.PageScreen
 import app.civilight.pro.feature.wiki.impl.WikiScreen
 import kotlinx.coroutines.launch
+
+/** 탐정 테마 id(core:plugin 기본 테마). 액체 은 스플래시는 이 테마일 때만(사용자 결정). */
+private const val DETECTIVE_THEME = "lilac-raven"
 
 /**
  * 쌓인 화면. 맨 아래는 늘 홈(앱 첫 화면).
@@ -225,8 +232,16 @@ fun CivilightRoot(
                 ) {
                     // 창 · 시트 · 메뉴 뒤 배경 처리(어둡게만 · 블러 · 서리유리)는 앱 전체에 한 번.
                     // 홈 「열기」 녹음은 홈 · 개요 위 맨 위층에 그린다(홈 → 개요로 넘어가도 이어서).
-                    if (introDone) OverlayBackdropHost(liquid.fx ?: rememberFx(), Modifier.fillMaxSize()) { HomeOpenHost { AppShell(stack, navigator, liquid) } }
-                    else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
+                    val fx = liquid.fx ?: rememberFx()
+                    // 시작 장면: 탐정 테마 + 큰 연출이면 액체 은 스플래시(1600ms) 뒤 첫 화면으로 350ms 교차 페이드, 아니면 「먹 한 방울」 그대로.
+                    // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
+                    val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
+                    var fading by rememberSaveable { mutableStateOf(false) }
+                    if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost { AppShell(stack, navigator, liquid) } }
+                    if (!introDone) {
+                        if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
+                        else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
         }
@@ -402,4 +417,26 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNav
             entry<EffectsKey> { EffectsScreen() }
         },
     )
+}
+
+/**
+ * 액체 은 스플래시(탐정 시안 순간 효과 「스플래시」): 바탕 위 은 물방울 → 「C」 → Civilight 글자 1600ms,
+ * 끝 그림을 둔 채 [onFade](첫 화면을 아래에 그리기 시작) → 350ms 동안 사라진 뒤 [onFinished].
+ */
+@Composable
+private fun SilverSplash(fx: app.civilight.pro.core.ui.Fx, onFade: () -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier) {
+    val state = rememberSplashMoment()
+    val alpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val fade by androidx.compose.runtime.rememberUpdatedState(onFade)
+    val finish by androidx.compose.runtime.rememberUpdatedState(onFinished)
+    LaunchedEffect(Unit) {
+        state.play()
+        delay(MomentDurations.SPLASH.toLong())
+        fade()
+        alpha.animateTo(0f, tween(MomentDurations.SPLASH_CROSSFADE, easing = androidx.compose.animation.core.LinearEasing))
+        finish()
+    }
+    Box(modifier.graphicsLayer { this.alpha = alpha.value }.background(MaterialTheme.colorScheme.background)) {
+        SplashMoment(Modifier.fillMaxSize(), state = state, dark = fx.dark, quality = fx.quality, reducedMotion = false)
+    }
 }
