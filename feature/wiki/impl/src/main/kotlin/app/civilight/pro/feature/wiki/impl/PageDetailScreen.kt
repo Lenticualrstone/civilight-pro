@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.ui.CvAlertDialog
 import app.civilight.pro.core.ui.CvModalBottomSheet
 import app.civilight.pro.core.ui.CvDropdownMenu
@@ -178,6 +179,8 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     var noteShown by rememberSaveable { mutableStateOf<String?>(null) }
     var editingPortrait by rememberSaveable { mutableStateOf(false) }
     var headSheet by rememberSaveable { mutableStateOf(false) }
+    val fx = rememberFx()
+    var solving by remember { mutableStateOf(false) }
     var crop by remember { mutableStateOf<CropReq?>(null) }
     var deleteBlock by rememberSaveable { mutableStateOf<String?>(null) }
     var scopeFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -298,6 +301,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         val p = draft.page ?: return
         hideKeyboard()
         draft.edit { it.copy(archived = true) }
+        if (p.kind == Category.Event && fx.live) solving = true
         scope.launch {
             val t = "「${p.title}」".eulReul()
             val r = snackbar.showSnackbar(copy.say("$t ${copy.archive}했어요", "$t ${copy.archive}했다."), actionLabel = "되돌리기", duration = SnackbarDuration.Short)
@@ -429,6 +433,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
+        Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -515,6 +520,9 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                     )
                 } else EditorToolbar(editor, env, onBlocks = { openSheet(null) }, onHideKeyboard = { hideKeyboard() })
             }
+        }
+        // 사건 해결(사건 문서를 보관 · 종결한 순간 한 번): 가운데 띠에 금 리본 + 은 줄기 둘이 맞붙음. 화면 읽기에는 알림 문구만.
+        if (solving) CaseSolvedBand(fx, onDone = { solving = false }, modifier = Modifier.align(Alignment.Center))
         }
     }
 
