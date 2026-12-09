@@ -145,7 +145,6 @@ internal fun SwatchBlock(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(paper)
-                .border(1.dp, line, shape)
                 .drawWithContent {
                     drawContent()
                     val w = 1.dp.toPx()
@@ -156,6 +155,8 @@ internal fun SwatchBlock(
                     }
                     if (joinBottom) drawLine(paper, Offset(w, size.height - w / 2), Offset(size.width - w, size.height - w / 2), strokeWidth = w)
                 }
+                // 테를 덧그림 안쪽에 둔다: 테가 먼저 그려지고 그 위에서 붙은 쪽 실선을 지운다.
+                .border(1.dp, line, shape)
                 .heightIn(min = 64.dp)
                 .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +328,7 @@ internal fun SwatchColorHost(
         onDone = { onPreview(null); onDone(it) },
         chipGroups = listOf(
             ColorChipGroup(
-                if (others.isEmpty()) "이 문서의 색 · 아직 없음" else "이 문서의 색",
+                (if (note) "이 ${copy.memo}의 색" else "이 문서의 색").let { if (others.isEmpty()) "$it · 아직 없음" else it },
                 others.mapNotNull { it.color }, others.map { swatchName(it) },
             ),
         ),

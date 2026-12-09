@@ -655,7 +655,11 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
             onDone = { color ->
                 swatchPick = null
                 draft.editBlock(req.blockId) { it.copy(color = color) }
-                if (req.isNew && canEdit) editor.focus("${req.blockId}:title", 0)
+                if (req.isNew && canEdit) {
+                    // 잠긴 문서: 글쇠판을 여닫는 사이 「이 블록 편집」이 끝났을 수 있어 다시 연다.
+                    if (locked) editor.lockedEdit = req.blockId
+                    editor.focus("${req.blockId}:title", 0)
+                }
             },
         )
     }
