@@ -190,7 +190,8 @@ fun CivilightRoot(
             var introDone by rememberSaveable { mutableStateOf(!playIntro) }
             val stack = remember { mutableStateListOf<NavKey>(HomeKey) }
             val liquid = remember { LiquidNavHost() }
-            liquid.fx = rememberFx()
+            val fx = rememberFx()
+            liquid.fx = fx
             val navScope = rememberCoroutineScope()
             val navigator = remember {
                 StackNavigator(stack, navScope, liquid) { projectId, chapterId ->
@@ -232,7 +233,6 @@ fun CivilightRoot(
                 ) {
                     // 창 · 시트 · 메뉴 뒤 배경 처리(어둡게만 · 블러 · 서리유리)는 앱 전체에 한 번.
                     // 홈 「열기」 녹음은 홈 · 개요 위 맨 위층에 그린다(홈 → 개요로 넘어가도 이어서).
-                    val fx = liquid.fx ?: rememberFx()
                     // 시작 장면: 탐정 테마 + 큰 연출이면 액체 은 스플래시(1600ms) 뒤 첫 화면으로 350ms 교차 페이드, 아니면 「먹 한 방울」 그대로.
                     // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
                     val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
