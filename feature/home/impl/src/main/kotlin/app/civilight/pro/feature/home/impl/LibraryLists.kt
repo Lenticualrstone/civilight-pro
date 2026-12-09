@@ -139,9 +139,11 @@ internal fun FavoritesContent() {
     val settings by app.settings.settings.collectAsState()
     // 차례는 홈 순서(홈 정리)와 같다.
     val list = homeProjects(all, settings)
+    val snackbar = remember { SnackbarHostState() }
 
     Scaffold(
         topBar = { CvTopBar(title = copy.favorites, subtitle = if (list.isNotEmpty()) "${copy.favorites}한 ${copy.project} ${list.size}" else null, navigation = panelButton()) },
+        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         contentWindowInsets = WindowInsets(0),
     ) { inner ->
         Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -162,7 +164,7 @@ internal fun FavoritesContent() {
             ) {
                 items(list, key = { it.id }) { meta ->
                     ProjectRow(meta, onOpen = { openProject(app, nav, meta.id) }) {
-                        IconButton(onClick = { scope.launch { app.projects.setFavorite(meta.id, false) } }) {
+                        IconButton(onClick = { scope.launch { if (!app.projects.setFavorite(meta.id, false)) snackbar.showSnackbar(copy.readOnlyFavorite()) } }) {
                             Icon(Icons.Filled.Star, contentDescription = copy.favoriteRemove, tint = Cv.colors.mark)
                         }
                     }

@@ -30,6 +30,10 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import java.util.Calendar
 
+/** 읽기 전용 프로젝트의 즐겨찾기를 바꾸려 할 때 안내. */
+internal fun app.civilight.pro.core.ui.AppCopy.readOnlyFavorite(): String =
+    say("읽기 전용이라 바꿀 수 없어요", "읽기 전용이라 바꿀 수 없다.")
+
 // ─────────────────────────── 프로젝트 안 화면의 넓이 ───────────────────────────
 /**
  * 프로젝트 안 화면은 넓은 화면에서 사이드 패널(300dp)이 늘 보여, 펼친 폴더블(~700–900dp)에서도 내용 칸이

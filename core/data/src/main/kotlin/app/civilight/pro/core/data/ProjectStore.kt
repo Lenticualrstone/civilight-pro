@@ -104,6 +104,17 @@ class ProjectStore internal constructor(
         touch(change = change)
     }
 
+    /**
+     * 즐겨찾기 켜기 · 끄기. 「고친 때」(updatedAt)는 그대로 — 즐겨찾기만 바꿔도 서재 최근 순 · 「고친 때」가 바뀌지 않게.
+     * 읽기 전용 프로젝트는 저장되지 않으므로 화면 값도 바꾸지 않고 false를 돌려준다(부르는 쪽이 안내).
+     */
+    suspend fun setFavorite(favorite: Boolean): Boolean {
+        awaitLoaded()
+        if (readOnly) return false
+        touch(bumpUpdated = false) { it.copy(favorite = favorite) }
+        return true
+    }
+
     /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). */
     fun markOpened() = touch(bumpUpdated = false) { it.copy(openedAt = System.currentTimeMillis()) }
 

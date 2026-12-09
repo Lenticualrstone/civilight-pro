@@ -135,7 +135,8 @@ internal fun HomeArrange(items: List<ProjectMeta>, snackbar: SnackbarHostState, 
         val before = app.settings.settings.value.homeOrder
         val at = before.indexOf(meta.id)
         scope.launch {
-            app.projects.setFavorite(meta.id, false)
+            // 읽기 전용이면 즐겨찾기를 바꿀 수 없다 — 홈 순서도 그대로 두고 안내만.
+            if (!app.projects.setFavorite(meta.id, false)) { snackbar.showSnackbar(copy.readOnlyFavorite()); return@launch }
             app.settings.setHomeOrder(HomeOrder.remove(app.settings.settings.value.homeOrder, meta.id))
             val r = snackbar.showSnackbar(
                 copy.say("${copy.home}에서 뺐어요", "${copy.home}에서 뺐다."),

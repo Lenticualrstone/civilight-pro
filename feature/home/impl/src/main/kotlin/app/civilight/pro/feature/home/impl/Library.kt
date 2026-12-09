@@ -225,7 +225,7 @@ internal fun LibraryContent() {
                 meta = meta,
                 expanded = expanded,
                 onDismiss = dismiss,
-                onFavorite = { scope.launch { app.projects.setFavorite(meta.id, !meta.favorite) } },
+                onFavorite = { scope.launch { if (!app.projects.setFavorite(meta.id, !meta.favorite)) snackbar.showSnackbar(copy.readOnlyFavorite()) } },
                 onRename = { renaming = meta },
                 onExport = { exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(meta.title)}.${ProjectRepository.FILE_EXTENSION}", meta.id) },
                 onArchive = { archive(meta) },

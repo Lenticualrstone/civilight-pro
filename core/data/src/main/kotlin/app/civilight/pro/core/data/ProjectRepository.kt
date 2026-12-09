@@ -119,10 +119,11 @@ class ProjectRepository internal constructor(
         open(projectId).updateMeta { it.copy(archived = archived) }
     }
 
-    /** 즐겨찾기(서재 책장 맨 앞 · 서재 패널 「즐겨찾기」). 프로젝트 파일에 담긴다. */
-    suspend fun setFavorite(projectId: String, favorite: Boolean) {
-        open(projectId).updateMeta { it.copy(favorite = favorite) }
-    }
+    /**
+     * 즐겨찾기(서재 책장 맨 앞 · 서재 패널 「즐겨찾기」). 프로젝트 파일에 담긴다. 「고친 때」는 바꾸지 않는다.
+     * 읽기 전용 프로젝트면 바꾸지 않고 false(화면에서 「읽기 전용이라 바꿀 수 없어요」 안내).
+     */
+    suspend fun setFavorite(projectId: String, favorite: Boolean): Boolean = open(projectId).setFavorite(favorite)
 
     suspend fun rename(projectId: String, title: String, logline: String? = null) {
         open(projectId).updateMeta { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline?.trim() ?: it.logline) }
