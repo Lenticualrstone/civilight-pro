@@ -231,8 +231,8 @@ internal fun HourglassColorsContent(key: HourglassColorsKey) {
                 }
                 Text(
                     copy.say(
-                        "홈 모래시계 · 현상 액자의 색이에요. 표지 사진으로 만든 네 가지 중에서 고르고, 칸마다 직접 바꿀 수 있어요.",
-                        "홈 모래시계 · 현상 액자의 색이다. 표지 사진으로 만든 네 가지 중에서 고르고, 칸마다 직접 바꿀 수 있다.",
+                        "${copy.home} 모래시계 · 현상 액자의 색이에요. 표지 사진으로 만든 네 가지 중에서 고르고, 칸마다 직접 바꿀 수 있어요.",
+                        "${copy.home} 모래시계 · 현상 액자의 색이다. 표지 사진으로 만든 네 가지 중에서 고르고, 칸마다 직접 바꿀 수 있다.",
                     ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

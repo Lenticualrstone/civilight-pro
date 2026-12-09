@@ -244,7 +244,7 @@ private fun HourglassColorsRow(meta: app.civilight.pro.core.model.ProjectMeta, o
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("모래시계 색", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp))
-            Text("홈 모래시계 · 현상 액자 — 표지 사진으로 만든 조합", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Text("${LocalAppCopy.current.home} 모래시계 · 현상 액자 — 표지 사진으로 만든 조합", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         QuarterCircle(meta.hourglassSet(), 28.dp)
         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
