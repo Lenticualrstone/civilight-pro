@@ -47,6 +47,10 @@ uniform float2 uGr;      // cos/sin(uGl.y)
 uniform float3 uRO; uniform float3 uUU; uniform float3 uVV; uniform float3 uWW;
 uniform float3 uLC; uniform float3 uLAw; uniform float3 uLBw; uniform float2 uLCs;
 uniform float uDbg;      // 디버그 색 번호(0이면 끔) — 머리 주석의 표
+// 평소 모래시계 빠른 길(Kotlin Lq3Frame.fast): 1차 걷기 = 유리만(uB 상자 안) + 매달린 실은 실마다 자기 상자 안에서만, 2차 = 유리 + 속 액체
+uniform float uNm;       // 실 앞까지의 부품 수(실 부품은 목록 맨 뒤)
+uniform float uNS; uniform float4 uSA[4]; uniform float4 uSB[4];   // 실 수 · 실마다 상자(무대 dp) 아래 끝 xyz + 첫 부품 번호 / 위 끝 xyz + 끝 부품 번호
+uniform float4 uStp;     // x 걸음 계수(유리 · 띠 조각 — 액체는 늘 .72) · y 2차 걸음 상한 · z 실 걸음 상한 · w 1이면 빠른 길
 
 const float TAU=6.2831853;
 // 디버그 색에 쓰는 값(main 첫머리에서 0으로 둠). DG 유리 경로 · DH 2차 걷기(t, id) · DH0 2차가 출발 즉시 맞힘 · DX2 2차 걸음 소진
@@ -172,44 +176,78 @@ float sdObj(float3 p){
   if(uMl.w<=0.)return sdGlass(GLQ(p));
   return sdMl(p);}
 float gl3(float3 pw){return sdObj(PX(OBJ(pw)))/uKK;}
-float2 map3(float3 pw){
-  float3 p=PX(OBJ(pw));
+// 띠 조각 경계: 축 선분까지 거리 − 단면 반대각 √(반너비² + 반두께²). sdRib의 아래 한계라 이것이 지금 가장 가까운 것보다 k 넘게 멀면 결과가 같다
+float ribB(float3 q,float4 r,float4 k,float4 s){float3 pa=q-r.xyz,ba=k.yzw-r.xyz;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.);return length(pa-ba*h)-length(s.xz);}
+float rib3(float d3,float3 p,float4 R,float4 P,float4 Q){
+  if(P.x>10.5)return smin3(d3,length(p-R.xyz)-R.w,Q.y);
+  float bnd=ribB(p,R,P,Q);return bnd>d3+Q.y?d3:smin3(d3,sdRib(p,R,P,Q),Q.y);}
+// 부품 [0, i1) + 유리(무대 dp). 예전 map3과 같은 식
+float2 mapP(float3 p,float i1){
   float d=1e5,W=1.,d3=1e5;
   for(int i=0;i<48;i++){
-    if(float(i)>=uN)break;
+    if(float(i)>=i1)break;
     float4 R=uR[i],P=uP[i],Q=uQ[i];
-    if(P.x>10.5){d3=smin3(d3,length(p-R.xyz)-R.w,Q.y);}
-    else if(P.x>9.5){                                   // 띠 조각: 둘레 구 밖이면 건너뜀(비용)
-      float3 m=(R.xyz+P.yzw)*.5;float bnd=length(p-m)-length(P.yzw-R.xyz)*.5-Q.x;
-      d3=bnd>d3+Q.y?min(d3,bnd):smin3(d3,sdRib(p,R,P,Q),Q.y);}
+    if(P.x>9.5)d3=rib3(d3,p,R,P,Q);
     else{float di=part(p.xy,R,P);float2 sh=smw(di,d,Q.y);d=sh.x;W=mix(W,Q.x,sh.y);}
   }
   float e=d+W;
   float dm=min(length(float2(max(e,0.),p.z))-W,d3);   // 2D 거리장을 둥근 두께 W로 부풀림
   float id=d3<=dm+1e-3?2.:0.;
   if(uGl.x>.5){float g=sdObj(p)*(uMl.w>0.||uOp.w>0.?.75:1.);if(g<dm){dm=g;id=1.;}}
-  return float2(dm/uKK,id);}
+  return float2(dm,id);}
+float2 map3(float3 pw){float2 h=mapP(PX(OBJ(pw)),uN);return float2(h.x/uKK,h.y);}
+// 실 하나(부품 [i0, i1))만 — 3D 부품끼리의 합(실은 k = 0이라 min)
+float strD(float3 p,float i0,float i1){float d3=1e5;
+  for(int i=0;i<48;i++){if(float(i)<i0)continue;if(float(i)>=i1)break;d3=rib3(d3,p,uR[i],uP[i],uQ[i]);}
+  return d3;}
+// 거리장 고르기(월드 단위): k 0 장면 전체 · 1 유리만 · 2 유리 + 실 앞 부품(속 액체)
+float2 mapK(float3 pw,float k){float3 p=PX(OBJ(pw));
+  if(k<.5){float2 h=mapP(p,uN);return float2(h.x/uKK,h.y);}
+  if(k<1.5)return float2(sdObj(p)/uKK,1.);
+  float2 h=mapP(p,uNm);return float2(h.x/uKK,h.y);}
 // 0에 가까운 벡터도 NaN 없이(normalize(0)은 정의되지 않음 — 기기마다 다름)
 float3 nz(float3 v){return v*inversesqrt(max(dot(v,v),1e-24));}
 // 굴절 — GLSL refract와 같은 식. 전반사면 w = 0(기기마다 다른 처리를 피해 직접 계산)
 float4 rfr(float3 I,float3 N,float eta){float d=dot(N,I);float k=1.-eta*eta*(1.-d*d);return k<0.?float4(0.):float4(eta*I-(eta*d+sqrt(k))*N,1.);}
 // 사면체 법선 — Inigo Quilez, MIT (iquilezles.org/articles/normalsSDF)
-float3 nrm(float3 p){const float2 k=float2(1.,-1.);float h=(1.4+2.2*uGold)/uKK;
-  return nz(k.xyy*map3(p+k.xyy*h).x+k.yyx*map3(p+k.yyx*h).x+k.yxy*map3(p+k.yxy*h).x+k.xxx*map3(p+k.xxx*h).x);}
+// f: 거리장(mapK) — 맞힌 물체에 필요한 것만(유리를 맞혔으면 유리만, 비용)
+float3 nrm(float3 p,float f){const float2 k=float2(1.,-1.);float h=(1.4+2.2*uGold)/uKK;
+  return nz(k.xyy*mapK(p+k.xyy*h,f).x+k.yyx*mapK(p+k.yyx*h,f).x+k.yxy*mapK(p+k.yxy*h,f).x+k.xxx*mapK(p+k.xxx*h,f).x);}
 float3 nrmG(float3 p){const float2 k=float2(1.,-1.);float h=.5/uKK;
   return nz(k.xyy*gl3(p+k.xyy*h)+k.yyx*gl3(p+k.yyx*h)+k.yxy*gl3(p+k.yxy*h)+k.xxx*gl3(p+k.xxx*h));}
 float2 slab(float3 ro,float3 rd,float zb,float tm){
   if(abs(rd.z)<1e-4)return abs(ro.z)<=zb?float2(0.,tm):float2(1.,0.);
   float a=(-zb-ro.z)/rd.z,b=(zb-ro.z)/rd.z;return float2(max(min(a,b),0.),min(max(a,b),tm));}
-float2 march(float3 ro,float3 rd,float tm){
-  float2 r=slab(ro,rd,uZb/uKK,tm);
-  if(uB0.w>0.){float3 q0=PX(OBJ(ro)),dq=OBJ(rd)*float3(uKK,-uKK,uKK);dq+=(1.-step(1e-9,abs(dq)))*1e-6;   // 상자 밖 광선은 걷지 않음(비용)
-    float3 a=(uB0.xyz-q0)/dq,b=(uB1.xyz-q0)/dq,lo=min(a,b),hi=max(a,b);
-    r.x=max(r.x,max(max(lo.x,lo.y),lo.z));r.y=min(r.y,min(min(hi.x,hi.y),hi.z));}
-  if(r.x>=r.y)return float2(-1.,0.);
-  float t=r.x;
-  for(int i=0;i<100;i++){if(float(i)>=uQ4.x){DXH=1.;break;}float2 h=map3(ro+rd*t);DSC+=1.;if(h.x<.0007+.0009*t)return float2(t,h.y);t+=h.x*.72;if(t>r.y)break;}
+// 광선 · 상자(무대 dp) 교차 — 들어가는 t · 나가는 t
+float2 bxT(float3 q0,float3 iq,float3 b0,float3 b1){float3 a=(b0-q0)*iq,b=(b1-q0)*iq,lo=min(a,b),hi=max(a,b);
+  return float2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));}
+float3 iqOf(float3 rd){float3 dq=OBJ(rd)*float3(uKK,-uKK,uKK);dq+=(1.-step(1e-9,abs(dq)))*1e-6;return 1./dq;}
+// [t, t1]을 거리장 k로 걷기(ns 걸음까지). 걸음 계수: 액체 .72(두께 W가 곳곳에서 달라 거리장이 정확하지 않음) · 그 밖 uStp.x
+float2 marchK(float3 ro,float3 rd,float t,float t1,float k,float ns){
+  for(int i=0;i<100;i++){if(float(i)>=ns){DXH=1.;break;}float2 h=mapK(ro+rd*t,k);DSC+=1.;if(h.x<.0007+.0009*t)return float2(t,h.y);t+=h.x*(h.y<.5?.72:uStp.x);if(t>t1)break;}
   return float2(-1.,0.);}
+// 두께 판(uZb) · 감싸는 상자(uB, 밖의 광선은 걷지 않음) 안에서 걷기
+float2 march(float3 ro,float3 rd,float tm,float k,float ns){
+  float2 r=slab(ro,rd,uZb/uKK,tm);
+  if(uB0.w>0.){float2 b=bxT(PX(OBJ(ro)),iqOf(rd),uB0.xyz,uB1.xyz);r=float2(max(r.x,b.x),min(r.y,b.y));}
+  if(r.x>=r.y)return float2(-1.,0.);
+  return marchK(ro,rd,r.x,r.y,k,ns);}
+// 실 하나를 자기 상자 구간 [t, t1]에서만
+float2 marchS(float3 ro,float3 rd,float t,float t1,float i0,float i1){
+  for(int i=0;i<48;i++){if(float(i)>=uStp.z){DXH=1.;break;}float h=strD(PX(OBJ(ro+rd*t)),i0,i1)/uKK;DSC+=1.;if(h<.0007+.0009*t)return float2(t,2.);t+=h*uStp.x;if(t>t1)break;}
+  return float2(-1.,0.);}
+// 1차 걷기. 빠른 길: 유리 상자 안은 유리만(속 액체는 유리 벽 안이라 밖에서 먼저 맞을 수 없음), 실은 실마다 자기 상자 안에서만
+float2 prim(float3 ro,float3 rd){
+  if(uStp.w<.5)return march(ro,rd,12.,0.,uQ4.x);
+  float2 rs=slab(ro,rd,uZb/uKK,12.);if(rs.x>=rs.y)return float2(-1.,0.);
+  float3 q0=PX(OBJ(ro)),iq=iqOf(rd);
+  float2 r=rs;if(uB0.w>0.){float2 b=bxT(q0,iq,uB0.xyz,uB1.xyz);r=float2(max(r.x,b.x),min(r.y,b.y));}
+  float2 hm=r.x<r.y?marchK(ro,rd,r.x,r.y,1.,uQ4.x):float2(-1.,0.);
+  float te=hm.x>0.?hm.x:rs.y;
+  for(int k=0;k<4;k++){if(float(k)>=uNS)break;
+    float2 b=bxT(q0,iq,uSA[k].xyz,uSB[k].xyz);b=float2(max(b.x,rs.x),min(b.y,te));
+    if(b.x<b.y){float2 hs=marchS(ro,rd,b.x,b.y,uSA[k].w,uSB[k].w);if(hs.x>0.){hm=hs;te=hs.x;}}}
+  return hm;}
 // 스튜디오 환경(소프트박스 · 띠 조명 · 점광)
 float sbox(float3 r,float3 dir,float2 sz,float sf){float d=dot(r,dir);if(d<=0.)return 0.;float3 rp=r/d;
   float3 rt=normalize(cross(dir,float3(0.,0.,1.)+float3(.001,0.,0.)));float3 up=cross(rt,dir);float2 q=float2(dot(rp,rt),dot(rp,up));
@@ -269,8 +307,8 @@ float3 glass(float3 p,float3 rd,float3 n){
   float4 oR4=rfr(ri,-ne,1.47),oB4=rfr(ri,-ne,1.535);
   float3 oR=oR4.w>.5?oR4.xyz:o,oB=oB4.w>.5?oB4.xyz:o;
   float3 tr;float hitL=0.;
-  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float2 h=march(p2,o,9.);
-  float3 q=p2+o*max(h.x,0.);float3 n2=h.x>0.?nrm(q):ne;
+  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float fs=uStp.w;float2 h=march(p2,o,9.,fs*2.,fs>.5?uStp.y:uQ4.x);   // 빠른 길: 유리 속은 막혀 있어 실이 안 보임 → 유리 + 속 액체만
+  float3 q=p2+o*max(h.x,0.);float3 n2=h.x>0.?nrm(q,fs*2.):ne;
   // 빠져나온 바로 그 면을 2dp 안에서 다시 맞힘(같은 면: 법선이 출구 법선과 거의 같음) = 출발 즉시 맞힘(t = 0)과 같게 「빠져나감」.
   // 예전 식은 t = 0만 빠져나감이고 0 < t인 같은 면 맞힘은 뒷벽(밝은 반사)으로 갈려, 계산 오차에 따라 화소마다 흰 점이 될 수 있었다.
   // 모서리에서 이웃 면을 가까이 맞히는 것(법선이 다름)은 그대로 맞힘.
@@ -368,11 +406,11 @@ half4 main(float2 fragCoord){
   float3 col=bg;
   DG=0.;DSF=0.;DH0=0.;DX2=0.;DTIR=0.;DPO=0.;DWX=0.;DS2=0.;DNAN=0.;DFI=0.;DH=float2(-1.,0.);DN1=float3(0.);DNE=float3(0.);DTR=float3(0.);DREF=float3(0.);DENV=float3(0.);
   DSC=0.;DXH=0.;
-  float2 hm=march(ro,rd,12.);DS1=DSC;DX1=DXH;
+  float2 hm=prim(ro,rd);DS1=DSC;DX1=DXH;
   float tp=-1.;
   if(uCam.z>0.){float fy=(uCC.y-uCam.z)/uKK;tp=rd.y<0.?(fy-ro.y)/rd.y:-1.;}
   float th=-1.;
-  if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p);DN1=n;
+  if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p,uStp.w>.5&&hm.y>.5&&hm.y<1.5?1.:0.);DN1=n;
     col=hm.y<.5?liqE(p,rd,n):hm.y>1.5?chrome(p,rd,n):glass(p,rd,n);th=hm.y<.5||hm.y>1.5?hm.x:-1.;
     float cw=uMl.w>0.&&hm.y>.5&&hm.y<1.5?smoothstep(.06,.6,uMl.x)*(1.-smoothstep(.0,.7,uMl.z)):0.;
     if(uOp.w>0.&&hm.y>.5&&hm.y<1.5){float2 lg=opLG(PX(OBJ(p)));cw=mix(cw,lg.y<lg.x+2.?1.:smoothstep(.1,.7,uOp.x),uOp.w);}   // 열기: 줄기 · 웅덩이 · 막은 늘 액체 은, 몸은 천천히 유리 → 은
@@ -385,8 +423,8 @@ half4 main(float2 fragCoord){
   else if(tp>0.){                                       // 바닥 되비침 · 커스틱(물결무늬)
     float3 pf=ro+rd*tp;float2 q=pf.xz;float3 fcol=bg;
     float3 r2=reflect(rd,float3(0.,1.,0.));
-    float2 h2=uQ4.z>.5?march(pf+r2*.01,r2,5.):float2(-1.,0.);
-    if(h2.x>0.){float3 p2=pf+r2*.01+r2*h2.x;float3 n2=nrm(p2);fcol+=(h2.y<.5?liqE(p2,r2,n2):h2.y>1.5?chrome(p2,r2,n2):glass(p2,r2,n2))*.3*exp(-h2.x*.9);}
+    float2 h2=uQ4.z>.5?march(pf+r2*.01,r2,5.,0.,uQ4.x):float2(-1.,0.);
+    if(h2.x>0.){float3 p2=pf+r2*.01+r2*h2.x;float3 n2=nrm(p2,0.);fcol+=(h2.y<.5?liqE(p2,r2,n2):h2.y>1.5?chrome(p2,r2,n2):glass(p2,r2,n2))*.3*exp(-h2.x*.9);}
     else fcol+=env(r2)*.035;
     float2 qq=q*float2(1.,1.4)-float2(.12,-.05);
     float m=exp(-dot(qq,qq)*1.35);
@@ -409,7 +447,7 @@ half4 main(float2 fragCoord){
     col+=(TN(float3(.5,.7,1.))*g+TL(float3(.5,.7,1.))*gb*(1.+.45*uFoc.z))*uLt.x*sc*.009;
     if(uMl.w>0.&&uMl.z>0.)col+=TN(float3(.5,.7,1.))*glw(uLC,rd,t1,sc*.45)*uMl.z*1.3*uLt.x*sc*.009;   // 카드 뒤 넓고 옅은 번짐 — 카드가 허공에 뜨지 않게
     float2 d=uv-uLCs;float su=sc*.33;float fl=.85+.15*sin(uT*2.3)*sin(uT*1.37);
-    float rv=rays(d/(su*1.7))*uLt.y*fl;
+    float rv=uLt.y>0.?rays(d/(su*1.7))*uLt.y*fl:0.;   // 빛줄기 세기 0(현상 액자 · 녹는 끝)이면 계산 안 함
     col+=TN(float3(.42,.6,1.))*rv*.3+TN(float3(.85,.92,1.))*rv*rv*.4;
     col+=TN(float3(.6,.78,1.))*uLt.z*exp(-dot(d/(su*1.4),d/(su*1.4))*900.)*fl;
   }

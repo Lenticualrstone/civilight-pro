@@ -78,16 +78,26 @@ internal class HourglassSim {
             f.seg(a[0], a[1], a2, b2, 1.4f * s, 1.4f * s, 1.4f * s, 4 * s)
             for (i in 0 until 2) { val d = ((tt * 1.6f + i * .5f) % 1f); f.cir(mix(a[0], a2, d), mix(a[1], b2, d), 2.6f * s, 4 * s) }
         }
-        // 매달린 실 넷 + 끝의 단서 조각(종이 쪽 둘 · 수정 둘)
+        // 평소(녹지 · 열리지 않음) = 빠른 길: 1차 걷기는 유리 둘레 상자 안 유리만 + 실마다 자기 상자(Lq3Frame.fast)
+        val fast = flip <= 0f && open == null
+        // 매달린 실 넷 + 끝의 단서 조각(종이 쪽 둘 · 수정 둘) — 부품 목록 맨 뒤
         val gx = sin(grav); val gy = cos(grav)
         for (i in HANG.indices) {
             val (ox, ey, oz, kind) = HANG[i]
             val sw = if (rm) 0f else sin(tt * .6f + i * 1.9f) * 3 * s
             val x = cx + ox * Wa; val lh = H * ey + 6; val z = oz * Hh
             val ex = x + sw + gx * lh; val y1 = -6 + gy * lh
+            if (fast) f.strandBegin()
             f.rib(x, -6f, z, ex, y1, z, 0f, 0f, .7f, .7f)
             if (kind == 0f) { val r = (if (rm) .4f else tt * .5f) + i; f.rib(ex, y1, z, ex + gx * 16 * s, y1 + gy * 16 * s, z, r, r + .2f, 7 * s, .8f) }
             else f.sph(ex + gx * 4 * s, y1 + gy * 4 * s, z, 3.6f * s)
+            if (fast) f.strandEnd()
+        }
+        if (fast) {
+            // 유리 둘레 상자: 판의 육각 외접 반지름 .635Hh · 반높이 .99Hh → 화면 면에서 돌아도 1.18Hh 안, 깊이 .55Hh. 속 액체 · 줄기도 이 안
+            val e = Hh * 1.2f + 3f; val ez = Hh * .58f + 3f
+            f.box = floatArrayOf(cx - e, cy - e, -ez, cx + e, cy + e, ez)
+            f.fast = true; f.stepK = 1f
         }
         val ta = X(0f, 30f); val tb = X(0f, -76f)
         f.t = tt; f.ir = .7f; f.off = off
