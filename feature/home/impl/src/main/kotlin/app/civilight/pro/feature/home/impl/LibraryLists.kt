@@ -239,6 +239,9 @@ internal fun HiddenContent() {
         }
     }
 
+    // 잠기면(5분 · 자물쇠) 목록에서 연 확인 창도 바로 닫는다(잠긴 서고 위에 풀기 · 지우기 창이 남지 않게).
+    LaunchedEffect(session.unlocked) { if (!session.unlocked) { unhiding = null; deleting = null } }
+
     val hiddenIds = settings.hiddenProjects
     val list = all.filter { it.id in hiddenIds }.sortedByDescending { it.updatedAt }
 
@@ -282,7 +285,9 @@ internal fun HiddenContent() {
             }
         }
         val listView: @Composable () -> Unit = {
-          Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+          // 잠기는 즉시 목록 대신 빈 종이 — 문이 닫히는(검은 태양 거꾸로) 동안 가린 목록이 보이거나 눌리거나 읽히지 않게.
+          if (!session.unlocked) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clearAndSetSemantics { })
+          else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter)) {
                 // 알림: 잠금이 풀려 있음 · 5분 · 캡처 막힘.
                 Row(
