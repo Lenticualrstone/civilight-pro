@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.drop
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvSegmented
 import app.civilight.pro.core.model.ColorPickerMode
@@ -186,7 +187,8 @@ fun ColorPicker(
 ) {
     val copy = LocalAppCopy.current
     val latestOnChange by rememberUpdatedState(onChange)
-    LaunchedEffect(state) { snapshotFlow { state.color }.collect { latestOnChange(it) } }
+    // 연 때의 색은 알리지 않는다(열기만 해도 문서가 바뀐 것으로 보이지 않게).
+    LaunchedEffect(state) { snapshotFlow { state.color }.drop(1).collect { latestOnChange(it) } }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // ── 제목 + 되돌리기 ──
@@ -300,7 +302,7 @@ fun ColorPickerSheet(
     val app = LocalAppContainer.current
     val settings by app.settings.settings.collectAsState()
     val cancel = {
-        onChange(state.initial)
+        if (state.color != state.initial) onChange(state.initial)
         onCancel()
     }
     val content: @Composable (Modifier) -> Unit = { m ->
@@ -468,9 +470,10 @@ private fun HexField(state: ColorPickerState, modifier: Modifier = Modifier) {
     var text by remember { mutableStateOf(ColorValues.toHex(state.color)) }
     var focused by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf(false) }
-    // 막대 · 칩으로 바뀐 색을 칸에 맞춘다(적는 중에는 건드리지 않음).
+    // 이 칸이 마지막으로 넣은 색. 막대 · 칩 · 스포이트로 다른 색이 되면(적는 중이어도) 칸 글자를 맞춘다.
+    var pushed by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(state) {
-        snapshotFlow { state.color }.collect { if (!focused) { text = ColorValues.toHex(it); tried = false } }
+        snapshotFlow { state.color }.collect { if (it != pushed) { text = ColorValues.toHex(it); tried = false; pushed = null } }
     }
     val parsed = ColorValues.parse(text)
     val error = parsed == null && text.isNotBlank() && (tried || text.removePrefix("#").length >= 6)
@@ -479,7 +482,7 @@ private fun HexField(state: ColorPickerState, modifier: Modifier = Modifier) {
             value = text,
             onValueChange = { t ->
                 text = t.take(24)
-                ColorValues.parse(text)?.let(state::setColor)
+                ColorValues.parse(text)?.let { state.setColor(it); pushed = state.color }
             },
             singleLine = true,
             isError = error,

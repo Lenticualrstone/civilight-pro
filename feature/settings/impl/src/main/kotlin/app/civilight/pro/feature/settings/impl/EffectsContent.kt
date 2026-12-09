@@ -106,7 +106,7 @@ internal fun EffectsContent() {
                 val frost = settings.backdrop == BackdropMode.Frost
                 SegRow(
                     title = "서리유리 세기",
-                    sub = if (frost) "앞 면 너머로 뒤가 얼마나 비칠지" else "서리유리를 고르면 켜져요",
+                    sub = if (frost) "앞 면 너머로 뒤가 얼마나 비칠지" else copy.say("서리유리를 고르면 켜져요", "서리유리를 고르면 켜진다."),
                     options = listOf(FrostLevel.Strong to "강하게", FrostLevel.Medium to "적당히", FrostLevel.Weak to "약하게"),
                     current = settings.frostLevel,
                     enabled = frost,
@@ -145,7 +145,7 @@ internal fun EffectsContent() {
                 )
                 SegRow(
                     title = "${copy.home} 보기",
-                    sub = "넘기기 · 색은 어느 쪽이든 같아요",
+                    sub = copy.say("넘기기 · 색은 어느 쪽이든 같아요", "넘기기 · 색은 어느 쪽이든 같다."),
                     options = listOf(HomeView.Hourglass to "모래시계", HomeView.Frame to "현상 액자"),
                     current = settings.homeView,
                     onSelect = s::setHomeView,
@@ -172,9 +172,9 @@ internal fun effectsSummary(s: AppSettings, copy: AppCopy): String {
 }
 
 private fun backdropText(m: BackdropMode, copy: AppCopy): Triple<String, String, String> = when (m) {
-    BackdropMode.Dim -> Triple("어둡게만", copy.say("흐림 없이 뒤 화면을 어둡게 해요", "흐림 없이 뒤 화면을 어둡게."), "처음 값 · 가장 가벼워요")
-    BackdropMode.Blur -> Triple("배경 블러", copy.say("뒤 화면만 흐리게, 앞 면은 종이 그대로", "뒤 화면만 흐리게, 앞 면은 종이 그대로."), "글자가 늘 또렷해요")
-    BackdropMode.Frost -> Triple("서리유리", copy.say("앞 면 너머로 뒤가 비쳐요", "앞 면 너머로 뒤가 비친다."), "세기는 아래에서 · GPU를 더 써요")
+    BackdropMode.Dim -> Triple("어둡게만", copy.say("흐림 없이 뒤 화면을 어둡게 해요", "흐림 없이 뒤 화면을 어둡게."), copy.say("처음 값 · 가장 가벼워요", "처음 값 · 가장 가볍다."))
+    BackdropMode.Blur -> Triple("배경 블러", copy.say("뒤 화면만 흐리게, 앞 면은 종이 그대로", "뒤 화면만 흐리게, 앞 면은 종이 그대로."), copy.say("글자가 늘 또렷해요", "글자가 늘 또렷하다."))
+    BackdropMode.Frost -> Triple("서리유리", copy.say("앞 면 너머로 뒤가 비쳐요", "앞 면 너머로 뒤가 비친다."), copy.say("세기는 아래에서 · GPU를 더 써요", "세기는 아래에서 · GPU를 더 쓴다."))
 }
 
 /** 라디오 한 줄(용어 · 말투 화면의 고르기 줄과 같은 모양). */

@@ -197,7 +197,10 @@ class ProjectRepository internal constructor(
             val at = lines.indexOfFirst { it.isNotBlank() }
             val rest = lines.drop(at + 1).joinToString("\n").trim('\n')
             if (rest.isBlank()) blocks.removeAt(ti) else blocks[ti] = first.copy(text = rest)
+            // 제목 앞의 빈 블록만 뺀다 — 글 없는 색상 시안지 · 그림은 남긴다.
+            val before = blocks.subList(0, ti).toList()
             repeat(ti) { blocks.removeAt(0) }
+            blocks.addAll(0, before.filterNot(::isEmptyBlock))
         }
         val body = blocks.map { b ->
             when (b.type) {

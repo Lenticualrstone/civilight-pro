@@ -423,10 +423,7 @@ class ProjectStore internal constructor(
     /** 메모가 비었는지(글 · 그림 · 링크가 하나도 없음). 비운 채 나가면 남기지 않는다. */
     fun isBlankNote(id: String): Boolean {
         val p = page(id) ?: return false
-        return p.footnotes.all { it.body.isBlank() } && p.blocks.all { b ->
-            // 색상 시안지는 글이 없어도 색 · 이름이 있으면 남긴다.
-            b.text.isBlank() && b.image == null && b.target == null && b.color == null && b.title.isNullOrBlank()
-        }
+        return p.footnotes.all { it.body.isBlank() } && p.blocks.all(::isEmptyBlock)
     }
 
     /** 이 메모를 가리키는 노드 노트의 카드를 모두 뺀다(메모를 지울 때). */
@@ -548,6 +545,10 @@ class ProjectStore internal constructor(
         while (!_loaded.value) Thread.sleep(5)
     }
 }
+
+/** 글 · 그림 · 링크 · 색 · 이름이 하나도 없는 블록(색상 시안지는 글이 없어도 색 · 이름이 있으면 빈 블록이 아님). */
+internal fun isEmptyBlock(b: app.civilight.pro.core.model.PageBlock): Boolean =
+    b.text.isBlank() && b.image == null && b.target == null && b.color == null && b.title.isNullOrBlank()
 
 /** 메모 제목 = 첫 블록 글의 첫 줄(기호를 뺀 것). 비어 있으면 「제목 없는 메모」. */
 fun noteTitle(blocks: List<app.civilight.pro.core.model.PageBlock>): String {
