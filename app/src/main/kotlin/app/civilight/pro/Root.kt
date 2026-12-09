@@ -81,6 +81,10 @@ import app.civilight.pro.core.ui.rememberWidthClass
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.home.api.LibraryKey
+import app.civilight.pro.feature.home.api.HomeKey
+import app.civilight.pro.feature.home.api.HourglassColorsKey
+import app.civilight.pro.feature.home.impl.HomeScreen
+import app.civilight.pro.feature.home.impl.HourglassColorsScreen
 import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.home.impl.ArchiveScreen
 import app.civilight.pro.feature.home.impl.CategoryScreen
@@ -106,7 +110,7 @@ import app.civilight.pro.feature.wiki.impl.PageScreen
 import app.civilight.pro.feature.wiki.impl.WikiScreen
 import kotlinx.coroutines.launch
 
-/** 쌓인 화면. 맨 아래는 늘 서재. */
+/** 쌓인 화면. 맨 아래는 늘 홈(앱 첫 화면). */
 private class StackNavigator(private val stack: MutableList<NavKey>) : Navigator {
     override val current: NavKey get() = stack.last()
     override fun go(key: NavKey) { if (stack.last() != key) stack.add(key) }
@@ -117,7 +121,8 @@ private class StackNavigator(private val stack: MutableList<NavKey>) : Navigator
         while (stack.size > 1 && (stack.last() as? ProjectKey)?.projectId == key.projectId) stack.removeAt(stack.lastIndex)
         stack.add(key)
     }
-    override fun toLibrary() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    override fun toHome() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    override fun toLibrary() { toHome(); stack.add(LibraryKey) }
 }
 
 @Composable
@@ -139,7 +144,7 @@ fun CivilightRoot(
     CivilightTheme(tokens, dark) {
         CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy) {
             var introDone by rememberSaveable { mutableStateOf(!playIntro) }
-            val stack = remember { mutableStateListOf<NavKey>(LibraryKey) }
+            val stack = remember { mutableStateListOf<NavKey>(HomeKey) }
             val navigator = remember { StackNavigator(stack) }
 
             // 밖에서 연 .cvlt 파일 → 가져와서 개요로.
@@ -147,7 +152,7 @@ fun CivilightRoot(
             LaunchedEffect(pendingOpen) {
                 val uri = pendingOpen ?: return@LaunchedEffect
                 runCatching { container.projects.importCvlt(uri) }
-                    .onSuccess { navigator.toLibrary(); navigator.go(OverviewKey(it.id)) }
+                    .onSuccess { navigator.toHome(); navigator.go(OverviewKey(it.id)) }
                     .onFailure { Toast.makeText(ctx, it.message ?: copy.say("파일을 열 수 없어요", "파일을 열 수 없군."), Toast.LENGTH_LONG).show() }
                 onOpenHandled()
             }
@@ -155,7 +160,7 @@ fun CivilightRoot(
             // 공유하기로 받은 메모 → 조사 노트 › 그 메모(커서는 끝에).
             LaunchedEffect(pendingNote) {
                 val id = pendingNote ?: return@LaunchedEffect
-                navigator.toLibrary()
+                navigator.toHome()
                 navigator.go(NotesKey)
                 navigator.go(NoteKey(id, focusEnd = true))
                 onNoteHandled()
@@ -191,10 +196,12 @@ fun CivilightRoot(
 private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val top = stack.last()
     val projectKey = top as? ProjectKey
-    // 조사 노트 목록도 서재 쪽 화면(☰ = 서재 패널). 메모 · 노드 노트는 그 아래 화면(←).
-    val libraryContext = top == LibraryKey || top == FavoritesKey || top == HiddenKey || top == NotesKey
+    // 홈 · 서재 · 즐겨찾기 · 조사 노트 목록 · 가린 항목 = 앱 패널 쪽 화면(☰). 메모 · 노드 노트는 그 아래 화면(←).
+    val libraryContext = top == HomeKey || top == LibraryKey || top == FavoritesKey || top == HiddenKey || top == NotesKey
     val width = rememberWidthClass()
     val permanent = width == WidthClass.Expanded
+    // 펼친 화면의 홈은 앱 패널이 늘 보이고(시안 홈 4 · 옆 요약), 무대가 패널과 요약 사이를 채운다.
+    val homePanel = permanent && top == HomeKey
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val app = LocalAppContainer.current
@@ -213,7 +220,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     }
     // 가린 프로젝트 안인데 잠겼으면(5분 · 자물쇠) 가린 항목으로 돌아가 다시 인증.
     LaunchedEffect(hiddenProject, session.unlocked) {
-        if (hiddenProject && !session.unlocked) { navigator.toLibrary(); navigator.go(HiddenKey) }
+        if (hiddenProject && !session.unlocked) { navigator.toHome(); navigator.go(HiddenKey) }
     }
     // 5분 동안 쓰지 않으면 다시 잠근다.
     LaunchedEffect(session.unlocked) {
@@ -230,12 +237,14 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
 
     val projectChrome = remember(permanent, drawer) { ProjectChrome(permanent) { scope.launch { drawer.open() } } }
     val libraryChrome = remember(drawer) { ProjectChrome(false) { scope.launch { drawer.open() } } }
+    val homeChrome = remember { ProjectChrome(true) {} }
     val chrome = when {
         projectKey != null -> projectChrome
+        homePanel -> homeChrome
         libraryContext -> libraryChrome
         else -> null
     }
-    val panelInDrawer = libraryContext || (projectKey != null && !permanent)
+    val panelInDrawer = (libraryContext && !homePanel) || (projectKey != null && !permanent)
     val content: @Composable () -> Unit = {
         CompositionLocalProvider(LocalProjectChrome provides chrome, LocalDetailPane provides DetailPane) {
             Screens(stack, navigator)
@@ -248,7 +257,8 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     LaunchedEffect(panelInDrawer) { if (!panelInDrawer) drawer.snapTo(DrawerValue.Closed) }
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = panelInDrawer,
+        // 홈은 좌우로 넘겨 프로젝트를 바꾸므로 쓸기로 패널을 열지 않는다(☰로만).
+        gesturesEnabled = panelInDrawer && top != HomeKey,
         drawerContent = {
             // 패널 틀은 늘 둔다: 폭이 0이 되면 닫힘 위치를 잃어 다음에 패널이 열린 채 시작한다.
             val last = remember { mutableStateOf<ProjectKey?>(null) }
@@ -267,6 +277,9 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     ) {
         if (permanent) {
             Row(Modifier.fillMaxSize()) {
+                if (homePanel) Box(Modifier.width(300.dp).fillMaxHeight()) {
+                    LibraryPanel(navigator, onNavigated = {}, onNotice = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
+                }
                 AnimatedVisibility(
                     visible = projectKey != null,
                     enter = if (Cv.reducedMotion) fadeIn(tween(0)) else slideInHorizontally(tween(CvMotion.Medium, easing = CvMotion.EmphasizedDecelerate)) { -it },
@@ -317,6 +330,7 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             fadeIn(tween(CvMotion.Medium)).togetherWith(slideOutHorizontally(tween(200)) { it / 8 } + fadeOut(tween(200)))
         },
         entryProvider = entryProvider {
+            entry<HomeKey> { HomeScreen() }
             entry<LibraryKey> { LibraryScreen() }
             entry<OverviewKey> { OverviewScreen(it) }
             entry<CategoryKey> { CategoryScreen(it) }
@@ -332,6 +346,7 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<NoteKey> { NoteScreen(it) }
             entry<NoteMapKey> { NoteMapScreen(it) }
             entry<ProjectSettingsKey> { ProjectSettingsScreen(it) }
+            entry<HourglassColorsKey> { HourglassColorsScreen(it) }
             entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
             entry<SettingsKey> { SettingsScreen() }
             entry<AppIconKey> { AppIconScreen() }

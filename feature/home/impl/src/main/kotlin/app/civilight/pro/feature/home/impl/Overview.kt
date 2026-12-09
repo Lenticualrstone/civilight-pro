@@ -102,6 +102,7 @@ import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.eulReul
 import app.civilight.pro.core.ui.iGa
@@ -147,6 +148,18 @@ internal fun OverviewContent(key: OverviewKey) {
     // 사이드 패널 「찾기」로 들어오면 찾기 칸에 바로 커서.
     LaunchedEffect(key.focusSearch, loaded) {
         if (key.focusSearch && loaded) { delay(150); runCatching { searchFocus.requestFocus() } }
+    }
+
+    // 홈 끝 칸에서 막 만든 프로젝트: 서재에만 들어갔다고 한 번 알린다(즐겨찾기를 켜면 홈에 뜬다).
+    val container = LocalAppContainer.current
+    LaunchedEffect(key.projectId) {
+        if (!NewProjectNotice.take(key.projectId)) return@LaunchedEffect
+        val r = snackbar.showSnackbar(
+            copy.say("서재에 넣었어요 · ${copy.favorites}하면 ${copy.home}에 떠요", "서재에 넣었다 · ${copy.favorites}하면 ${copy.home}에 뜬다."),
+            actionLabel = copy.favorites,
+            duration = androidx.compose.material3.SnackbarDuration.Long,
+        )
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) container.projects.setFavorite(key.projectId, true)
     }
 
     // 다 읽기 전에는(meta만 먼저 올라온 순간 포함) 비었다고 그리거나 만들게 하지 않는다.

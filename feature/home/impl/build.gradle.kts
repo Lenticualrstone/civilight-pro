@@ -13,6 +13,8 @@ dependencies {
     implementation(project(":feature:settings:api"))
     implementation(project(":core:ui"))
     implementation(project(":core:brand"))
+    // 홈 무대(모래시계 · 현상 액자 · 기울기 · 뒤 배경 처리). 홈 · 모래시계 색 화면만 쓴다.
+    implementation(project(":core:effects"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)

@@ -23,7 +23,7 @@ interface Navigator {
     /** 새 화면을 위에 쌓는다. */
     fun go(key: NavKey)
 
-    /** 뒤로. 맨 아래(서재)면 아무것도 안 한다. */
+    /** 뒤로. 맨 아래(홈)면 아무것도 안 한다. */
     fun back()
 
     /** 맨 위 화면을 바꾼다(쌓지 않음). */
@@ -35,8 +35,11 @@ interface Navigator {
      */
     fun switchTo(key: ProjectKey)
 
-    /** 서재로 돌아간다. */
+    /** 서재로 간다: 홈(맨 아래) 위에 서재 하나만 남긴다. */
     fun toLibrary()
+
+    /** 홈(앱 첫 화면, 맨 아래)으로 돌아간다. 사이드 패널의 다른 자리(즐겨찾기 · 조사 노트 · 가린 항목)는 이 위에 쌓는다. */
+    fun toHome()
 
     /** 지금 맨 위 화면. */
     val current: NavKey

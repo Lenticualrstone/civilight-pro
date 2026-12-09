@@ -128,8 +128,8 @@ internal fun FavoritesContent() {
     val scope = rememberCoroutineScope()
     val all by app.projects.projects.collectAsState()
     val settings by app.settings.settings.collectAsState()
-    val hidden = settings.hiddenProjects.toSet()
-    val list = all.filter { it.favorite && !it.archived && it.id !in hidden }.sortedByDescending { it.openedAt }
+    // 차례는 홈 순서(홈 정리)와 같다.
+    val list = homeProjects(all, settings)
 
     Scaffold(
         topBar = { CvTopBar(title = copy.favorites, subtitle = if (list.isNotEmpty()) "${copy.favorites}한 ${copy.project} ${list.size}" else null, navigation = panelButton()) },

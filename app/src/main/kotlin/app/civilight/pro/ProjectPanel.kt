@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
@@ -24,6 +25,7 @@ import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.NotesKey
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.LibraryKey
+import app.civilight.pro.feature.home.api.HomeKey
 import app.civilight.pro.feature.home.api.ProjectFavoritesKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import kotlinx.coroutines.launch
@@ -128,7 +130,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
             // 둥근 네모 버튼 셋(글자 없이 아이콘, 이름은 읽어 주기로).
             val fav = meta?.favorite == true
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PanelSquare(Icons.Outlined.Home, copy.library.ro(), Modifier.weight(1f)) { nav { navigator.toLibrary() } }
+                PanelSquare(Icons.Outlined.AutoStories, copy.library.ro(), Modifier.weight(1f)) { nav { navigator.toLibrary() } }
                 PanelSquare(Icons.Outlined.Settings, "${copy.project} 설정", Modifier.weight(1f)) { nav { navigator.go(ProjectSettingsKey(key.projectId)) } }
                 PanelSquare(
                     if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline,
@@ -198,8 +200,9 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
 }
 
 /**
- * 서재 패널(시안 13 · 1부): CIVILIGHT · 「서재」 · 금 선 → 서재 · 즐겨찾기 · 조사 노트 → 구분선 → 가린 항목 → 아래 끝 설정.
- * 조사 노트 안쪽 화면은 아직 시안이 없어 흐리게 두고 누르면 알린다.
+ * 앱 패널(시안 13 · 1부 + 탐정 시안 홈 8절): 「Civilight」 · 금 선 → 홈 · 서재 · 즐겨찾기 · 조사 노트 → 구분선 → 가린 항목 → 아래 끝 설정.
+ * 홈 · 서재 · 즐겨찾기 · 조사 노트 · 가린 항목은 같은 높이의 자리라서 늘 홈(맨 아래) 위에 하나만 쌓는다.
+ * 펼친 화면의 홈에서는 늘 보이고, 그 밖에서는 ☰로 여는 덮개.
  */
 @Composable
 fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (String) -> Unit) {
@@ -220,23 +223,19 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
     Surface(color = band, contentColor = onBand, modifier = Modifier.fillMaxHeight()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 8.dp)) {
             Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "CIVILIGHT",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 3.sp),
-                    color = Cv.colors.markOnBand,
-                )
-                Text(copy.library, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
+                Text("Civilight", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
                 Spacer(Modifier.padding(top = 4.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
             }
-            PanelItem(Icons.Outlined.Home, copy.library, selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
+            PanelItem(Icons.Outlined.HourglassEmpty, copy.home, selected = current == HomeKey) { nav { navigator.toHome() } }
+            PanelItem(Icons.Outlined.AutoStories, copy.library, selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
             PanelItem(Icons.Outlined.StarOutline, copy.favorites, selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
-                nav { navigator.toLibrary(); navigator.go(FavoritesKey) }
+                nav { navigator.toHome(); navigator.go(FavoritesKey) }
             }
             PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, copy.notes, selected = current == NotesKey) {
-                nav { navigator.toLibrary(); navigator.go(NotesKey) }
+                nav { navigator.toHome(); navigator.go(NotesKey) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
-            PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toLibrary(); navigator.go(HiddenKey) } }
+            PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
             Spacer(Modifier.weight(1f))
             PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
         }

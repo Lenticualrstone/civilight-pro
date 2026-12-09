@@ -5,7 +5,14 @@ import app.civilight.pro.core.navigation.Destination
 import app.civilight.pro.core.navigation.ProjectKey
 import kotlinx.serialization.Serializable
 
-/** 서재(앱 첫 화면): 이어 쓰기 · 프로젝트 목록 · 진행 중 | 보관. */
+/**
+ * 홈(앱 첫 화면 · 쌓인 화면의 맨 아래, 탐정 시안 홈 · 용어에 따라 「홈」 · 「사무소」):
+ * 먹 무대 위 모래시계(또는 현상 액자)를 좌우로 넘겨 즐겨찾기 프로젝트를 고르고 「열기」로 개요.
+ */
+@Serializable
+data object HomeKey : NavKey
+
+/** 서재(관리 화면): 이어 쓰기 · 프로젝트 목록 · 진행 중 | 보관. */
 @Serializable
 data object LibraryKey : NavKey
 
@@ -38,6 +45,12 @@ data object HiddenKey : NavKey
 /** 프로젝트 설정: 이름 · 소개, 표지, 분류, 즐겨찾기, 내보내기, 가리기, 보관, 지우기. */
 @Serializable
 data class ProjectSettingsKey(override val projectId: String) : ProjectKey {
+    override val destination get() = Destination.Overview
+}
+
+/** 프로젝트 설정 › 표지 › 모래시계 색: 프리셋 넷 + 네 칸(시계 · 유리 · 액체 · 광원) 직접 고르기. */
+@Serializable
+data class HourglassColorsKey(override val projectId: String) : ProjectKey {
     override val destination get() = Destination.Overview
 }
 

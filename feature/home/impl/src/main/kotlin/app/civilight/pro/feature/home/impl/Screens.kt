@@ -7,7 +7,13 @@ import app.civilight.pro.feature.home.api.OverviewKey
 
 // 앱 껍데기(Root.kt)가 부르는 공개 화면. 이름과 매개변수는 바꾸지 않는다. 내용은 같은 패키지의 다른 파일에 있다.
 
-/** 서재: 앱 첫 화면. 이어 쓰기 · 진행 중 | 보관 · 프로젝트 목록 · 새 프로젝트 · 파일 열기. */
+/** 홈(앱 첫 화면): 먹 무대 위 모래시계 · 현상 액자를 넘겨 즐겨찾기 프로젝트를 고르고 「열기」. 길게 누르면 홈 정리. */
+@Composable fun HomeScreen() = HomeContent()
+
+/** 프로젝트 설정 › 표지 › 모래시계 색. */
+@Composable fun HourglassColorsScreen(key: app.civilight.pro.feature.home.api.HourglassColorsKey) = HourglassColorsContent(key)
+
+/** 서재(관리 화면): 이어 쓰기 · 진행 중 | 보관 · 프로젝트 목록 · 새 프로젝트 · 파일 열기. */
 @Composable fun LibraryScreen() = LibraryContent()
 
 /** 개요: 프로젝트 홈 = 문서 목차(제목 · 소개 · 이어 쓰기 · 찾기 · 분류 목록 · 새 문서). */

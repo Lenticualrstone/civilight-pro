@@ -105,8 +105,12 @@ import kotlinx.coroutines.launch
 internal fun openProject(app: AppContainer, nav: Navigator, projectId: String, chapterId: String? = null) {
     app.settings.setLastProject(projectId)
     val store = app.projects.open(projectId)
-    // 화면이 바뀌어도 끊기지 않게 앱 범위에서.
-    app.scope.launch { store.awaitLoaded(); store.markOpened() }
+    // 화면이 바뀌어도 끊기지 않게 앱 범위에서. 0.3 프로젝트면 표지 사진에서 모래시계 색을 한 번 뽑아 둔다.
+    app.scope.launch {
+        store.awaitLoaded()
+        store.markOpened()
+        store.meta.value?.let { runCatching { ensureHourglassPhoto(app, it) } }
+    }
     nav.go(OverviewKey(projectId))
     if (chapterId != null) nav.go(ChapterKey(projectId, chapterId))
 }
@@ -152,8 +156,8 @@ internal fun LibraryContent() {
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(400); settled = true }
 
-    // 즐겨찾기한 것이 책장 맨 앞(시안 12).
-    val active = projects.filter { !it.archived }.sortedByDescending { it.favorite }
+    // 즐겨찾기한 것이 책장 맨 앞(시안 12) — 차례는 홈 순서(홈 정리)와 같다.
+    val active = favoritesFirst(projects.filter { !it.archived }, settings)
     val archived = projects.filter { it.archived }
     val recent = active.maxByOrNull { it.openedAt }
 
@@ -476,7 +480,7 @@ private fun ProjectMenu(
 // ─────────────────────────── 새 프로젝트 시트 ───────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, logline: String) -> Unit) {
+internal fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, logline: String) -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable { mutableStateOf("") }
     var logline by rememberSaveable { mutableStateOf("") }
