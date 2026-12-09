@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingOpen = intent.viewUri()
+        debugEffectsKnobs(intent)
         val container = (application as CivilightApp).container
         reconcileAppIcon(container)
         // 처음 만들 때만(회전 등으로 다시 만들 때 같은 공유를 두 번 받지 않게).
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        debugEffectsKnobs(intent)
         intent.viewUri()?.let { pendingOpen = it }
         receiveShare(intent, (application as CivilightApp).container)
     }
@@ -103,4 +105,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent?.viewUri(): Uri? = this?.takeIf { it.action == Intent.ACTION_VIEW }?.data
+
+    /** 디버그 빌드만: `am start --ef civScale 1.0 --es civQ4 "56,-1,-1,-1"`로 연출 비용을 실기기에서 바꿔 잰다. */
+    private fun debugEffectsKnobs(intent: Intent) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        if (intent.hasExtra("civScale")) app.civilight.pro.core.effects.EffectsDebug.scaleOverride.value = intent.getFloatExtra("civScale", 0f).takeIf { it > 0f }
+        if (intent.hasExtra("civAuto")) app.civilight.pro.core.effects.EffectsDebug.autoDowngrade.value = intent.getBooleanExtra("civAuto", true)
+        intent.getStringExtra("civQ4")?.let { v ->
+            app.civilight.pro.core.effects.EffectsDebug.q4Override.value = if (v == "off") null else v.split(',').map { it.trim().toFloat() }.toFloatArray()
+        }
+    }
 }

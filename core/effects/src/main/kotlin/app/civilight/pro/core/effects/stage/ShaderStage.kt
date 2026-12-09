@@ -128,6 +128,7 @@ internal const val MAX_STAGE_DENSITY = 2f
  * 0.4.0.0은 원본 웹 시안 식(밀도 1.5 상한 × .85, 16만 px)을 그대로 써서 폴드 커버 전체 화면이 화면 해상도의 1/4 폭으로 그려졌다(흐림 · 계단).
  */
 internal fun stageScale(density: Float, wDp: Float, hDp: Float, budget: Float, res: Float): Float {
+    app.civilight.pro.core.effects.EffectsDebug.scaleOverride.value?.let { return it }
     var s = min(density, MAX_STAGE_DENSITY) * sqrt(res)
     if (budget > 0f) s = min(s, sqrt(budget / max(1f, wDp * hDp)))
     return s

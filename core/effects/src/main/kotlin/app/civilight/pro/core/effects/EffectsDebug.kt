@@ -19,6 +19,10 @@ object EffectsDebug {
     val compileResults = mutableStateMapOf<String, String?>()
     /** 셰이더 이름 → 첫 컴파일에 걸린 ms. */
     val compileMs = mutableStateMapOf<String, Long>()
+    /** 디버그(실기기 측정): 오프스크린 밀도(px/dp)를 이 값으로 고정. null이면 끔. */
+    val scaleOverride = mutableStateOf<Float?>(null)
+    /** 디버그(실기기 측정): uQ4 덮어쓰기(걸음 · 유리 안 걷기 · 바닥 되비침 · 먼지). 음수 칸은 그대로 둠. */
+    val q4Override = mutableStateOf<FloatArray?>(null)
     /** 무대 이름 → 마지막 오프스크린 크기(px). */
     val stagePixels = mutableStateMapOf<String, String>()
 }
