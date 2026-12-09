@@ -424,7 +424,8 @@ class ProjectStore internal constructor(
     fun isBlankNote(id: String): Boolean {
         val p = page(id) ?: return false
         return p.footnotes.all { it.body.isBlank() } && p.blocks.all { b ->
-            b.text.isBlank() && b.image == null && b.target == null
+            // 색상 시안지는 글이 없어도 색 · 이름이 있으면 남긴다.
+            b.text.isBlank() && b.image == null && b.target == null && b.color == null && b.title.isNullOrBlank()
         }
     }
 

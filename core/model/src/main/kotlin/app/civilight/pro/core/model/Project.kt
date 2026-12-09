@@ -28,6 +28,52 @@ data class ProjectMeta(
      * null = 아직 묻지 않음(물을 것이 없으면 묻지 않는다).
      */
     val eventMergeAsked: Boolean? = null,
+    /**
+     * 「인물 대표색 보이기」(프로젝트 설정, 처음 꺼짐 · 시안 19). 켜면 인물 문서의 대표색([WikiPage.accent])을
+     * 원고 프로필 테 · 입력란 화자 원 · 화자 목록 · 노드 점에 쓴다.
+     */
+    val showAccent: Boolean = false,
+    /** 홈 모래시계 색(프로젝트 설정 › 표지 › 모래시계 색). null = 처음 값(프리셋 ① · 네 칸 모두 자동). */
+    val hourglass: HourglassColors? = null,
+)
+
+/**
+ * 모래시계 색(탐정 시안 8–9판). 네 칸 = 시계(금속) · 유리 · 액체 · 광원.
+ * 칸마다 null = 자동(고른 프리셋이 정함), 값 = 직접 고른 색(ARGB, 파일에는 `"#RRGGBB"`).
+ * 실제 네 색은 [HourglassPresets.resolve]로 얻는다.
+ */
+@Serializable
+data class HourglassColors(
+    /** 고른 프리셋 번호 0–3: ① 한 빛 · ② 여러 빛 · ③ 짙은 유리 · ④ 짙은 시계. 범위 밖이면 0으로 본다. */
+    val preset: Int = 0,
+    /**
+     * 표지 사진에서 뽑아 둔 색(사진을 바꿔도 「그대로 두기」면 옛 색 유지 → 그래서 저장한다).
+     * null = 아직 뽑지 않았거나 사진이 없음 → 표지 색 하나로 ①③④.
+     */
+    val photo: PhotoColors? = null,
+    @Serializable(with = HexColorSerializer::class) val metal: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val glass: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val liquid: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val light: Long? = null,
+) {
+    /** 직접 바꾼 칸이 있는지(고른 견본의 「바뀜」 점 · 「프리셋으로 되돌리기」). */
+    val customized: Boolean get() = metal != null || glass != null || liquid != null || light != null
+
+    /** 「프리셋으로 되돌리기」 = 직접 색만 비운다. */
+    fun clearCustom(): HourglassColors = copy(metal = null, glass = null, liquid = null, light = null)
+}
+
+/**
+ * 표지 사진에서 뽑은 색(androidx.palette). [source] = 원천 색(Vibrant, 없으면 Muted, 없으면 가장 많은 색).
+ * 나머지 넷은 ② 여러 빛이 칸마다 쓰는 갈래 — 사진에 그 갈래가 없으면 null(그 칸은 원천 색으로 채움).
+ */
+@Serializable
+data class PhotoColors(
+    @Serializable(with = HexColorSerializer::class) val source: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val darkVibrant: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val muted: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val vibrant: Long? = null,
+    @Serializable(with = HexColorSerializer::class) val lightVibrant: Long? = null,
 )
 
 /**
@@ -73,6 +119,9 @@ data class Category(
 
         /** 조사 노트의 메모(프로젝트 밖 노트 저장소에서만 쓴다). */
         const val Note = "note"
+
+        /** 대표색([WikiPage.accent])을 정할 수 있는 분류. */
+        val AccentKinds = setOf(Character, Nation, Faction)
 
         val Defaults = listOf(
             Category(Character, "인물", CategoryIcon.Person, builtin = true),
@@ -128,7 +177,20 @@ data class WikiPage(
     val order: Int? = null,
     /** 조사 노트의 메모: 프로젝트로 보낸 기록(복사). 위키 문서에서는 null. */
     val sentTo: SentTo? = null,
-)
+    /**
+     * 대표색(퍼스널 컬러, 시안 19): 이 문서의 색상 시안지 블록 id. 값이 아니라 블록을 가리켜 색을 고치면 따라간다.
+     * 인물 · 국가 · 세력 문서에서만 쓴다([Category.AccentKinds]). 블록이 지워지면 [accentColor]가 null.
+     */
+    val accent: String? = null,
+) {
+    /** 대표색 값: [accent]가 가리키는 시안지 블록의 색. 블록이 없거나 시안지가 아니거나 색이 없으면 null. */
+    val accentColor: Long?
+        get() {
+            val id = accent ?: return null
+            val b = blocks.firstOrNull { it.id == id } ?: return null
+            return if (b.type == PageBlock.Swatch) b.color else null
+        }
+}
 
 /**
  * 사건의 때(시안 16). 달 · 일 · 끝 연도 · 사용자 달력은 없다.
@@ -159,7 +221,7 @@ data class SentTo(
 @Serializable
 data class PageBlock(
     val id: String,
-    /** [Paragraph] · [Section] · [Subsection] · [Quote] · [Callout] · [Image] · [Node] · [Link]. 모르는 값은 문단으로 본다. */
+    /** [Paragraph] · [Section] · [Subsection] · [Quote] · [Callout] · [Image] · [Node] · [Link] · [Swatch]. 모르는 값은 문단으로 본다. */
     val type: String = Paragraph,
     val text: String = "",
     /** 섹션 제목 · 콜아웃: 읽을 때 접어 둠. */
@@ -176,6 +238,8 @@ data class PageBlock(
     val scope: String? = null,
     /** 노드 창: [ScopeNode]면 노드 id, [ScopeView]면 `x,y,zoom`. 링크 줄: 주소. */
     val target: String? = null,
+    /** 색상 시안지: 색(ARGB, 파일에는 `"#RRGGBB"`). 못 읽는 값은 null. */
+    @Serializable(with = HexColorSerializer::class) val color: Long? = null,
 ) {
     companion object {
         const val Paragraph = "paragraph"
@@ -187,7 +251,12 @@ data class PageBlock(
         const val Node = "node"
         /** 링크 줄(조사 노트 메모만): [target] = 주소, [text] = 보일 이름(없으면 주소). 붙여 넣은 주소 · 공유로 받은 링크. */
         const val Link = "link"
-        val Types = listOf(Paragraph, Section, Subsection, Quote, Callout, Image, Node, Link)
+        /**
+         * 색상 시안지(시안 19, 형식 4): [color] = 색, [title] = 색 이름, [text] = 한 줄 메모(링크 · 서식 가능).
+         * 색 하나 = 블록 하나. 옛 앱(형식 3까지)은 모르는 종류라 [text](메모)만 문단으로 보인다.
+         */
+        const val Swatch = "swatch"
+        val Types = listOf(Paragraph, Section, Subsection, Quote, Callout, Image, Node, Link, Swatch)
         /** 글을 쓰는 블록(바꾸기로 서로 바꿀 수 있는 것). */
         val TextTypes = listOf(Paragraph, Section, Subsection, Quote, Callout)
 
