@@ -179,12 +179,8 @@ private fun BlockBody(block: Block, speakerName: String?, resolveLink: (String) 
             SpeakerAvatar(block.speaker, speakerName, size = 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(speakerName ?: NoName, style = MaterialTheme.typography.labelLarge, color = if (speakerName == null) cs.onSurfaceVariant else cs.onSurface)
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cs.surfaceContainer)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                ) { Text(text, style = ScriptText.dialogue, color = cs.onSurface) }
+                // 확정 시안 2 · 브리프 5절: 대사는 말풍선 없이 맨 텍스트(프로필 + 이름 + 글).
+                Text(text, style = ScriptText.dialogue, color = cs.onSurface)
             }
         }
         BlockType.Direction -> Box(
