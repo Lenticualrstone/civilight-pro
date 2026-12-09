@@ -24,12 +24,16 @@ internal class HourglassSim {
     var nudgeAt = -1.0
 
     fun build(
-        f: Lq3Frame, now: Double, wDp: Float, hDp: Float,
+        f: Lq3Frame, nowIn: Double, wDp: Float, hDp: Float,
         colors: HourglassColors, lit: Float, tiltX: Float, tiltY: Float,
         quality: EffectQuality, rm: Boolean, areaFraction: Float, areaCenter: Float, sizeScale: Float,
         flip: Float = 0f, open: FloatArray? = null, cardScale: Float = .64f,
     ) {
         // flip: 녹아 다시 굳음 0(모래시계) → 1(현상 액자 면). open: 홈 「열기」 녹음 [m, sp, dv, cut, amp, ph, rp, 곧게 서기 0‥1]
+        // 디버그: 시각 고정(전후 그림 비교) — 모래 위상 = 고정 시각 % 주기
+        val fixed = app.civilight.pro.core.effects.EffectsDebug.fixedClockMs.value
+        val now = fixed ?: nowIn
+        if (fixed != null) { t0 = 0.0; hold = null }
         if (t0.isNaN()) t0 = now - 2400
         f.clear()
         val W = wDp; val H = hDp; val Wa = W * areaFraction; val off = W * (areaCenter - .5f)

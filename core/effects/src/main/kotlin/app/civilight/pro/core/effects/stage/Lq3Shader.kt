@@ -19,6 +19,14 @@ package app.civilight.pro.core.effects.stage
  * - 9판 보충에서 뺀 것(금 먼지 · 반짝임 · 꼭짓점 별 글린트 · 가로 렌즈 줄기 · 광원 가운데 네 갈래 별)은 옮기지 않았다.
  * - 「녹아 다시 굳음」(uMl · uMs) · 「홈 열기 녹음」(uOp · uOq)은 9판 보충 3 확정 시안 그대로. 열기 카메라 내려봄은 Kotlin(Lq3Frame)에서 계산.
  * - 2D 부품은 원(3) · 선분(4)만 — 모래시계 속 액체 · 줄기 · 방울. 아틀라스 모양은 쓰지 않는다.
+ *
+ * 디버그 색(uDbg, 디버그 빌드 `--ef civDbg N`) — 실기기 「우윳빛 유리 + 점무늬」 원인 가르기용. 해당 없는 화소는 원래 그림을 어둡게(×0.2).
+ * - 1 유리 뒤 2차 걷기 결과: 자홍 출발 즉시 맞힘(t = 0, 지금 식은 빗나감으로 처리) · 파랑 빗나감 · 청록 걸음 소진
+ *   · 빨강 유리를 2dp 안에서 맞힘(자기 맞힘 의심) · 회색 유리 뒷벽(정상) · 주황 / 초록 액체(가까움 / 멂) · 분홍 / 노랑 크롬(가까움 / 멂)
+ * - 2 벽 안 · 출구: 파랑 벽 안 출발점이 벽 밖 · 노랑 벽 안 걷기 소진 · 빨강 출구 전반사 · 초록 정상 굴절(밝기 = 1 − 안쪽 프레넬)
+ * - 3 NaN: 평소 그림, 톤 매핑 앞 색이 NaN이면 자홍 · 무한대면 청록 · 유리 중간값(법선 · 굴절 방향)이 NaN이면 주황
+ * - 4 1차 걸음 히트맵(밝기 = 걸음 / 상한, 소진 빨강) · 5 2차 걸음 히트맵(유리 화소)
+ * - 6 유리 투과분(뒤 · envT 포함, 톤 매핑) · 7 유리 겉 반사분 · 8 1차 법선(n·½+½) · 9 출구 법선 · 10 출구 방향의 envT 그대로
  */
 internal const val LQ3_AGSL = """
 uniform float2 uRes; uniform float uScale; uniform float uT; uniform float uIr; uniform float uGold;
@@ -38,8 +46,13 @@ uniform float4 uCs;      // cos/sin(uCam.x), cos/sin(uCam.y)
 uniform float2 uGr;      // cos/sin(uGl.y)
 uniform float3 uRO; uniform float3 uUU; uniform float3 uVV; uniform float3 uWW;
 uniform float3 uLC; uniform float3 uLAw; uniform float3 uLBw; uniform float2 uLCs;
+uniform float uDbg;      // 디버그 색 번호(0이면 끔) — 머리 주석의 표
 
 const float TAU=6.2831853;
+// 디버그 색에 쓰는 값(main 첫머리에서 0으로 둠). DG 유리 경로 · DH 2차 걷기(t, id) · DH0 2차가 출발 즉시 맞힘 · DX2 2차 걸음 소진
+// DTIR 출구 전반사 · DPO 벽 안 출발점이 벽 밖 · DWX 벽 안 걷기 소진 · DS1 · DS2 걸음 수 · DX1 1차 걸음 소진 · DNAN 중간값 NaN
+float DG,DH0,DX2,DTIR,DPO,DWX,DS1,DS2,DX1,DNAN,DSC,DXH,DFI;float2 DH;float3 DN1,DNE,DTR,DREF,DENV;
+float bad3(float3 v){return (v.x==v.x&&v.y==v.y&&v.z==v.z&&abs(v.x)<1e30&&abs(v.y)<1e30&&abs(v.z)<1e30)?0.:1.;}
 float h21(float2 p){return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}
 float3 TN(float3 c){if(uHue.w<=0.)return c;float l=dot(c,float3(.299,.587,.114));return mix(c,uHue.rgb*l,uHue.w);}
 float3 TL(float3 c){if(uLq.w<=0.)return TN(c);float l=dot(c,float3(.299,.587,.114));return mix(c,uLq.rgb*l,uLq.w);}
@@ -187,7 +200,7 @@ float2 march(float3 ro,float3 rd,float tm){
     r.x=max(r.x,max(max(lo.x,lo.y),lo.z));r.y=min(r.y,min(min(hi.x,hi.y),hi.z));}
   if(r.x>=r.y)return float2(-1.,0.);
   float t=r.x;
-  for(int i=0;i<100;i++){if(float(i)>=uQ4.x)break;float2 h=map3(ro+rd*t);if(h.x<.0007+.0009*t)return float2(t,h.y);t+=h.x*.72;if(t>r.y)break;}
+  for(int i=0;i<100;i++){if(float(i)>=uQ4.x){DXH=1.;break;}float2 h=map3(ro+rd*t);DSC+=1.;if(h.x<.0007+.0009*t)return float2(t,h.y);t+=h.x*.72;if(t>r.y)break;}
   return float2(-1.,0.);}
 // 스튜디오 환경(소프트박스 · 띠 조명 · 점광)
 float sbox(float3 r,float3 dir,float2 sz,float sf){float d=dot(r,dir);if(d<=0.)return 0.;float3 rp=r/d;
@@ -239,15 +252,17 @@ float3 glass(float3 p,float3 rd,float3 n){
   float3 ri=refract(rd,n,1./1.5);
   float3 pi=p-n*(1.2/uKK);float ti=0.;
   float3 pe;float3 ne;
-  if(uQ4.y>.5){for(int i=0;i<40;i++){float g=-gl3(pi+ri*ti);if(g<.0004&&ti>.3/uKK)break;ti+=max(g*.9,.3/uKK);}
+  if(uDbg>0.)DPO=gl3(pi)>0.?1.:0.;
+  if(uQ4.y>.5){DWX=1.;for(int i=0;i<40;i++){float g=-gl3(pi+ri*ti);if(g<.0004&&ti>.3/uKK){DWX=0.;break;}ti+=max(g*.9,.3/uKK);}
     pe=pi+ri*ti;ne=nrmG(pe);}
   else{ti=(uGl.z*.048/uKK)/max(dot(ri,-n),.35);pe=pi+ri*ti;ne=-n;}
   float3 ab=exp(-float3(1.6,.95,.5)*ti*uKK*.03);
-  float3 o=refract(ri,-ne,1.5);float tir=dot(o,o)<.5?1.:0.;if(tir>.5)o=reflect(ri,-ne);
+  float3 o=refract(ri,-ne,1.5);float tir=dot(o,o)<.5?1.:0.;if(tir>.5)o=reflect(ri,-ne);DTIR=tir;DNE=ne;
   float3 oR=refract(ri,-ne,1.47),oB=refract(ri,-ne,1.535);
   if(dot(oR,oR)<.5)oR=o;if(dot(oB,oB)<.5)oB=o;
   float3 tr;float hitL=0.;
-  float3 p2=pe+o*(1./uKK);float2 h=march(p2,o,9.);if(h.x>0.&&h.y<.5)hitL=1.;
+  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float2 h=march(p2,o,9.);if(h.x>0.&&h.y<.5)hitL=1.;
+  DG=1.;DH=h;DH0=h.x==0.?1.:0.;DS2=DSC;DX2=DXH;DENV=envT(o);if(uDbg>0.)DNAN=max(DNAN,bad3(n)+bad3(ri)+bad3(o)+bad3(ne));
   if(h.x>0.){float3 q=p2+o*h.x;float3 n2=nrm(q);
     if(h.y<.5)tr=liqE(q,o,n2);else if(h.y>1.5)tr=chrome(q,o,n2);
     else{float c2=clamp(dot(n2,-o),0.,1.);float F2=.04+.96*pow(1.-c2,5.);float3 r3=refract(o,n2,1./1.5);
@@ -255,8 +270,8 @@ float3 glass(float3 p,float3 rd,float3 n){
       tr=env(reflect(o,n2))*F2+(1.-F2)*float3(envT(r3+(oR-o)*1.6).r,envT(r3).g,envT(r3+(oB-o)*1.6).b)*mix(float3(.82,.9,1.),float3(.9),uNM);}
   }else tr=float3(envT(oR).r,envT(o).g,envT(oB).b);
   float ci=clamp(dot(ne,ri),0.,1.);float Fi=.04+.96*pow(1.-ci,5.);
-  tr=mix(tr,envT(reflect(ri,-ne))*mix(float3(.85,.92,1.),float3(.9),uNM),max(tir,Fi*.7));
-  col+=mix(float3(.55,.74,1.),float3(.74),uNM)*uCam.w*pow(1.-ct,4.)*.3;
+  tr=mix(tr,envT(reflect(ri,-ne))*mix(float3(.85,.92,1.),float3(.9),uNM),max(tir,Fi*.7));DFI=Fi;
+  col+=mix(float3(.55,.74,1.),float3(.74),uNM)*uCam.w*pow(1.-ct,4.)*.3;DREF=col;DTR=(1.-Fr)*tr*ab;
   if(uNM>.5){float3 gq=GLQ(PX(OBJ(p)));float pl=smoothstep(uGl.z*.86,uGl.z*.9,abs(gq.y));   // 판 = 시계 색, 유리 몸 = 유리 색
     float3 mt=mix(uGt.w>0.?uGt.rgb*(1.+.5*uFoc.y):float3(1.),uMt.rgb*(1.+.7*uFoc.x),pl);
     return col*mt+(1.-Fr)*tr*ab*mix(mt,mix(float3(1.),mt,.6),hitL*(1.-pl));}
@@ -305,6 +320,31 @@ float3 dust(float3 col,float3 ro,float3 rd,float th){
     col=mix(col,c,a*uDust.x);
   }
   return col;}
+// 디버그 색(uDbg). 표는 머리 주석. 바탕(해당 없는 화소)은 원래 그림을 어둡게. 음수를 돌려주면 평소 그림으로 계속.
+float3 tm(float3 c){return pow(aces(c*1.05),float3(1./2.2));}
+float3 dbg(float3 col,float2 hm){
+  float m=floor(uDbg+.5);float3 bk=tm(col)*.2;
+  if(m==1.){if(DG<.5)return bk;
+    if(DH0>.5)return float3(1.,0.,1.);                         // 출발 즉시 맞힘(t = 0) — 지금 코드는 빗나감으로 처리
+    if(DH.x<0.)return DX2>.5?float3(0.,1.,1.):float3(0.,.3,1.); // 걸음 소진 청록 · 진짜 빗나감 파랑
+    bool nr=DH.x*uKK<2.;                                       // 2dp 안의 가까운 맞힘
+    if(DH.y>.5&&DH.y<1.5)return nr?float3(1.,0.,0.):float3(.45);// 유리: 가까우면 빨강(자기 맞힘 의심) · 멀면 회색(뒷벽)
+    if(DH.y<.5)return nr?float3(1.,.5,0.):float3(0.,1.,.2);    // 액체: 가까우면 주황 · 멀면 초록
+    return nr?float3(1.,.4,.7):float3(1.,.85,0.);}             // 크롬(실 · 조각): 가까우면 분홍 · 멀면 노랑
+  if(m==2.){if(DG<.5)return bk;
+    if(DPO>.5)return float3(0.,.3,1.);                         // 벽 안 출발점이 벽 밖
+    if(DWX>.5)return float3(1.,.85,0.);                        // 벽 안 걷기 40걸음 소진
+    if(DTIR>.5)return float3(1.,0.,0.);                        // 출구 전반사
+    return float3(0.,1.,.2)*(1.-DFI);}                         // 정상 굴절(밝기 = 1 − 안쪽 프레넬)
+  if(m==3.)return float3(-1.);                                // NaN 보기는 main 끝(톤 매핑 앞)에서
+  if(m==4.){if(DX1>.5)return float3(1.,0.,0.);return float3(DS1/max(uQ4.x,1.));}       // 1차 걸음 히트맵 · 소진 빨강
+  if(m==5.){if(DG<.5)return bk;if(DX2>.5)return float3(1.,0.,0.);return float3(DS2/max(uQ4.x,1.));}   // 2차 걸음
+  if(m==6.){if(DG<.5)return bk;return tm(DTR);}                // 유리 투과분(envT 포함)
+  if(m==7.){if(DG<.5)return bk;return tm(DREF);}               // 유리 겉 반사분
+  if(m==8.){if(hm.x<0.)return bk;return DN1*.5+.5;}            // 1차 법선
+  if(m==9.){if(DG<.5)return bk;return DNE*.5+.5;}              // 출구 법선
+  if(m==10.){if(DG<.5)return bk;return tm(DENV);}              // envT(출구 방향) 그대로
+  return float3(-1.);}
 half4 main(float2 fragCoord){
   float2 fc=float2(fragCoord.x,uRes.y-fragCoord.y);
   float2 uv=(fc-.5*uRes-float2(uOffPx,0.))/uNr;
@@ -312,11 +352,13 @@ half4 main(float2 fragCoord){
   float3 rd=normalize(uv.x*uUU+uv.y*uVV+2.05*uWW);
   float3 bg=uBg*(1.1-.5*dot(uv,uv))+float3(.5,.68,1.)*uCam.w*.035*exp(-dot(uv,uv)*6.);
   float3 col=bg;
-  float2 hm=march(ro,rd,12.);
+  DG=0.;DH0=0.;DX2=0.;DTIR=0.;DPO=0.;DWX=0.;DS2=0.;DNAN=0.;DFI=0.;DH=float2(-1.,0.);DN1=float3(0.);DNE=float3(0.);DTR=float3(0.);DREF=float3(0.);DENV=float3(0.);
+  DSC=0.;DXH=0.;
+  float2 hm=march(ro,rd,12.);DS1=DSC;DX1=DXH;
   float tp=-1.;
   if(uCam.z>0.){float fy=(uCC.y-uCam.z)/uKK;tp=rd.y<0.?(fy-ro.y)/rd.y:-1.;}
   float th=-1.;
-  if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p);
+  if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p);DN1=n;
     col=hm.y<.5?liqE(p,rd,n):hm.y>1.5?chrome(p,rd,n):glass(p,rd,n);th=hm.y<.5||hm.y>1.5?hm.x:-1.;
     float cw=uMl.w>0.&&hm.y>.5&&hm.y<1.5?smoothstep(.06,.6,uMl.x)*(1.-smoothstep(.0,.7,uMl.z)):0.;
     if(uOp.w>0.&&hm.y>.5&&hm.y<1.5){float2 lg=opLG(PX(OBJ(p)));cw=mix(cw,lg.y<lg.x+2.?1.:smoothstep(.1,.7,uOp.x),uOp.w);}   // 열기: 줄기 · 웅덩이 · 막은 늘 액체 은, 몸은 천천히 유리 → 은
@@ -343,6 +385,7 @@ half4 main(float2 fragCoord){
     fcol*=1.-.75*exp(-dot(qq,qq)*4.5);
     col=mix(bg,fcol,exp(-max(tp-5.6,0.)*.9)*(uOp.w>0.?smoothstep(.05,.4,uOp.x)*uOp.w:1.));   // 열기: 받침 면이 녹기와 함께 옅게 나타남
   }
+  if(uDbg>0.){float3 dc=dbg(col,hm);if(dc.x>=0.)return half4(half3(dc),1.);}
   col+=orbit(ro,rd,th);
   col=dust(col,ro,rd,th);
   if(uLt.x>0.){
@@ -358,6 +401,10 @@ half4 main(float2 fragCoord){
   }
   col*=1.-.42*dot(uv,uv)*(1.-uOp.z);   // 열기: 막이 화면을 덮으면 모서리 비네트 없음
   if(uHue.w>0.){float lm=dot(col,float3(.299,.587,.114));col=mix(col,float3(lm)*float3(.97,.98,1.),(1.-uLt.x)*.85);}   // 빛이 꺼지면 유리까지 은회색으로
+  if(uDbg>2.5&&uDbg<3.5){
+    if(!(col.x==col.x&&col.y==col.y&&col.z==col.z))return half4(1.,0.,1.,1.);   // 색이 NaN
+    if(!(abs(col.x)<1e30&&abs(col.y)<1e30&&abs(col.z)<1e30))return half4(0.,1.,1.,1.);   // 색이 무한대
+    if(DNAN>.5)return half4(1.,.5,0.,1.);}                     // 유리 중간값(법선 · 굴절 방향)이 NaN
   col=aces(col*1.05);
   col=pow(col,float3(1./2.2));
   col+=(h21(fc+fract(uT))-.5)/255.;

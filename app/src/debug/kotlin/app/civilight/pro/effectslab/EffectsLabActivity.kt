@@ -56,6 +56,10 @@ class EffectsLabActivity : ComponentActivity() {
         if (intent.hasExtra("freeze")) EffectsDebug.freezeProgress.value = intent.getFloatExtra("freeze", 0f)
         if (intent.getBooleanExtra("noauto", false)) EffectsDebug.autoDowngrade.value = false
         if (intent.getBooleanExtra("breakshader", false)) EffectsDebug.forceShaderFailure.value = true
+        // 3D 무대 디버그(메인 앱 손잡이와 같은 이름): 디버그 색 · 시각 고정 · 밀도
+        if (intent.hasExtra("civDbg")) EffectsDebug.shaderDebug.value = intent.getFloatExtra("civDbg", 0f)
+        if (intent.hasExtra("civClock")) EffectsDebug.fixedClockMs.value = intent.getFloatExtra("civClock", -1f).takeIf { it >= 0f }?.toDouble()
+        if (intent.hasExtra("civScale")) EffectsDebug.scaleOverride.value = intent.getFloatExtra("civScale", 0f).takeIf { it > 0f }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var page by rememberSaveable { mutableStateOf(start) }

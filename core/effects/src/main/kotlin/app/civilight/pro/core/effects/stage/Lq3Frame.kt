@@ -87,6 +87,7 @@ internal class Lq3Frame {
         val qo = app.civilight.pro.core.effects.EffectsDebug.q4Override.value
         s.setFloatUniform("uQ4", if (qo == null) q4 else FloatArray(4) { if (qo[it] >= 0f) qo[it] else q4[it] })
         s.setFloatUniform("uDust", dust)
+        s.setFloatUniform("uDbg", app.civilight.pro.core.effects.EffectsDebug.shaderDebug.value)
         s.setFloatUniform("uMl", ml); s.setFloatUniform("uMs", ms); s.setFloatUniform("uOp", op); s.setFloatUniform("uOq", oq)
         s.setFloatUniform("uLt", light); s.setFloatUniform("uLA", la); s.setFloatUniform("uLB", lb)
         s.setFloatUniform("uHue", hue); s.setFloatUniform("uMt", mt); s.setFloatUniform("uGt", gt); s.setFloatUniform("uLq", lq); s.setFloatUniform("uFoc", foc)
