@@ -150,6 +150,14 @@ internal fun OverviewContent(key: OverviewKey) {
         if (key.focusSearch && loaded) { delay(150); runCatching { searchFocus.requestFocus() } }
     }
 
+    // 홈에서 녹음으로 연 이 개요에서 뒤로: 돌아오기 녹음(덮은 순간 홈으로, 다시 굳어 무대). 다른 길로 왔으면 평소대로.
+    // 개요 안쪽 BackHandler(찾기 등)가 뒤에 등록되어 먼저 받는다. 예측 뒤로 가기 대신 이 녹음이 돌아오기 모양이다.
+    val homeOpen = LocalHomeOpen.current
+    androidx.activity.compose.BackHandler(enabled = homeOpen != null && (homeOpen.opening || homeOpen.canClose(key))) {
+        val t = homeOpen ?: return@BackHandler
+        if (t.opening) t.hurry() else t.close { nav.back() }
+    }
+
     // 홈 끝 칸에서 막 만든 프로젝트: 서재에만 들어갔다고 한 번 알린다(즐겨찾기를 켜면 홈에 뜬다).
     val container = LocalAppContainer.current
     LaunchedEffect(key.projectId) {

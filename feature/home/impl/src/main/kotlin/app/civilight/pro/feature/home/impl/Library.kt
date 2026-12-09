@@ -102,7 +102,7 @@ import kotlinx.coroutines.launch
  * 프로젝트를 연다: 최근에 연 것으로 표시하고 개요로. [chapterId]가 있으면 개요 위에 그 장을 쌓는다
  * (뒤로 가면 개요에 닿는다).
  */
-internal fun openProject(app: AppContainer, nav: Navigator, projectId: String, chapterId: String? = null) {
+internal fun openProject(app: AppContainer, nav: Navigator, projectId: String, chapterId: String? = null): OverviewKey {
     app.settings.setLastProject(projectId)
     val store = app.projects.open(projectId)
     // 화면이 바뀌어도 끊기지 않게 앱 범위에서. 0.3 프로젝트면 표지 사진에서 모래시계 색을 한 번 뽑아 둔다.
@@ -111,8 +111,10 @@ internal fun openProject(app: AppContainer, nav: Navigator, projectId: String, c
         store.markOpened()
         store.meta.value?.let { runCatching { ensureHourglassPhoto(app, it) } }
     }
-    nav.go(OverviewKey(projectId))
+    val key = OverviewKey(projectId)
+    nav.go(key)
     if (chapterId != null) nav.go(ChapterKey(projectId, chapterId))
+    return key
 }
 
 /** 이어 쓸 장: 마지막 장이 살아 있으면 그것, 아니면 보관하지 않은 첫 장. */

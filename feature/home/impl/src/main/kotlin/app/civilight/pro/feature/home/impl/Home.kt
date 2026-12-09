@@ -117,6 +117,10 @@ import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.rememberReducedMotion
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.navigation3.runtime.NavKey
 import app.civilight.pro.core.effects.melt.HomeOpenMelt
 import app.civilight.pro.core.effects.melt.HomeOpenMeltState
 import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
@@ -168,35 +172,57 @@ private val EmphasizedDecelerate = androidx.compose.animation.core.CubicBezierEa
 private val StandardEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
- * 「열기」 녹음 전환(core:effects `HomeOpenMelt`): 무대가 한 덩이로 녹아 화면을 덮은 순간 개요로 가고, 개요 위에서 밀려 올라간다.
- * 오버레이는 홈 · 개요 위 가장 위층이라 앱 껍데기가 [HomeOpenHost]로 감싸고, 홈은 [LocalHomeOpen]으로 받는다.
- * 녹음은 전체 화면 무대(폰 · 「무대 안」 아님 · 펼친 화면 아님)에서 큰 연출이 켜져 있을 때만 — 나머지는 기본 화면 전환.
+ * 「열기」 녹음 전환(core:effects `HomeOpenMelt`): 무대가 녹아 화면을 덮은 순간 개요로 가고, 개요 위에서 밀려 올라간다.
+ * 무대 사각형([HomeOpenSnapshot.stage])을 넘겨서 「무대 안」 · 펼친 화면에서도 그 자리에서 녹기 시작해 화면 전체로 퍼진다.
+ * 오버레이는 홈 · 개요 위 가장 위층이라 앱 껍데기가 [HomeOpenHost]로 감싸고, 홈 · 개요는 [LocalHomeOpen]으로 받는다.
+ * 돌아오기(개요 → 홈, 1500ms): 홈에서 녹음으로 연 그 개요(같은 키 객체)에서 뒤로 갈 때만 — 덮은 순간 뒤로, 다시 굳어 무대가 된다.
+ * 큰 연출을 끄거나 동작 줄이기면 녹음 없이 기본 화면 전환.
  */
 @Stable
 internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
     private var pending: (() -> Unit)? = null
+    /** 녹음으로 연 개요 키(같은 객체일 때만 돌아오기 녹음) · 그때 무대 그림. */
+    private var openedKey: NavKey? = null
+    private var lastSnapshot: HomeOpenSnapshot? = null
 
     /** 녹는 중(홈 글자 · 단추를 흐리게, 다른 누르기는 「서두르기」). */
     val opening: Boolean get() = melt?.running == true
     val uiAlpha: Float get() = melt?.uiAlpha ?: 1f
 
-    /** [snapshot]이 null이면(녹음 안 쓰는 배치 · 큰 연출 끔) 바로 [go]. 녹는 동안 다시 누르면 남은 녹기를 서두른다. */
-    fun start(snapshot: HomeOpenSnapshot?, go: () -> Unit) {
+    /**
+     * [snapshot]이 null이면(큰 연출 끔 · 동작 줄이기) 바로 [go]. [go]는 연 개요 키를 돌려준다.
+     * 녹는 동안 다시 누르면 남은 녹기를 서두른다.
+     */
+    fun start(snapshot: HomeOpenSnapshot?, go: () -> NavKey) {
         val m = melt
         when {
-            m == null || snapshot == null -> go()
+            m == null || snapshot == null -> { openedKey = null; go() }
             m.running -> m.hurry()
-            else -> { pending = go; m.open(snapshot) }
+            else -> {
+                lastSnapshot = snapshot
+                pending = { openedKey = go() }
+                m.open(snapshot)
+            }
         }
+    }
+
+    /** 이 개요에서 뒤로 갈 때 돌아오기 녹음을 쓸지. */
+    fun canClose(key: NavKey): Boolean = melt != null && lastSnapshot != null && openedKey === key
+
+    /** 돌아오기: 덮은 순간 [back], 다시 굳으면 끝. */
+    fun close(back: () -> Unit) {
+        val m = melt ?: return back()
+        val snap = lastSnapshot ?: return back()
+        if (m.running) { m.hurry(); return }
+        openedKey = null
+        pending = back
+        m.close(snap)
     }
 
     /** 녹는 동안 화면을 누르면: 남은 녹기를 서두른다. */
     fun hurry() { if (opening) melt?.hurry() }
 
-    internal fun covered() {
-        if (melt?.isClosing == true) return
-        pending?.invoke(); pending = null
-    }
+    internal fun covered() { pending?.invoke(); pending = null }
 
     internal fun finished() { pending?.invoke(); pending = null }
 }
@@ -253,7 +279,8 @@ internal fun HomeContent() {
     val wide = chrome?.panelPermanent == true
     val fullScreen = wide || settings.homeLayout == HomeLayout.FullScreen
     // 녹음은 화면 전체가 무대일 때만(오버레이가 화면 전체에 같은 자리로 그리므로).
-    val melts = fullScreen && !wide && settings.bigEffects && !reducedSystem
+    // 녹음은 큰 연출이 켜져 있을 때만(무대 사각형을 넘기므로 전체 화면 · 「무대 안」 · 펼친 화면 모두).
+    val melts = settings.bigEffects && !reducedSystem
     var snapshot by remember { mutableStateOf<(ProjectMeta) -> HomeOpenSnapshot?>({ null }) }
     val open: (ProjectMeta) -> Unit = { m -> transition.start(if (melts) snapshot(m) else null) { openProject(app, nav, m.id) } }
     val openChapter: (ProjectMeta, String) -> Unit = { m, ch -> transition.start(null) { openProject(app, nav, m.id, ch) } }
@@ -370,13 +397,16 @@ private fun HomeStageScreen(
 
     // 「열기」 녹음이 시작할 때 무대를 그대로 넘겨 받을 수 있게 지금 그림을 알려 준다.
     val frameCover = if (settings.homeView == HomeView.Frame) rememberCoverImage(items.getOrNull(settled)) else null
+    // 무대가 그려진 사각형(앱 창 좌표 = 녹음 오버레이 좌표) · 배치.
+    val stageBox = remember { arrayOf<Rect?>(null) }
+    val stageLayout = remember { arrayOf(HourglassLayout.Cover) }
     val snap by rememberUpdatedState(
         HomeOpenSnapshot(
             view = if (settings.homeView == HomeView.Frame) HomeStageView.Frame else HomeStageView.Hourglass,
-            colors = colors, tilt = tilt, cover = frameCover, layout = HourglassLayout.Cover,
+            colors = colors, tilt = tilt, cover = frameCover, layout = stageLayout[0],
         ),
     )
-    LaunchedEffect(Unit) { onSnapshot { snap } }
+    LaunchedEffect(Unit) { onSnapshot { snap.copy(layout = stageLayout[0], stage = stageBox[0]) } }
 
     val label = { k: Int -> if (k < n) items[k].title else "새 ${copy.project}" }
     val a11y = Modifier.semantics {
@@ -392,8 +422,9 @@ private fun HomeStageScreen(
     }
 
     val stage: @Composable (Modifier, HourglassLayout) -> Unit = { mod, layout ->
+        stageLayout[0] = layout
         HomeStage(
-            modifier = mod,
+            modifier = mod.onGloballyPositioned { stageBox[0] = it.boundsInRoot() },
             view = settings.homeView,
             items = items,
             pos = if (reduced) settled.toFloat() else pos,
