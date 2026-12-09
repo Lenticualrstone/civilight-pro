@@ -53,7 +53,10 @@ const float TAU=6.2831853;
 // DTIR 출구 전반사 · DPO 벽 안 출발점이 벽 밖 · DWX 벽 안 걷기 소진 · DS1 · DS2 걸음 수 · DX1 1차 걸음 소진 · DNAN 중간값 NaN
 float DG,DH0,DX2,DTIR,DPO,DWX,DS1,DS2,DX1,DNAN,DSC,DXH,DFI;float2 DH;float3 DN1,DNE,DTR,DREF,DENV;
 float bad3(float3 v){return (v.x==v.x&&v.y==v.y&&v.z==v.z&&abs(v.x)<1e30&&abs(v.y)<1e30&&abs(v.z)<1e30)?0.:1.;}
-float h21(float2 p){return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}
+float h21(float2 p){return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}   // 작은 인자(부채꼴 · 먼지 번호)에만 — 큰 인자에선 sin 정밀도가 무너짐
+// 화면 디더용 사인 없는 해시 — Dave Hoskins 「Hash without Sine」(MIT) https://www.shadertoy.com/view/4djSRW
+// 화소 좌표(수천)를 sin에 넣지 않는다(기기마다 sin 범위 축소 정밀도가 달라 점무늬가 될 수 있음, AOSP 날씨 효과 bb2cb72 선례)
+float hd(float2 p){float3 q=fract(float3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float3 TN(float3 c){if(uHue.w<=0.)return c;float l=dot(c,float3(.299,.587,.114));return mix(c,uHue.rgb*l,uHue.w);}
 float3 TL(float3 c){if(uLq.w<=0.)return TN(c);float l=dot(c,float3(.299,.587,.114));return mix(c,uLq.rgb*l,uLq.w);}
 float3 OBJ(float3 p){
@@ -407,7 +410,7 @@ half4 main(float2 fragCoord){
     if(DNAN>.5)return half4(1.,.5,0.,1.);}                     // 유리 중간값(법선 · 굴절 방향)이 NaN
   col=aces(col*1.05);
   col=pow(col,float3(1./2.2));
-  col+=(h21(fc+fract(uT))-.5)/255.;
+  col+=(hd(fc+fract(uT))-.5)/255.;
   return half4(half3(col),1.);
 }
 """
