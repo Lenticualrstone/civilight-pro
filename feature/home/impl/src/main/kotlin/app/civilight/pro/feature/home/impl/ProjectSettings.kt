@@ -2,6 +2,7 @@ package app.civilight.pro.feature.home.impl
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -146,6 +149,15 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
                 SettingRow(Icons.Outlined.Edit, "이름 · 한 줄 소개", enabled = !readOnly) { renaming = true }
                 SettingRow(Icons.Outlined.Image, "표지", "넓은 16:9 → 선반 3:4 이어서", enabled = !readOnly) { cover = true }
                 SettingRow(Icons.Outlined.Category, "분류", "추가 · 이름 · 아이콘", enabled = !readOnly) { categories = true }
+                // 시안 19 8부 ③: 프로젝트마다 하나, 처음 꺼짐. 켜도 바뀌는 곳은 원고 프로필 테 · 입력란 화자 원 · 화자 목록 · 노드 점뿐.
+                SwitchRow(
+                    Icons.Outlined.Palette, "인물 대표색 보이기",
+                    copy.say(
+                        "${copy.manuscript} 프로필 테 · 화자 목록 · ${copy.nodes} 점에 문서의 대표색을 써요. 대표색은 인물 · 국가 · 세력 문서의 색상 시안지를 꾹 눌러 정해요.",
+                        "${copy.manuscript} 프로필 테 · 화자 목록 · ${copy.nodes} 점에 문서의 대표색을 쓴다. 대표색은 인물 · 국가 · 세력 문서의 색상 시안지를 꾹 눌러 정한다.",
+                    ),
+                    checked = m.showAccent, enabled = !readOnly,
+                ) { on -> scope.launch { store.updateMeta { it.copy(showAccent = on) } } }
                 SettingRow(
                     if (m.favorite) Icons.Filled.Star else Icons.Outlined.StarOutline, copy.favorites,
                     if (m.favorite) "켜짐 — 서재 책장 맨 앞" else "꺼짐", enabled = !readOnly && !m.archived,
@@ -248,6 +260,39 @@ private fun SettingRow(
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         if (chevron) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+    }
+    SettingsDivider()
+}
+
+/** 켜고 끄는 설정 한 줄: 네모 아이콘 · 이름 · 설명 · 스위치. 줄 전체를 눌러도 바뀐다. */
+@Composable
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    sub: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            Modifier.size(36.dp).background(cs.surfaceContainerHigh, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(18.dp), tint = if (enabled) cs.onSurface else cs.onSurfaceVariant) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp), color = if (enabled) cs.onSurface else cs.onSurfaceVariant)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
     SettingsDivider()
 }
