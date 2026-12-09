@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +67,7 @@ import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.feature.settings.api.AppIconKey
+import app.civilight.pro.feature.settings.api.EffectsKey
 import app.civilight.pro.feature.settings.api.TermsKey
 import kotlinx.coroutines.launch
 
@@ -189,6 +191,13 @@ internal fun SettingsContent() {
                         icon = Icons.Outlined.FormatQuote,
                         trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { nav.go(TermsKey) },
+                    )
+                    ListRow(
+                        title = "화면 효과",
+                        supporting = effectsSummary(settings, copy),
+                        icon = Icons.Outlined.Visibility,
+                        trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        onClick = { nav.go(EffectsKey) },
                     )
                     Hairline()
 

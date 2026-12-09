@@ -94,9 +94,11 @@ import app.civilight.pro.feature.scenario.impl.ChapterScreen
 import app.civilight.pro.feature.scenario.impl.ManuscriptScreen
 import app.civilight.pro.feature.settings.api.AppIconKey
 import app.civilight.pro.feature.settings.api.TermsKey
+import app.civilight.pro.feature.settings.api.EffectsKey
 import app.civilight.pro.feature.settings.api.SettingsKey
 import app.civilight.pro.feature.settings.impl.AppIconScreen
 import app.civilight.pro.feature.settings.impl.TermsScreen
+import app.civilight.pro.feature.settings.impl.EffectsScreen
 import app.civilight.pro.feature.settings.impl.SettingsScreen
 import app.civilight.pro.feature.wiki.api.PageKey
 import app.civilight.pro.feature.wiki.api.WikiKey
@@ -334,6 +336,7 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator) {
             entry<SettingsKey> { SettingsScreen() }
             entry<AppIconKey> { AppIconScreen() }
             entry<TermsKey> { TermsScreen() }
+            entry<EffectsKey> { EffectsScreen() }
         },
     )
 }

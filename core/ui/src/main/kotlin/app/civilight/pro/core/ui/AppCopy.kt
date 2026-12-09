@@ -33,6 +33,9 @@ class AppCopy(val terminology: Terminology = Terminology.Detective, val tone: Vo
     /** 조사 노트의 메모 한 장(저장 분류 이름은 그대로 「메모」). */
     val memo = if (std) "메모" else "단서"
 
+    /** 앱 첫 화면(모래시계 무대) 이름. 표준 「홈」 · 탐정 · 탐정 몰입 「사무소」(사용자 결정 2026-12-09). */
+    val home = if (std) "홈" else "사무소"
+
     // ── 가리기(숨기기) ──
     /** 서재 패널의 자리 이름. */
     val hidden = if (std) "숨긴 항목" else "기밀 서고"

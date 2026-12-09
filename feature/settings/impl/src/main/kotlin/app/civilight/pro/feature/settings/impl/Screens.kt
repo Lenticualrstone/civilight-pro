@@ -10,3 +10,6 @@ import androidx.compose.runtime.Composable
 
 /** 설정 › 용어 · 말투: 위 미리보기 + 용어 셋 · 말투 둘(고르는 즉시 적용). */
 @Composable fun TermsScreen() { TermsContent() }
+
+/** 설정 › 화면 효과: 위 미리보기(자리표시) + 뒤 배경 처리 · 서리유리 세기 · 연결 줄 두께 · 큰 연출 · 연출 품질 · 기울기 · 홈 배치 · 홈 보기. */
+@Composable fun EffectsScreen() { EffectsContent() }

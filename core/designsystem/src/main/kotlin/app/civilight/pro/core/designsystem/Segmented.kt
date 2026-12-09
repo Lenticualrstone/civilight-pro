@@ -17,7 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +33,8 @@ import androidx.compose.ui.unit.dp
  * 색은 먹 · 종이 · 회색뿐(보라 없음). Material 분할 버튼은 고른 칸이 반쪽 캡슐 + 색 틴트라 쓰지 않는다.
  *
  * @param itemHeight 칸 높이. 바깥 홈은 위아래 3dp씩 더해진다(48dp 이상이면 터치 기준 충족).
+ * @param enabled false면 흐리게 보이고 누를 수 없다(고른 칸은 그대로 보임 — 예: 서리유리를 고를 때만 켜지는 세기).
+ * @param label 화면 읽기에 들릴 묶음 이름(선택).
  */
 @Composable
 fun CvSegmented(
@@ -38,10 +43,14 @@ fun CvSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     itemHeight: Dp = 42.dp,
+    enabled: Boolean = true,
+    label: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
         modifier
+            .then(if (enabled) Modifier else Modifier.alpha(0.38f))
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .clip(CircleShape)
             .background(cs.surfaceContainer)
             .padding(3.dp)
@@ -61,7 +70,7 @@ fun CvSegmented(
                     .weight(1f)
                     .heightIn(min = itemHeight)
                     .clip(CircleShape)
-                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
+                    .selectable(selected = on, enabled = enabled, role = Role.Tab, onClick = { onSelect(i) }),
             ) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                     Text(

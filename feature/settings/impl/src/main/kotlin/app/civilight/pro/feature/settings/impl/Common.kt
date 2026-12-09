@@ -51,6 +51,7 @@ private data class License(val name: String, val license: String, val note: Stri
 private fun licenses(copy: AppCopy) = listOf(
     License("AndroidX · Jetpack Compose · Material 3", "Apache License 2.0", "Google · 앱 화면과 기본 버튼 · 메뉴"),
     License("Navigation 3 · core-splashscreen · Window · Adaptive", "Apache License 2.0", "Google · 화면 이동, 시작 화면, 접는 화면 대응"),
+    License("AndroidX Palette", "Apache License 2.0", "Google · 표지 사진에서 모래시계 색 뽑기"),
     License("Material Icons", "Apache License 2.0", "Google · 화면 아이콘"),
     License("kotlinx.serialization · kotlinx.coroutines", "Apache License 2.0", "JetBrains · 파일 저장과 불러오기"),
     License("Jetchat 샘플 (android/compose-samples)", "Apache License 2.0", "${copy.manuscript} 편집기의 입력란을 각색"),
