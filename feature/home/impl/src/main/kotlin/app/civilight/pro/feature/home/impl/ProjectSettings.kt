@@ -84,6 +84,7 @@ import app.civilight.pro.core.ui.PortraitUse
 import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ProjectFavoritesKey
+import app.civilight.pro.feature.home.api.HourglassColorsKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import kotlinx.coroutines.launch
@@ -106,6 +107,7 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
 
     var renaming by remember { mutableStateOf(false) }
     var cover by rememberSaveable { mutableStateOf(false) }
+    val saveCover = rememberCoverSaver(store)
     var categories by remember { mutableStateOf(false) }
     var hiding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -148,6 +150,8 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
                 SettingsDivider()
                 SettingRow(Icons.Outlined.Edit, "이름 · 한 줄 소개", enabled = !readOnly) { renaming = true }
                 SettingRow(Icons.Outlined.Image, "표지", "넓은 16:9 → 선반 3:4 이어서", enabled = !readOnly) { cover = true }
+                // 표지 › 모래시계 색(탐정 시안 홈): 홈 모래시계 · 현상 액자의 네 칸. 오른쪽에 지금 견본.
+                HourglassColorsRow(m) { nav.go(HourglassColorsKey(m.id)) }
                 SettingRow(Icons.Outlined.Category, "분류", "추가 · 이름 · 아이콘", enabled = !readOnly) { categories = true }
                 // 시안 19 8부 ③: 프로젝트마다 하나, 처음 꺼짐. 켜도 바뀌는 곳은 원고 프로필 테 · 입력란 화자 원 · 화자 목록 · 노드 점뿐.
                 SwitchRow(
@@ -189,7 +193,7 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
         store = store,
         use = PortraitUse.Cover,
         onDismiss = { cover = false },
-        onSave = { p -> cover = false; scope.launch { store.updateMeta { it.copy(cover = p) } } },
+        onSave = { p -> cover = false; saveCover(p) },
     )
     if (categories) CategoriesDialog(store, pages, onDismiss = { categories = false })
     if (hiding) ConfirmDialog(
@@ -223,6 +227,29 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
         },
         onDismiss = { deleting = false },
     )
+}
+
+/** 「모래시계 색」 줄: 표지 바로 아래, 지금 네 칸 견본(원 4분할)을 오른쪽에. */
+@Composable
+private fun HourglassColorsRow(meta: app.civilight.pro.core.model.ProjectMeta, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 54.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("모래시계 색", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp))
+            Text("홈 모래시계 · 현상 액자 — 표지 사진으로 만든 조합", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        QuarterCircle(meta.hourglassSet(), 28.dp)
+        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+    }
+    SettingsDivider()
 }
 
 @Composable

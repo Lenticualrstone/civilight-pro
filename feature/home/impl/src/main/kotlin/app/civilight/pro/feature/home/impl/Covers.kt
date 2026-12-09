@@ -60,8 +60,8 @@ internal fun CoverThumb(meta: ProjectMeta, modifier: Modifier, store: ProjectSto
 /** 개요 머리의 표지: 누르면 표지 고르기(사진 · 아이콘). 읽기 전용이면 보기만. */
 @Composable
 internal fun OverviewCover(meta: ProjectMeta, store: ProjectStore, editable: Boolean, modifier: Modifier) {
-    val scope = rememberCoroutineScope()
     var editing by rememberSaveable { mutableStateOf(false) }
+    val saveCover = rememberCoverSaver(store)
     val shape = RoundedCornerShape(10.dp)
     Box(modifier) {
         CoverThumb(
@@ -93,7 +93,7 @@ internal fun OverviewCover(meta: ProjectMeta, store: ProjectStore, editable: Boo
         onDismiss = { editing = false },
         onSave = { p ->
             editing = false
-            scope.launch { store.updateMeta { it.copy(cover = p) } }
+            saveCover(p)
         },
     )
 }
