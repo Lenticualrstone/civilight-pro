@@ -121,6 +121,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.navigation3.runtime.NavKey
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import app.civilight.pro.core.effects.melt.HomeOpenMelt
 import app.civilight.pro.core.effects.melt.HomeOpenMeltState
 import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
@@ -181,9 +183,13 @@ private val StandardEasing = androidx.compose.animation.core.CubicBezierEasing(0
 @Stable
 internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
     private var pending: (() -> Unit)? = null
-    /** 녹음으로 연 개요 키(같은 객체일 때만 돌아오기 녹음) · 그때 무대 그림. */
-    private var openedKey: NavKey? = null
+    /** 녹음으로 연 개요 키(같은 객체일 때만 돌아오기 녹음) · 그때 무대 그림 · 창 크기. */
+    private var openedKey by mutableStateOf<NavKey?>(null)
     private var lastSnapshot: HomeOpenSnapshot? = null
+    private var openedSize = IntSize.Zero
+
+    /** 지금 창 크기([HomeOpenHost]가 알려 줌). 펼치거나 접어 바뀌면 열 때의 무대 사각형이 맞지 않아 돌아오기 녹음을 쓰지 않는다. */
+    internal var windowSize by mutableStateOf(IntSize.Zero)
 
     /** 녹는 중(홈 글자 · 단추를 흐리게, 다른 누르기는 「서두르기」). */
     val opening: Boolean get() = melt?.running == true
@@ -200,6 +206,7 @@ internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
             m.running -> m.hurry()
             else -> {
                 lastSnapshot = snapshot
+                openedSize = windowSize
                 pending = { openedKey = go() }
                 m.open(snapshot)
             }
@@ -207,7 +214,7 @@ internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
     }
 
     /** 이 개요에서 뒤로 갈 때 돌아오기 녹음을 쓸지. */
-    fun canClose(key: NavKey): Boolean = melt != null && lastSnapshot != null && openedKey === key
+    fun canClose(key: NavKey): Boolean = melt != null && lastSnapshot != null && openedKey === key && windowSize == openedSize
 
     /** 돌아오기: 덮은 순간 [back], 다시 굳으면 끝. */
     fun close(back: () -> Unit) {
@@ -237,7 +244,7 @@ fun HomeOpenHost(content: @Composable () -> Unit) {
     val melt = rememberHomeOpenMeltState()
     val transition = remember(melt) { HomeOpenTransition(melt) }
     CompositionLocalProvider(LocalHomeOpen provides transition) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { transition.windowSize = it }) {
             content()
             HomeOpenMelt(
                 state = melt,
@@ -637,7 +644,7 @@ private fun HomeBottom(
 }
 
 @Composable
-private fun StageTexts(items: List<ProjectMeta>, k: Int, n: Int) {
+private fun StageTexts(items: List<ProjectMeta>, k: Int, n: Int, amount: String = "") {
     val copy = LocalAppCopy.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val m = items.getOrNull(k)
@@ -648,8 +655,9 @@ private fun StageTexts(items: List<ProjectMeta>, k: Int, n: Int) {
         )
         val intro = if (m != null) m.logline else copy.say("여기서 새 ${copy.project.eulReul()} 시작해요", "여기서 새 ${copy.project.eulReul()} 시작해 보자")
         if (intro.isNotBlank()) Text(intro, style = MaterialTheme.typography.bodyMedium, color = StageInk.body, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        if (m != null) Text(formatWhen(maxOf(m.updatedAt, m.openedAt)), style = MaterialTheme.typography.bodySmall, color = StageInk.meta)
-        if (k == n && n > 0) Text(copy.say("서재에 넣어 두고, 즐겨찾기하면 여기에 떠요", "서재에 넣어 두고, 즐겨찾기하면 여기에 뜬다"), style = MaterialTheme.typography.bodySmall, color = StageInk.meta, textAlign = TextAlign.Center)
+        // 메타 줄: 날짜(+ 펼친 화면은 이미 연 저장소에서 장 · 문서 수 — 서재 이어 쓰기 카드와 같은 값).
+        if (m != null) Text(listOf(formatWhen(maxOf(m.updatedAt, m.openedAt)), amount).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = StageInk.meta)
+        if (k == n && n > 0) Text(copy.say("${copy.library}에 넣어 두고, ${copy.favorites}하면 여기에 떠요", "${copy.library}에 넣어 두고, ${copy.favorites}하면 여기에 뜬다"), style = MaterialTheme.typography.bodySmall, color = StageInk.meta, textAlign = TextAlign.Center)
     }
 }
 
@@ -780,7 +788,7 @@ private fun HomeWide(
             Crossfade(settled, animationSpec = tween(if (reduced) 150 else 220), label = "요약") { k ->
                 val m = items.getOrNull(k)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    StageTexts(items, k, n)
+                    StageTexts(items, k, n, if (m != null) projectAmount(m) else "")
                     if (m != null) {
                         RecentPlaces(m) { ch -> onOpenChapter(m, ch) }
                         StageButton(Icons.Outlined.AutoStories, "열기", Modifier.align(Alignment.CenterHorizontally)) { onOpen(m) }
@@ -801,6 +809,22 @@ private fun HomeWide(
             }
         }
     }
+}
+
+/** 장 · 문서 수(서재 이어 쓰기 카드와 같은 셈). 저장소를 열어 읽으므로 이미 「최근에 쓴 곳」이 연 펼친 화면 요약에서만. */
+@Composable
+private fun projectAmount(meta: ProjectMeta): String {
+    val app = LocalAppContainer.current
+    val copy = LocalAppCopy.current
+    val store = remember(meta.id) { app.projects.open(meta.id) }
+    val chapters by store.chapters.collectAsState()
+    val pages by store.pages.collectAsState()
+    val loaded by store.loaded.collectAsState()
+    if (!loaded) return ""
+    return listOfNotNull(
+        chapters.count { !it.archived }.takeIf { it > 0 }?.let { "${copy.manuscript} ${it}장" },
+        pages.count { !it.archived }.takeIf { it > 0 }?.let { "${copy.wiki} $it" },
+    ).joinToString(" · ")
 }
 
 /** 「최근에 쓴 곳」: 최근 고친 장 셋. 누르면 그 장으로(개요 위에 쌓임). */
