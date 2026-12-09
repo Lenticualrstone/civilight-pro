@@ -115,6 +115,8 @@ import app.civilight.pro.core.effects.hourglass.lerp
 import app.civilight.pro.core.effects.hourglass.rememberHourglassStageState
 import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.rememberReducedMotion
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import app.civilight.pro.core.effects.melt.HomeOpenMelt
 import app.civilight.pro.core.effects.melt.HomeOpenMeltState
 import app.civilight.pro.core.effects.melt.HomeOpenSnapshot
@@ -187,6 +189,9 @@ internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
             else -> { pending = go; m.open(snapshot) }
         }
     }
+
+    /** 녹는 동안 화면을 누르면: 남은 녹기를 서두른다. */
+    fun hurry() { if (opening) melt?.hurry() }
 
     internal fun covered() {
         if (melt?.isClosing == true) return
@@ -282,7 +287,12 @@ internal fun HomeContent() {
             )
         }
         CvSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        // 녹는 동안에는 ☰ · 서재 · ‹ › 같은 다른 누르기를 받지 않는다(덮인 뒤 개요가 엉뚱한 화면 위에 쌓이지 않게). 누르면 서두르기.
+        if (transition.opening) Box(
+            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { transition.hurry() } }.clearAndSetSemantics { },
+        )
     }
+    BackHandler(enabled = transition.opening) { transition.hurry() }
 
     if (showNew) NewProjectSheet(
         onDismiss = { showNew = false },
