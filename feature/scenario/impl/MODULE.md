@@ -41,6 +41,10 @@
 - 넓은 화면: 블록과 입력란을 읽기 폭(최대 720dp)으로 가운데. 이 화면이 받은 너비가 840dp 이상이면 왼쪽에 장 목록 칸(다른 장은 `replace`로 연다).
 - 블록 1000개 정도에서도 느려지지 않도록 key · contentType을 쓰고, 이름 찾기는 미리 만든 표로 한다.
 
+## 대표색 테 (시안 19 8-2부)
+
+- 프로젝트 설정 「인물 대표색 보이기」(`ProjectMeta.showAccent`, 처음 꺼짐)가 켜지고 화자 문서에 대표색(`WikiPage.shownAccent`)이 있으면 `SpeakerAvatar`가 머리카락 테 대신 대표색 2dp 테(`core:ui` `accentRingColor` — 종이와 대비 1.5 : 1 미만이면 회색). 대사 블록 · 입력란 화자 원 · 화자 바꾸기 목록이 모두 `SpeakerAvatar`를 쓴다. 지금 화자의 보라 고리는 테 바깥에 그대로. 꺼져 있으면 예전과 같은 호출.
+
 ## 의존
 - `core:ui`(→ `core:data`, `core:designsystem`, `core:navigation`), `feature:scenario:api`, `feature:wiki:api`(`PageKey`로 링크 열기).
 - 새 라이브러리 없음.
