@@ -107,6 +107,8 @@ internal class StageClock(ladder: List<StageTier>, step: Int) {
     val runFps: Int get() = fpsOverride ?: tier.fps
     /** 이 시계가 이미 반영한 발열 읽기 시각(같은 읽기로 두 번 내리지 않게). */
     internal var thermalSeenAt = Long.MIN_VALUE
+    /** 마지막으로 그린 오프스크린 픽셀 수(그리는 쪽이 넣음) — 칸을 나눠 줄지 가를 때. */
+    internal var drawnPx = 0
 }
 
 /** 이어받는 칸(재지 않는 연출용). 자동 내리기를 끈 디버그에서는 사용자 설정 칸 그대로. */
@@ -171,7 +173,7 @@ internal fun rememberStageClock(
                     val ns = StageLadder.thermalStep(step, r.value, lad.size)
                     EffectsDebug.thermal.value = "열 여유 ${if (r.value.isFinite()) "%.2f".format(r.value) else "읽기 없음"}(${ThermalWatch.FORECAST_S}초 앞) · " +
                         (if (ns != step) "$tag ${lad[ns].label}로 내림" else "그대로")
-                    if (ns != step) { StageShare.publish(ns, lad[ns], tag); clock.step = ns; break }   // 키가 바뀌어 새로 시작
+                    if (ns != step) { StageShare.publish(ns, lad[ns], tag, clock.drawnPx); clock.step = ns; break }   // 키가 바뀌어 새로 시작
                 }
                 delay(ThermalWatch.waitMs(SystemClock.uptimeMillis()).coerceAtLeast(250L))
             }
@@ -192,7 +194,7 @@ internal fun rememberStageClock(
                     when { !down -> "통과"; bottom -> "맨 아래 — 그대로 계속"; else -> "한 칸 내림" }
             if (down && !bottom) { clock.step = step + 1; return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
             // 통과 · 맨 아래 — 자리 잡음. 나눠 주고 시계만 돌린다.
-            StageShare.publish(step, tier, tag)
+            StageShare.publish(step, tier, tag, clock.drawnPx)
             if (tag.isNotEmpty()) EffectsDebug.stageTier[tag] = tier.label + " · 자리 잡음"
             while (true) withFrameNanos { ns -> val ms = ns / 1_000_000; if (meter.onFrame(ms)) clock.ms.longValue = ms }
         }

@@ -77,6 +77,17 @@ internal object StageLadder {
     const val THERMAL_LIGHT = .85f
     const val THERMAL_SEVERE = .95f
 
+    /**
+     * 칸을 나눠 줘도 되는지. 내리는 쪽(지금 나눠 쓰는 칸 이하)은 늘 되고,
+     * 올리는 쪽(아직 아무도 안 잼 · 더 높은 칸)은 칸 픽셀 상한의 [REPRESENTATIVE] 이상을 그린 무대만 된다 —
+     * 설정 미리보기 · 색 고치기처럼 작은 무대가 적은 픽셀로 통과한 높은 칸을 화면 전체 녹음 · 전환이 이어받지 않게.
+     */
+    fun mayPublish(step: Int, settled: Int?, drawnPx: Int, density: Float): Boolean =
+        (settled != null && step >= settled) || drawnPx >= REPRESENTATIVE * pixelCap(density)
+
+    /** 「화면만큼 그렸다」고 볼 몫(칸 픽셀 상한 대비). 미리보기 · 색 고치기 무대는 약 .15–.2, 홈 「무대 안」 카드는 약 .5. */
+    const val REPRESENTATIVE = .4f
+
     /** 칸 밀도의 픽셀 상한(px) = 밀도² × [REF_AREA_DP2]. */
     fun pixelCap(density: Float): Float = density * density * REF_AREA_DP2
 

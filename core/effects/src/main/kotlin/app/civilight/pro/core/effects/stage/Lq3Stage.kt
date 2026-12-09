@@ -46,6 +46,7 @@ internal fun Lq3Stage(
         val wDp = size.width / density; val hDp = size.height / density
         val s = stageScale(density, wDp, hDp, budget, if (reducedMotion) MAX_STAGE_DENSITY else tier.density)
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
+            clock.drawnPx = pw * ph
             build(frame, now, wDp, hDp, q)
             frame.apply(shader, pw, ph, s)
         }

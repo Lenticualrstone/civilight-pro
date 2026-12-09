@@ -102,4 +102,19 @@ class StageLadderTest {
         assertTrue(g.tryPass(11_000))
         assertEquals(0L, CallGate(10_000).waitMs(0))
     }
+
+    /** 작은 무대(설정 미리보기)는 칸을 올리지 못하고, 내리는 것은 늘 된다. */
+    @Test
+    fun smallStageCannotRaiseSharedStep() {
+        val d = 1.34f
+        val full = StageLadder.pixelCap(d).toInt()
+        val preview = (d * d * 330f * 176f).toInt()   // 미리보기 약 330 × 176 dp
+        assertEquals(false, StageLadder.mayPublish(0, null, preview, d))
+        assertEquals(false, StageLadder.mayPublish(0, 3, preview, d))
+        assertTrue(StageLadder.mayPublish(0, null, full, d))
+        assertTrue(StageLadder.mayPublish(0, 3, (full * .7f).toInt(), d))
+        // 내림 · 같음은 크기와 상관없이
+        assertTrue(StageLadder.mayPublish(3, 1, preview, .67f))
+        assertTrue(StageLadder.mayPublish(1, 1, 0, 1f))
+    }
 }

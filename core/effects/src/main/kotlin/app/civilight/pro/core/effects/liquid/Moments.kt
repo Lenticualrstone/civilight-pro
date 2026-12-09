@@ -96,7 +96,7 @@ private fun Moment(
     }
     val freeze = EffectsDebug.freezeProgress.value
     val show = freeze != null || state.startAt >= 0 && (state.playing || holdEnd || reducedMotion)
-    LiqOverlay(modifier.graphicsLayer { alpha = fade.value }, tag, dark, quality, state.playing && !reducedMotion, needsAtlas = atlas) { f, now, w, h ->
+    LiqOverlay(modifier.graphicsLayer { alpha = fade.value }, tag, dark, quality, state.playing && !reducedMotion, needsAtlas = atlas, inheritTier = false) { f, now, w, h ->
         if (!show) return@LiqOverlay false
         val t = freeze ?: if (reducedMotion) 1f else state.progressAt(now)
         f.t = 2f + t

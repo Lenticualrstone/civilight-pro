@@ -54,8 +54,8 @@ private val K1 = lin(0x6C46C4); private val K2 = lin(0xA08F7C); private val INK 
 
 /**
  * 2D 액체 은 덮개의 공통 틀. [build]가 null을 돌려주면 아무것도 그리지 않는다.
- * - 해상도: 도는 동안은 무대가 자리 잡은 칸을 이어받은 밀도 · 칸 픽셀 상한([rememberInheritedTier]).
- *   멈춘 그림(끝 그림 유지 등)은 화면 밀도(최대 2배) × 품질(높음 1 · 보통 .85 · 낮음 .7)로 또렷하게.
+ * - 해상도: [inheritTier](전환 · 녹음 물결)면 도는 동안 무대가 자리 잡은 칸을 이어받은 밀도 · 칸 픽셀 상한([rememberInheritedTier]).
+ *   그 밖(순간 효과 · 멈춘 그림)은 화면 밀도(최대 2배) × 품질(높음 1 · 보통 .85 · 낮음 .7) — 스플래시 글자 등이 흐려지지 않게.
  * - 도는 동안만 「전환 주사율」([LocalEffectsPacing])을 요청하고, 시계도 그 횟수까지만 돈다.
  * - API 33 미만 · 셰이더 실패: 같은 조각을 Canvas로 단색 은 모양으로 그린다([drawLiqFallback]).
  * @param dark 뒤 바탕이 어두운지(먹 바탕 = 어두운 스튜디오 반사, 종이 = 밝은 스튜디오)
@@ -69,6 +69,7 @@ internal fun LiqOverlay(
     quality: EffectQuality,
     running: Boolean,
     needsAtlas: Boolean = false,
+    inheritTier: Boolean = true,
     build: (f: LiqParts, now: Long, wDp: Float, hDp: Float) -> Boolean,
 ) {
     val parts = remember { LiqParts() }
@@ -83,7 +84,7 @@ internal fun LiqOverlay(
     val failure = remember(shader) { StageFailure() }
     if (shader == null || failure.failed) { LiqFallback(mod, parts, clock, build); return }
     if (needsAtlas && !atlasReady.value) { Box(mod); return }
-    LiqShaderOverlay(mod, tag, shader, failure, parts, clock, dark, quality, if (running) tier.density else null, needsAtlas, build)
+    LiqShaderOverlay(mod, tag, shader, failure, parts, clock, dark, quality, if (running && inheritTier) tier.density else null, needsAtlas, build)
 }
 
 @RequiresApi(33)

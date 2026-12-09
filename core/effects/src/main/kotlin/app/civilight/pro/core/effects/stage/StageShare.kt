@@ -18,9 +18,15 @@ internal object StageShare {
     /** 자리 잡은 칸(사다리 index). null = 아직 안 잼. */
     val settled = mutableStateOf<Int?>(null)
 
-    fun publish(step: Int, tier: StageTier, tag: String) {
+    /** [drawnPx] = 그 무대가 마지막으로 그린 오프스크린 픽셀 수. 작은 무대는 칸을 올리지 못한다([StageLadder.mayPublish]). */
+    fun publish(step: Int, tier: StageTier, tag: String, drawnPx: Int): Boolean {
+        if (!StageLadder.mayPublish(step, settled.value, drawnPx, tier.density)) {
+            EffectsDebug.sharedTier.value = "$tag ${tier.label}는 작은 무대라 나눠 주지 않음 · 지금 ${settled.value?.let { "${it + 1}단계" } ?: "아직 없음"}"
+            return false
+        }
         settled.value = step
         EffectsDebug.sharedTier.value = "$tag → ${tier.label}"
+        return true
     }
 }
 
