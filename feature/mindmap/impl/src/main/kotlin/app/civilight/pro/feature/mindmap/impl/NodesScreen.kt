@@ -162,7 +162,10 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
 
     val pageById = remember(pages) { pages.associateBy { it.id } }
     val chapterById = remember(chapters) { chapters.associateBy { it.id } }
-    val nodes = remember(map, pageById, chapterById, categories, copy) { resolveNodes(map, pageById, chapterById, categories, copy.manuscript, copy.archive, copy.memo) }
+    val showAccent = meta?.showAccent == true
+    val nodes = remember(map, pageById, chapterById, categories, copy, showAccent) {
+        resolveNodes(map, pageById, chapterById, categories, copy.manuscript, copy.archive, copy.memo, showAccent)
+    }
     val nodeById = remember(nodes) { nodes.associateBy { it.id } }
     val edges = remember(map, nodeById) {
         val bends = edgeBends(map.canvas.edges)

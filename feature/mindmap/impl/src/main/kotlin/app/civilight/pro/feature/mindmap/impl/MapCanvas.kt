@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -38,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.civilight.pro.core.ui.ColorSwatchChip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -469,11 +472,18 @@ internal fun NodeView(n: MapNode, selected: Boolean, modifier: Modifier = Modifi
                 }
                 Icon(icon, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
                 Column {
-                    Text(
-                        n.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp),
-                        color = if (n.missing) cs.onSurfaceVariant else cs.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 대표색 점 10dp(시안 19 8-2부, 규칙 예외): 칩과 같은 테 규칙. 꺼져 있거나 대표색이 없으면 없음.
+                        n.accent?.let { a ->
+                            ColorSwatchChip(a, 10.dp, corner = 5.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            n.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 19.sp),
+                            color = if (n.missing) cs.onSurfaceVariant else cs.onSurface,
+                        )
+                    }
                     Text(n.sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

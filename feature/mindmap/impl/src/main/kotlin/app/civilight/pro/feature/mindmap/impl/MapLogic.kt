@@ -108,6 +108,8 @@ internal data class MapNode(
     val archived: Boolean,
     val pageId: String?,
     val chapterId: String?,
+    /** 이름 앞 대표색 점(ARGB). 「인물 대표색 보이기」가 켜졌고 인물 · 국가 · 세력 문서에 대표색이 있을 때만. */
+    val accent: Long? = null,
 ) {
     val isText get() = role == NodeRole.Note || role == NodeRole.Footnote || role == NodeRole.Branch
     val rect get() = Box(x, y, w, h)
@@ -133,6 +135,8 @@ internal fun resolveNodes(
     manuscript: String = "원고",
     archive: String = "보관",
     memo: String = "메모",
+    /** 프로젝트 설정 「인물 대표색 보이기」(처음 꺼짐). */
+    showAccent: Boolean = false,
 ): List<MapNode> {
     val cats = categories.associateBy { it.id }
     return map.canvas.nodes.map { n ->
@@ -151,6 +155,7 @@ internal fun resolveNodes(
                         else -> cname ?: "문서"
                     },
                     iconKey = c?.icon, missing = p == null, archived = p?.archived == true, pageId = info.pageId, chapterId = null,
+                    accent = if (showAccent) p?.shownAccent else null,
                 )
             }
             NodeRole.Chapter -> {
