@@ -305,7 +305,7 @@ internal fun MeltPage() {
         Box(Modifier.align(Alignment.BottomStart)) {
             Controls {
                 Chip("보기: " + if (view == HomeStageView.Hourglass) "모래시계" else "현상 액자") { view = if (view == HomeStageView.Hourglass) HomeStageView.Frame else HomeStageView.Hourglass }
-                Chip("열기(1800ms)") { if (!onOverview) melt.open(snap) else melt.hurry() }
+                Chip("열기(1800ms)") { if (melt.running) melt.hurry() else if (!onOverview) melt.open(snap) }
                 Chip("돌아오기(1500ms)") { if (onOverview) melt.close(snap) }
                 Chip(if (focusOn) "칸 강조 켜짐(액체)" else "칸 강조") { focusOn = !focusOn }
                 Chip(if (inset) "무대 사각형 켜짐" else "무대 사각형") { inset = !inset }

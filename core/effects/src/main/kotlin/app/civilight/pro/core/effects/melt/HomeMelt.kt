@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.civilight.pro.core.effects.EffectQuality
 import app.civilight.pro.core.effects.EffectsDebug
 import app.civilight.pro.core.effects.Ease
+import app.civilight.pro.core.effects.card.BackFallback
 import app.civilight.pro.core.effects.card.CardLayer
 import app.civilight.pro.core.effects.card.DevelopFrameState
 import app.civilight.pro.core.effects.card.preparePicture
@@ -99,11 +100,14 @@ fun HomeStage(
         if (reducedMotion) { flipState.floatValue = target; return@LaunchedEffect }
         from.floatValue = flipState.floatValue; at.longValue = SystemClock.uptimeMillis()
         val dur = if (target > from.floatValue) 1000L else 800L
-        delay((dur * kotlin.math.abs(target - from.floatValue)).toLong() + 32); flipState.floatValue = target; at.longValue = -1L
+        delay((dur * kotlin.math.abs(target - from.floatValue)).toLong() + 32)
+        while (EffectsDebug.freezeProgress.value != null) delay(100)   // 디버그 진행 멈춤 동안은 중간에 머묾
+        flipState.floatValue = target; at.longValue = -1L
     }
     val clock = rememberRunClock(at.longValue >= 0)
     fun flipAt(now: Long): Float {
         if (at.longValue < 0) return flipState.floatValue
+        EffectsDebug.freezeProgress.value?.let { return from.floatValue + (target - from.floatValue) * it }
         val dur = if (target > from.floatValue) 1000f else 800f
         val u = clamp01((now - at.longValue) / dur)
         return from.floatValue + (target - from.floatValue) * min(1f, u / kotlin.math.abs(target - from.floatValue).coerceAtLeast(1e-3f))
@@ -114,7 +118,7 @@ fun HomeStage(
     val melting = at.longValue >= 0
     Box(modifier) {
         Lq3Stage(Modifier.fillMaxSize(), "홈 무대", quality, reducedMotion && !melting, layout.pixelBudget,
-            fallback = { if (flipState.floatValue < .5f) HourglassFallback(it, colors, litF) else Box(it) }, adaptive = !melting) { f, now, wDp, hDp, q ->
+            fallback = { if (flipState.floatValue < .5f) HourglassFallback(it, colors, litF) else BackFallback(it, colors, litF) }, adaptive = !melting) { f, now, wDp, hDp, q ->
             sim.nudgeAt = hourglass.nudgeAt.toDouble()
             val fl = flipAt(clock.value)
             sim.build(f, now, wDp, hDp, colors, litF, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale,

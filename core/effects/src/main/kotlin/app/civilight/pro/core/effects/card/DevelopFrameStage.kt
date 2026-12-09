@@ -226,7 +226,7 @@ private fun CardFallback(modifier: Modifier, a: Picture, layout: HourglassLayout
 
 /** 대체(API 29–32) 뒤 무대: 먹 바탕 + 광원 색 번짐. */
 @Composable
-private fun BackFallback(modifier: Modifier, colors: HourglassColors, lit: Float) {
+internal fun BackFallback(modifier: Modifier, colors: HourglassColors, lit: Float) {
     Canvas(modifier) {
         drawRect(Brush.radialGradient(listOf(Color(0xFF1A1A1C), Color(0xFF0B0B0C)), center, size.maxDimension * .7f))
         val r = min(size.width, size.height) * .7f
