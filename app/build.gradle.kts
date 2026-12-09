@@ -60,6 +60,8 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(project(":core:ui"))
     implementation(project(":core:brand"))
+    // 연출 확인 화면(app/src/debug)만 쓴다. 홈 · 설정에 붙일 때 implementation으로 옮긴다.
+    debugImplementation(project(":core:effects"))
     listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
         implementation(project(":feature:$it:impl"))
     }

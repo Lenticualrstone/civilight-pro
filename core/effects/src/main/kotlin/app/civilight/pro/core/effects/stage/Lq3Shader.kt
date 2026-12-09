@@ -1,0 +1,260 @@
+package app.civilight.pro.core.effects.stage
+
+/**
+ * 3D 레이마칭 무대 — 유리 모래시계 · 금 리본이 같이 쓰는 AGSL 셰이더.
+ *
+ * 원본: 아티팩트 저장소 `design/detective-motion/gen/liquid3d.py`(LQ3)를 AGSL로 옮김.
+ * - smin · 둥근 상자 · 타원체 · 사면체 법선 · 코사인 팔레트 = Inigo Quilez 글의 기술 코드 조각(MIT)
+ *   https://iquilezles.org/articles/smin/ · /distfunctions/ · /normalsSDF/ · /palettes/
+ * - 톤 매핑 = Krzysztof Narkowicz 「ACES Filmic Tone Mapping Curve」(공개 글의 수식)
+ *   https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
+ * - 프레넬 = Schlick 근사(수식), 유리 굴절 · 세 파장 분산 · 두께 흡수(Beer–Lambert)는 원본에서 직접 쓴 식
+ *
+ * AGSL로 옮기며 바꾼 것:
+ * - 진입점 `half4 main(float2 fragCoord)` — 좌표는 왼쪽 위가 원점이라 y를 뒤집어 GLSL의 gl_FragCoord와 맞춘다.
+ * - 화소마다 같은 값(CC · KK · 카메라 틀 · 광원 자리 · 회전 cos/sin)은 Kotlin에서 계산해 uniform으로 넘긴다
+ *   (원본은 main 첫머리에서 전역 변수에 담았다).
+ * - out 매개변수 대신 float2를 돌려준다(smw).
+ * - 9판 보충에서 뺀 것(금 먼지 · 반짝임 · 꼭짓점 별 글린트 · 가로 렌즈 줄기 · 광원 가운데 네 갈래 별)은 옮기지 않았다.
+ * - 「녹아 다시 굳음」 · 「홈 열기 녹음」(uMl · uOp)은 새 시안을 기다리는 중이라 아직 없다.
+ * - 2D 부품은 원(3) · 선분(4)만 — 모래시계 속 액체 · 줄기 · 방울. 아틀라스 모양은 쓰지 않는다.
+ */
+internal const val LQ3_AGSL = """
+uniform float2 uRes; uniform float uScale; uniform float uT; uniform float uIr; uniform float uGold;
+uniform float3 uK1; uniform float3 uK2; uniform float3 uBg;
+uniform float uN; uniform float4 uR[48]; uniform float4 uP[48]; uniform float4 uQ[48];
+uniform float4 uCam; uniform float4 uGl; uniform float4 uOrb; uniform float uZb;
+uniform float4 uQ4;
+uniform float4 uLt; uniform float4 uLA; uniform float4 uLB;
+uniform float4 uHue; uniform float4 uMt; uniform float4 uGt; uniform float4 uLq; uniform float4 uFoc;
+uniform float4 uB0; uniform float4 uB1;
+// Kotlin이 미리 계산한 값
+uniform float2 uCC; uniform float uKK; uniform float uNM; uniform float uNr; uniform float uOffPx;
+uniform float4 uCs;      // cos/sin(uCam.x), cos/sin(uCam.y)
+uniform float2 uGr;      // cos/sin(uGl.y)
+uniform float3 uRO; uniform float3 uUU; uniform float3 uVV; uniform float3 uWW;
+uniform float3 uLC; uniform float3 uLAw; uniform float3 uLBw; uniform float2 uLCs;
+
+const float TAU=6.2831853;
+float h21(float2 p){return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453);}
+float3 TN(float3 c){if(uHue.w<=0.)return c;float l=dot(c,float3(.299,.587,.114));return mix(c,uHue.rgb*l,uHue.w);}
+float3 TL(float3 c){if(uLq.w<=0.)return TN(c);float l=dot(c,float3(.299,.587,.114));return mix(c,uLq.rgb*l,uLq.w);}
+float3 OBJ(float3 p){
+  p.xz=float2(uCs.x*p.x-uCs.y*p.z,uCs.y*p.x+uCs.x*p.z);
+  p.yz=float2(uCs.z*p.y-uCs.w*p.z,uCs.w*p.y+uCs.z*p.z);
+  return p;}
+float3 PX(float3 p){return float3(uCC.x+p.x*uKK,uCC.y-p.y*uKK,p.z*uKK);}
+// 2차 smooth min — Inigo Quilez, MIT (iquilezles.org/articles/smin)
+float smin3(float a,float b,float k){if(k<=0.)return min(a,b);float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+// 섞임 비율을 함께 돌려줌(x = 거리, y = 비율) — 같은 출처
+float2 smw(float a,float b,float k){if(k<=0.)return float2(min(a,b),step(a,b));float h=clamp(.5+.5*(b-a)/k,0.,1.);return float2(mix(b,a,h)-k*h*(1.-h),h);}
+// 2D 선분(두 반지름) — IQ distfunctions2d (MIT)
+float sdSeg(float2 p,float2 a,float2 b,float ra,float rb){float2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-4),0.,1.);return length(pa-ba*h)-mix(ra,rb,h);}
+float part(float2 p,float4 r,float4 k){
+  if(k.x<3.5)return length(p-r.xy)-r.z;
+  return sdSeg(p,r.xy,r.zw,k.y,k.z);}
+// 3D 띠 조각(금 리본 · 매달린 실): 둥근 상자 거리(IQ distfunctions, MIT)를 띠 조각 틀에 맞춰 씀
+float sdRib(float3 q,float4 r,float4 k,float4 s){
+  float3 a=r.xyz,b=k.yzw,ba=b-a;float L=max(length(ba),1e-3);float3 e=ba/L;
+  float u=dot(q-a,e),h=clamp(u,0.,L);float3 c=q-a-e*h;
+  float3 n1=normalize(cross(e,float3(0.,0.,1.))+float3(0.,0.,1e-4));float3 n2=cross(e,n1);
+  float ph=mix(r.w,s.w,h/L);float3 wd=cos(ph)*n1+sin(ph)*n2,td=cross(e,wd);
+  float rr=s.z*.85;
+  float3 bb=float3(abs(u-h),abs(dot(c,wd))-(s.x-rr),abs(dot(c,td))-(s.z-rr));
+  return length(max(bb,0.))+min(max(bb.y,bb.z),0.)-rr;}
+float hexr(float2 p){p=abs(p);return max(p.x*.8660254+p.y*.5,p.y);}
+float sdS(float2 p,float2 a,float2 b){float2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h);}
+// 각진 수정 모래시계(육각 단면 회전체, 속 빈 껍질 + 위 · 아래 육각 판), 단위 px, y 위
+float sdGlass(float3 p){
+  float H=uGl.z;float2 q=float2(hexr(p.xz),abs(p.y));
+  float nk=H*.1,B=H*.5,y1=H*.62,tp=H*.9;
+  float2 a0=float2(nk,0.),a1=float2(B,y1),a2=float2(B*.9,tp),a3=float2(0.,tp);
+  float d=min(min(sdS(q,a0,a1),sdS(q,a1,a2)),sdS(q,a2,a3));
+  float R=q.y<y1?mix(nk,B,q.y/y1):mix(B,B*.9,(q.y-y1)/(tp-y1));
+  if(q.x<R&&q.y<tp)d=-d;
+  float sh=abs(d)-H*.024;
+  float pt=H*.045,Pr=B*1.1,rr=1.4;
+  float2 e=float2(hexr(p.xz)-Pr+rr,abs(abs(p.y)-tp-pt)-pt+rr);
+  float pl=length(max(e,0.))+min(max(e.x,e.y),0.)-rr;
+  return min(sh,pl);}
+float3 GLQ(float3 p){float3 q=p-float3(uCC.x,uCC.y+uGl.w,0.);q.y=-q.y;q.xy=float2(uGr.x*q.x+uGr.y*q.y,-uGr.y*q.x+uGr.x*q.y);return q;}
+float sdObj(float3 p){return sdGlass(GLQ(p));}
+float gl3(float3 pw){return sdObj(PX(OBJ(pw)))/uKK;}
+float2 map3(float3 pw){
+  float3 p=PX(OBJ(pw));
+  float d=1e5,W=1.,d3=1e5;
+  for(int i=0;i<48;i++){
+    if(float(i)>=uN)break;
+    float4 R=uR[i],P=uP[i],Q=uQ[i];
+    if(P.x>10.5){d3=smin3(d3,length(p-R.xyz)-R.w,Q.y);}
+    else if(P.x>9.5){                                   // 띠 조각: 둘레 구 밖이면 건너뜀(비용)
+      float3 m=(R.xyz+P.yzw)*.5;float bnd=length(p-m)-length(P.yzw-R.xyz)*.5-Q.x;
+      d3=bnd>d3+Q.y?min(d3,bnd):smin3(d3,sdRib(p,R,P,Q),Q.y);}
+    else{float di=part(p.xy,R,P);float2 sh=smw(di,d,Q.y);d=sh.x;W=mix(W,Q.x,sh.y);}
+  }
+  float e=d+W;
+  float dm=min(length(float2(max(e,0.),p.z))-W,d3);   // 2D 거리장을 둥근 두께 W로 부풀림
+  float id=d3<=dm+1e-3?2.:0.;
+  if(uGl.x>.5){float g=sdObj(p);if(g<dm){dm=g;id=1.;}}
+  return float2(dm/uKK,id);}
+// 사면체 법선 — Inigo Quilez, MIT (iquilezles.org/articles/normalsSDF)
+float3 nrm(float3 p){const float2 k=float2(1.,-1.);float h=(1.4+2.2*uGold)/uKK;
+  return normalize(k.xyy*map3(p+k.xyy*h).x+k.yyx*map3(p+k.yyx*h).x+k.yxy*map3(p+k.yxy*h).x+k.xxx*map3(p+k.xxx*h).x);}
+float3 nrmG(float3 p){const float2 k=float2(1.,-1.);float h=.5/uKK;
+  return normalize(k.xyy*gl3(p+k.xyy*h)+k.yyx*gl3(p+k.yyx*h)+k.yxy*gl3(p+k.yxy*h)+k.xxx*gl3(p+k.xxx*h));}
+float2 slab(float3 ro,float3 rd,float zb,float tm){
+  if(abs(rd.z)<1e-4)return abs(ro.z)<=zb?float2(0.,tm):float2(1.,0.);
+  float a=(-zb-ro.z)/rd.z,b=(zb-ro.z)/rd.z;return float2(max(min(a,b),0.),min(max(a,b),tm));}
+float2 march(float3 ro,float3 rd,float tm){
+  float2 r=slab(ro,rd,uZb/uKK,tm);
+  if(uB0.w>0.){float3 q0=PX(OBJ(ro)),dq=OBJ(rd)*float3(uKK,-uKK,uKK);dq+=(1.-step(1e-9,abs(dq)))*1e-6;   // 상자 밖 광선은 걷지 않음(비용)
+    float3 a=(uB0.xyz-q0)/dq,b=(uB1.xyz-q0)/dq,lo=min(a,b),hi=max(a,b);
+    r.x=max(r.x,max(max(lo.x,lo.y),lo.z));r.y=min(r.y,min(min(hi.x,hi.y),hi.z));}
+  if(r.x>=r.y)return float2(-1.,0.);
+  float t=r.x;
+  for(int i=0;i<100;i++){if(float(i)>=uQ4.x)break;float2 h=map3(ro+rd*t);if(h.x<.0007+.0009*t)return float2(t,h.y);t+=h.x*.72;if(t>r.y)break;}
+  return float2(-1.,0.);}
+// 스튜디오 환경(소프트박스 · 띠 조명 · 점광)
+float sbox(float3 r,float3 dir,float2 sz,float sf){float d=dot(r,dir);if(d<=0.)return 0.;float3 rp=r/d;
+  float3 rt=normalize(cross(dir,float3(0.,0.,1.)+float3(.001,0.,0.)));float3 up=cross(rt,dir);float2 q=float2(dot(rp,rt),dot(rp,up));
+  float2 e=abs(q)-sz;return 1.-smoothstep(-sf,sf,max(e.x,e.y));}
+float3 env(float3 r){
+  float NM=uNM;
+  float3 c=mix(float3(.002,.0022,.003)+float3(.01,.011,.016)*exp(-abs(r.y)*6.),float3(.0024)+float3(.012)*exp(-abs(r.y)*6.),NM);
+  float kb=sbox(r,normalize(float3(.25,1.,.3)),float2(.85,.38),.2);
+  c+=mix(float3(1.,.985,.96),float3(1.,.88,.7),uGold)*3.4*kb*(.55+.45*smoothstep(-.6,.9,r.x+r.z));
+  c+=float3(1.)*1.6*sbox(r,normalize(float3(-.6,.7,-.5)),float2(.22,.16),.05);
+  c+=mix(mix(float3(.62,.82,1.),float3(.8),NM),float3(1.,.84,.6),uGold)*2.4*sbox(r,normalize(float3(-1.,.12,.32)),float2(.07,1.3),.04);
+  c+=mix(mix(uK1,float3(dot(uK1,float3(.299,.587,.114))),NM),float3(1.,.5,.2),uGold)*3.6*sbox(r,normalize(float3(1.,.05,-.35)),float2(.05,1.1),.035);
+  c+=float3(.95,.97,1.)*.9*exp(-abs(r.y-.03)*70.)*smoothstep(-.2,.6,-r.z);
+  c+=float3(1.)*16.*smoothstep(.9965,.9995,dot(r,normalize(float3(-.45,.62,.75))));
+  c+=mix(mix(uK2,float3(dot(uK2,float3(.299,.587,.114))),NM)*.22,float3(.42,.24,.08),uGold)*smoothstep(-.1,-.7,r.y);
+  c+=float3(.1,.102,.11)*smoothstep(-.1,.95,r.z)*smoothstep(-.7,.8,r.y);
+  return c;}
+float3 envT(float3 r){float3 bd=normalize(float3(.05,.1,-1.));float g=max(dot(r,bd),0.);
+  return env(r)*.5+mix(float3(.5,.68,1.),float3(.7),uNM)*uCam.w*(.025+.3*pow(g,6.)+pow(g,60.)*2.2);}
+float3 chrome(float3 p,float3 rd,float3 n){
+  float3 r=reflect(rd,n);float ct=clamp(dot(n,-rd),0.,1.);
+  float3 F0=mix(mix(float3(.74,.76,.8),float3(.76),uNM),float3(1.,.77,.33),uGold);float3 F=F0+(1.-F0)*pow(1.-ct,5.);
+  float3 po=PX(OBJ(p))/uKK;
+  float th=.5+.5*sin(po.x*2.3+po.y*3.1-uT*.6)*sin(po.z*2.7+po.y*1.3+uT*.4);
+  // 박막 간섭 근사 — 코사인 팔레트(IQ palettes, MIT)
+  float3 film=.5+.5*cos(TAU*(float3(0.,.33,.67)+th*.85+(1.-ct)*1.15));
+  float fa=(.14+.46*pow(1.-ct,1.6))*uIr*(1.-.65*uGold);
+  float3 c=env(r)*F*mix(float3(1.),film*1.3,fa);
+  float ao=clamp(map3(p+n*.16).x/.16,0.,1.);
+  c*=(.35+.65*ao);
+  if(uLt.x>0.){float3 l=uLC-p;float dl=length(l);l/=dl;
+    c+=TN(float3(.7,.84,1.))*uLt.x*(pow(max(dot(r,l),0.),70.)*9.+max(dot(n,l),0.)*.12)/(1.+dl*dl*.8);}
+  return c;}
+// 빛나는 속 액체: 자체 발광, 좁은 목 가까이 가장 밝음 + 겉 반사 조금
+float3 liqE(float3 p,float3 rd,float3 n){
+  if(uLt.x<=0.)return chrome(p,rd,n);
+  float ct=clamp(dot(n,-rd),0.,1.);
+  float dn=length(p-uLC)*uKK/max(uGl.z,1.);
+  float3 e=TL(float3(.66,.83,1.))*uLt.x*(.7+4.*exp(-dn*5.))*(.55+.45*ct)*(1.+.45*uFoc.z);
+  float3 o=e+env(reflect(rd,n))*.25*(.04+.96*pow(1.-ct,5.));
+  if(uLt.x<.25)o=mix(chrome(p,rd,n),o,uLt.x*4.);
+  return o;}
+// 유리: 겉 반사 + 벽 안 굴절(1.5) → 두께만큼 흡수 → 나가며 세 파장 분산 → 안의 액체 · 뒷벽 · 뒤 빛
+float3 glass(float3 p,float3 rd,float3 n){
+  float ct=clamp(dot(n,-rd),0.,1.);float Fr=.04+.96*pow(1.-ct,5.);
+  float3 col=env(reflect(rd,n))*Fr;
+  float3 ri=refract(rd,n,1./1.5);
+  float3 pi=p-n*(1.2/uKK);float ti=0.;
+  float3 pe;float3 ne;
+  if(uQ4.y>.5){for(int i=0;i<40;i++){float g=-gl3(pi+ri*ti);if(g<.0004&&ti>.3/uKK)break;ti+=max(g*.9,.3/uKK);}
+    pe=pi+ri*ti;ne=nrmG(pe);}
+  else{ti=(uGl.z*.048/uKK)/max(dot(ri,-n),.35);pe=pi+ri*ti;ne=-n;}
+  float3 ab=exp(-float3(1.6,.95,.5)*ti*uKK*.03);
+  float3 o=refract(ri,-ne,1.5);float tir=dot(o,o)<.5?1.:0.;if(tir>.5)o=reflect(ri,-ne);
+  float3 oR=refract(ri,-ne,1.47),oB=refract(ri,-ne,1.535);
+  if(dot(oR,oR)<.5)oR=o;if(dot(oB,oB)<.5)oB=o;
+  float3 tr;float hitL=0.;
+  float3 p2=pe+o*(1./uKK);float2 h=march(p2,o,9.);if(h.x>0.&&h.y<.5)hitL=1.;
+  if(h.x>0.){float3 q=p2+o*h.x;float3 n2=nrm(q);
+    if(h.y<.5)tr=liqE(q,o,n2);else if(h.y>1.5)tr=chrome(q,o,n2);
+    else{float c2=clamp(dot(n2,-o),0.,1.);float F2=.04+.96*pow(1.-c2,5.);float3 r3=refract(o,n2,1./1.5);
+      if(dot(r3,r3)<.5)r3=o;
+      tr=env(reflect(o,n2))*F2+(1.-F2)*float3(envT(r3+(oR-o)*1.6).r,envT(r3).g,envT(r3+(oB-o)*1.6).b)*mix(float3(.82,.9,1.),float3(.9),uNM);}
+  }else tr=float3(envT(oR).r,envT(o).g,envT(oB).b);
+  float ci=clamp(dot(ne,ri),0.,1.);float Fi=.04+.96*pow(1.-ci,5.);
+  tr=mix(tr,envT(reflect(ri,-ne))*mix(float3(.85,.92,1.),float3(.9),uNM),max(tir,Fi*.7));
+  col+=mix(float3(.55,.74,1.),float3(.74),uNM)*uCam.w*pow(1.-ct,4.)*.3;
+  if(uNM>.5){float3 gq=GLQ(PX(OBJ(p)));float pl=smoothstep(uGl.z*.86,uGl.z*.9,abs(gq.y));   // 판 = 시계 색, 유리 몸 = 유리 색
+    float3 mt=mix(uGt.w>0.?uGt.rgb*(1.+.5*uFoc.y):float3(1.),uMt.rgb*(1.+.7*uFoc.x),pl);
+    return col*mt+(1.-Fr)*tr*ab*mix(mt,mix(float3(1.),mt,.6),hitL*(1.-pl));}
+  return col+(1.-Fr)*tr*ab;}
+// ACES 근사 — Krzysztof Narkowicz
+float3 aces(float3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+float2 S2(float3 w){float3 d=w-uRO;return 2.05*float2(dot(d,uUU),dot(d,uVV))/max(dot(d,uWW),1e-3);}
+// 점광 둘레 매질 산란(블룸 근사): ∫ 1/(d²+e²) dt 를 닫힌 식으로
+float glw(float3 c,float3 rd,float t1,float e){float3 oc=c-uRO;float tc=dot(oc,rd);float h=sqrt(max(dot(oc,oc)-tc*tc,0.)+e*e);
+  return (atan((t1-tc)/h)-atan(-tc/h))/h;}
+float angN(float a,float n,float sp){float x=a/TAU*n;float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+  float h0=h21(float2(i,3.1)),h1=h21(float2(mod(i+1.,n),3.1));
+  return mix(.5+.5*sin(h0*TAU+uT*sp*(.6+h0)),.5+.5*sin(h1*TAU+uT*sp*(.6+h1)),f);}
+float rays(float2 d){float r=length(d);if(r<1e-4)return 1.;float a=atan(d.y,d.x);
+  float gb=1.+.45*dot(d/r,float2(sin(uLt.w),-cos(uLt.w)));
+  float s1=pow(angN(a,72.,.9),10.),s2=pow(angN(a+.37,27.,.5),7.),ln=.16+.6*pow(angN(a+1.3,13.,.35),2.);
+  return (s1*.9+s2*.8)*exp(-r/(ln*gb))*smoothstep(0.,.03,r)+.05*exp(-r*3.);}
+// 빛 고리: 기운 평면과 광선의 교점 → 반지름까지 거리로 빛. 물체보다 뒤면 가림
+float3 orbit(float3 ro,float3 rd,float th){
+  if(uOrb.x<=0.)return float3(0.);
+  float3 c0=float3(0.,-uGl.w/uKK,0.);float3 N=normalize(float3(.16,1.,uOrb.y));
+  float dn=dot(rd,N);if(abs(dn)<1e-4)return float3(0.);
+  float t=dot(c0-ro,N)/dn;if(t<0.||(th>0.&&th<t))return float3(0.);
+  float3 q=ro+rd*t-c0;float dp=abs(length(q)-uOrb.z/uKK)*uKK;
+  float3 ax=normalize(cross(N,float3(0.,0.,1.)));float3 ay=cross(N,ax);
+  float an=atan(dot(q,ay),dot(q,ax));
+  float hd=pow(.5+.5*cos(an-uOrb.w),16.),hd2=pow(.5+.5*cos(an-uOrb.w+2.6),30.);
+  float lit=1.+uLt.x*.5*(.6+.4*sin(an*3.+uT*.8));
+  return TN(float3(.55,.74,1.))*(exp(-dp*dp/1.4)*(.45+2.6*hd+1.2*hd2)+exp(-dp/10.)*.2*(.5+hd))*uOrb.x*lit;}
+half4 main(float2 fragCoord){
+  float2 fc=float2(fragCoord.x,uRes.y-fragCoord.y);
+  float2 uv=(fc-.5*uRes-float2(uOffPx,0.))/uNr;
+  float3 ro=uRO;
+  float3 rd=normalize(uv.x*uUU+uv.y*uVV+2.05*uWW);
+  float3 bg=uBg*(1.1-.5*dot(uv,uv))+float3(.5,.68,1.)*uCam.w*.035*exp(-dot(uv,uv)*6.);
+  float3 col=bg;
+  float2 hm=march(ro,rd,12.);
+  float tp=-1.;
+  if(uCam.z>0.){float fy=(uCC.y-uCam.z)/uKK;tp=rd.y<0.?(fy-ro.y)/rd.y:-1.;}
+  float th=-1.;
+  if(hm.x>0.&&(tp<0.||hm.x<tp)){float3 p=ro+rd*hm.x;float3 n=nrm(p);
+    col=hm.y<.5?liqE(p,rd,n):hm.y>1.5?chrome(p,rd,n):glass(p,rd,n);th=hm.y<.5||hm.y>1.5?hm.x:-1.;}
+  else if(tp>0.){                                       // 바닥 되비침 · 커스틱(물결무늬)
+    float3 pf=ro+rd*tp;float2 q=pf.xz;float3 fcol=bg;
+    float3 r2=reflect(rd,float3(0.,1.,0.));
+    float2 h2=uQ4.z>.5?march(pf+r2*.01,r2,5.):float2(-1.,0.);
+    if(h2.x>0.){float3 p2=pf+r2*.01+r2*h2.x;float3 n2=nrm(p2);fcol+=(h2.y<.5?liqE(p2,r2,n2):h2.y>1.5?chrome(p2,r2,n2):glass(p2,r2,n2))*.3*exp(-h2.x*.9);}
+    else fcol+=env(r2)*.035;
+    float2 qq=q*float2(1.,1.4)-float2(.12,-.05);
+    float m=exp(-dot(qq,qq)*1.35);
+    float c1=abs(sin(q.x*6.5+sin(q.y*4.8+uT*.9)*1.4+uT*.55));
+    float c2=abs(sin(q.y*7.2+sin(q.x*4.1-uT*.7)*1.6-uT*.35));
+    float ca=pow(1.-min(c1,c2),9.)+.35*pow(1.-max(c1,c2),14.);
+    float3 ctint=mix(.68+.32*cos(TAU*(float3(0.,.33,.67)+q.x*.35+q.y*.2+uT*.05)),float3(1.,.72,.34),uGold);
+    fcol+=ctint*ca*m*.42;
+    fcol*=1.-.75*exp(-dot(qq,qq)*4.5);
+    col=mix(bg,fcol,exp(-max(tp-5.6,0.)*.9));
+  }
+  col+=orbit(ro,rd,th);
+  if(uLt.x>0.){
+    // 속 광원: 매질 산란 블룸(목 + 위 · 아래 덩어리) → 방사형 빛줄기 → 가운데 작고 둥근 점(9판: 별 · 렌즈 줄기 없음)
+    float t1=th>0.?th:20.,sc=uGl.z/uKK;
+    float g=glw(uLC,rd,t1,sc*.05),gb=glw(uLAw,rd,t1,sc*.12)*uLA.z*.35+glw(uLBw,rd,t1,sc*.12)*uLB.z*.35;
+    col+=(TN(float3(.5,.7,1.))*g+TL(float3(.5,.7,1.))*gb*(1.+.45*uFoc.z))*uLt.x*sc*.009;
+    float2 d=uv-uLCs;float su=sc*.33;float fl=.85+.15*sin(uT*2.3)*sin(uT*1.37);
+    float rv=rays(d/(su*1.7))*uLt.y*fl;
+    col+=TN(float3(.42,.6,1.))*rv*.3+TN(float3(.85,.92,1.))*rv*rv*.4;
+    col+=TN(float3(.6,.78,1.))*uLt.z*exp(-dot(d/(su*1.4),d/(su*1.4))*900.)*fl;
+  }
+  col*=1.-.42*dot(uv,uv);
+  if(uHue.w>0.){float lm=dot(col,float3(.299,.587,.114));col=mix(col,float3(lm)*float3(.97,.98,1.),(1.-uLt.x)*.85);}   // 빛이 꺼지면 유리까지 은회색으로
+  col=aces(col*1.05);
+  col=pow(col,float3(1./2.2));
+  col+=(h21(fc+fract(uT))-.5)/255.;
+  return half4(half3(col),1.);
+}
+"""

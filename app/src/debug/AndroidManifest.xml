@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드에만 들어가는 연출 확인 화면(core:effects). 런처에는 안 보이고 adb로 연다:
+     adb shell am start -n app.civilight.pro.debug/app.civilight.pro.effectslab.EffectsLabActivity -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="app.civilight.pro.effectslab.EffectsLabActivity"
+            android:exported="true"
+            android:label="연출 확인"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode" />
+    </application>
+</manifest>
