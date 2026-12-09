@@ -111,7 +111,7 @@ internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60:
             }
             if (adaptive && startMs >= 0 && last - startMs > 1800 && gaps.size >= 5) {
                 gaps.sort(); val med = gaps[gaps.size / 2]; clock.lastMedianMs = med
-                if (tag.isNotEmpty()) EffectsDebug.frameMedian[tag] = "가운데값 ${"%.1f".format(med)}ms · ${clock.level?.name ?: "정지"}"
+                if (tag.isNotEmpty()) EffectsDebug.frameMedian[tag] = "${clock.level?.name ?: "정지"}에서 잰 가운데값 ${"%.1f".format(med)}ms"
                 if (med > budgetMs * 1.2f) { clock.level = clock.level?.lower(); return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
                 gaps.clear(); startMs = Long.MAX_VALUE   // 통과 — 더 재지 않음
             }

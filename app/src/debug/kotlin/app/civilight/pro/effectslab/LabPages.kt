@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -45,6 +46,20 @@ import app.civilight.pro.core.effects.hourglass.HourglassStage
 import app.civilight.pro.core.effects.input.rememberDeviceTilt
 import app.civilight.pro.core.effects.ribbon.GoldRibbonStage
 import app.civilight.pro.core.effects.ribbon.rememberGoldRibbonState
+import app.civilight.pro.core.effects.liquid.ClueMoment
+import app.civilight.pro.core.effects.liquid.LinkMoment
+import app.civilight.pro.core.effects.liquid.LinkThickness
+import app.civilight.pro.core.effects.liquid.LiquidTransition
+import app.civilight.pro.core.effects.liquid.LiquidTransitionKind
+import app.civilight.pro.core.effects.liquid.SaveMoment
+import app.civilight.pro.core.effects.liquid.SolveMoment
+import app.civilight.pro.core.effects.liquid.SplashMoment
+import app.civilight.pro.core.effects.liquid.rememberClueMoment
+import app.civilight.pro.core.effects.liquid.rememberLinkMoment
+import app.civilight.pro.core.effects.liquid.rememberLiquidTransitionState
+import app.civilight.pro.core.effects.liquid.rememberSaveMoment
+import app.civilight.pro.core.effects.liquid.rememberSolveMoment
+import app.civilight.pro.core.effects.liquid.rememberSplashMoment
 
 /** 시험용 표지 그림(코드로 그림 — 참고 이미지는 앱에 넣지 않음). */
 private fun testCover(): Bitmap {
@@ -153,5 +168,90 @@ internal fun BackdropPage() {
                 Chip(if (open) "닫기" else "열기") { open = !open }
             }
         }
+    }
+}
+
+@Composable
+internal fun MomentsPage() {
+    val paper = Color(0xFFF3EFE7)
+    var dark by rememberSaveable { mutableStateOf(false) }
+    var thick by rememberSaveable { mutableStateOf(LinkThickness.Normal) }
+    var rm by rememberSaveable { mutableStateOf(false) }
+    val save = rememberSaveMoment(); val solve = rememberSolveMoment(); val link = rememberLinkMoment(); val clue = rememberClueMoment()
+    val dens = androidx.compose.ui.platform.LocalDensity.current.density
+    val bg = if (dark) Color(0xFF111111) else paper
+    val fg = if (dark) Color(0xFFEDEAE4) else Color(0xFF1A1A1A)
+    Box(Modifier.fillMaxSize().background(bg)) {
+        // 저장: 장 제목과 밑선(100dp 위치)
+        Text(if (save.done) "제3장 · 저장됨" else "제3장 · 고치는 중", color = fg, fontSize = 18.sp, modifier = Modifier.padding(start = 24.dp, top = 80.dp))
+        val line = androidx.compose.ui.geometry.Rect(24 * dens, 116 * dens, 260 * dens, 118 * dens)
+        // 해결 · 연결: 노드 둘
+        Box(Modifier.padding(start = 24.dp, top = 200.dp).size(90.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(fg.copy(alpha = .1f))) { Text("하늬", color = fg, modifier = Modifier.align(Alignment.Center)) }
+        Box(Modifier.padding(start = 220.dp, top = 280.dp).size(90.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(fg.copy(alpha = .1f))) { Text("스승", color = fg, modifier = Modifier.align(Alignment.Center)) }
+        val a = androidx.compose.ui.geometry.Offset(114 * dens, 220 * dens); val b = androidx.compose.ui.geometry.Offset(220 * dens, 300 * dens)
+        // 새 단서: 줄 끝 표식
+        Text("조사 수첩 · 새 단서 「등대 일지」" + if (clue.done) "  ✦" else "", color = fg, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, top = 400.dp))
+        val badge = androidx.compose.ui.geometry.Offset(320 * dens, 410 * dens)
+        SaveMoment(line, Modifier.fillMaxSize(), save, dark, LabState.quality.value, rm)
+        SolveMoment(a, b, Modifier.fillMaxSize(), solve, thick, dark, LabState.quality.value, rm)
+        LinkMoment(a, b, Modifier.fillMaxSize(), link, thick, dark, LabState.quality.value, rm)
+        ClueMoment(badge, Modifier.fillMaxSize(), clue, dark, LabState.quality.value, rm)
+        Box(Modifier.align(Alignment.BottomStart)) {
+            Controls {
+                Chip("저장") { save.play() }
+                Chip("사건 해결") { solve.play() }
+                Chip("연결 성공") { link.play() }
+                Chip("새 단서") { clue.play() }
+                Chip("굵기: " + thick.name) { thick = LinkThickness.entries[(thick.ordinal + 1) % 3] }
+                Chip(if (dark) "다크" else "라이트") { dark = !dark }
+                Chip(if (rm) "동작 줄이기 켜짐" else "동작 줄이기") { rm = !rm }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SplashPage() {
+    var rm by rememberSaveable { mutableStateOf(false) }
+    val st = rememberSplashMoment()
+    androidx.compose.runtime.LaunchedEffect(Unit) { st.play() }
+    Box(Modifier.fillMaxSize().background(Color(0xFF111111))) {
+        SplashMoment(Modifier.fillMaxSize(), st, dark = true, quality = LabState.quality.value, reducedMotion = rm)
+        Box(Modifier.align(Alignment.BottomStart)) {
+            Controls {
+                Chip("다시 재생") { st.play() }
+                Chip(if (rm) "동작 줄이기 켜짐" else "동작 줄이기") { rm = !rm }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TransitionsPage() {
+    var kind by rememberSaveable { mutableStateOf(LiquidTransitionKind.PageWave) }
+    var rm by rememberSaveable { mutableStateOf(false) }
+    val st = rememberLiquidTransitionState()
+    LiquidTransition(st, kind, Modifier.fillMaxSize(), dark = false, quality = LabState.quality.value, reducedMotion = rm,
+        outgoing = { FakeScreen("원고 · 제3장", Color(0xFFF3EFE7), Color(0xFF1A1A1A)) },
+        incoming = { FakeScreen("원고 · 제4장", Color(0xFFE6E0D4), Color(0xFF3A2A1A)) })
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.BottomStart)) {
+            Controls {
+                Chip("종류: " + when (kind) { LiquidTransitionKind.PageWave -> "장 넘기기 물결"; LiquidTransitionKind.BlackSun -> "검은 태양"; LiquidTransitionKind.MercuryVeil -> "수은 막" }) {
+                    kind = LiquidTransitionKind.entries[(kind.ordinal + 1) % 3]
+                }
+                Chip("앞으로") { st.forward() }
+                Chip("뒤로") { st.back() }
+                Chip(if (rm) "동작 줄이기 켜짐" else "동작 줄이기") { rm = !rm }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FakeScreen(title: String, bg: Color, fg: Color) {
+    Column(Modifier.fillMaxSize().background(bg).padding(top = 64.dp, start = 24.dp, end = 24.dp)) {
+        Text(title, color = fg, fontSize = 22.sp)
+        repeat(12) { Text("그날 밤 유리등은 세 번 깜빡였다. 하늬는 항로표를 접어 품에 넣었다. ($it)", color = fg.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
     }
 }

@@ -65,6 +65,9 @@ class EffectsLabActivity : ComponentActivity() {
                         "card" -> CardPage()
                         "backdrop" -> BackdropPage()
                         "tilt" -> TiltPage()
+                        "moments" -> MomentsPage()
+                        "splash" -> SplashPage()
+                        "transitions" -> TransitionsPage()
                     }
                 }
             }
@@ -77,6 +80,9 @@ internal val LAB_PAGES = listOf(
     "card" to "현상 액자(홈)",
     "ribbon" to "금 리본(큰 연출)",
     "tilt" to "기기 기울기",
+    "splash" to "스플래시(순간)",
+    "moments" to "저장 · 사건 해결 · 연결 · 새 단서(순간)",
+    "transitions" to "장 넘기기 물결 · 검은 태양 · 수은 막(전환)",
     "backdrop" to "뒤 배경 처리",
 )
 
