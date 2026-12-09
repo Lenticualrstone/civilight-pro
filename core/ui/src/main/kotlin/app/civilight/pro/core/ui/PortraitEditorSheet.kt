@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -312,7 +311,7 @@ fun PortraitEditorSheet(
             }
         }
 
-        if (confirmClear) AlertDialog(
+        if (confirmClear) CvAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(copy.say("${what.eulReul()} 삭제할까요?", "${what.eulReul()} 지울까?")) },
             text = {

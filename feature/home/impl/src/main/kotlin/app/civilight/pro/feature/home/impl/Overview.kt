@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -265,7 +265,7 @@ internal fun OverviewContent(key: OverviewKey) {
     if (loaded && m != null && !readOnly && app.civilight.pro.core.format.ProjectMigration.needsEventMerge(m, pages.map { it.kind })) {
         val legacy = app.civilight.pro.core.format.ProjectMigration.legacyEventCategory(m)
         val n = pages.count { it.kind == legacy?.id }
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = {},
             title = { Text(copy.say("「사건」이 기본 분류가 되었어요", "「사건」이 기본 분류가 되었다.")) },
             text = {
@@ -747,7 +747,7 @@ internal fun CategoryDialog(
     var icon by rememberSaveable { mutableStateOf(initial?.icon ?: CategoryIcon.Generic) }
     val focus = remember { FocusRequester() }
     val copy = LocalAppCopy.current
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "분류 추가" else "분류 편집") },
         text = {

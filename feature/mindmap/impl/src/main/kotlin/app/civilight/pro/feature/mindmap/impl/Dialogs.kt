@@ -1,5 +1,7 @@
 package app.civilight.pro.feature.mindmap.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
+import app.civilight.pro.core.ui.CvModalBottomSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.HistoryEdu
 import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -30,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,7 +80,7 @@ internal fun TextNodeDialog(role: String, initial: String, editing: Boolean, onD
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val can = role == NodeRole.Branch || value.text.isNotBlank()
     val focus = remember { FocusRequester() }
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -122,7 +122,7 @@ internal fun LabelSheet(
     val copy = LocalAppCopy.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by rememberSaveable { mutableStateOf(initial) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
+    CvModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -170,7 +170,7 @@ internal fun RenameMapDialog(initial: String, onDismiss: () -> Unit, onSave: (St
     val copy = LocalAppCopy.current
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
     val focus = remember { FocusRequester() }
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${copy.noteMap} 이름") },
         text = {
@@ -196,7 +196,7 @@ internal fun RenameMapDialog(initial: String, onDismiss: () -> Unit, onSave: (St
 internal fun AddSheet(available: Int, onDismiss: () -> Unit, onDocs: () -> Unit, onNote: () -> Unit, onBranch: () -> Unit, noteMode: Boolean = false) {
     val copy = LocalAppCopy.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
+    CvModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text("노드 추가", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             if (noteMode) ListRow(
@@ -250,7 +250,7 @@ internal fun DocPickerSheet(
             listOfNotNull(live.filter { it.kind !in known }.takeIf { it.isNotEmpty() }?.let { Category("", "기타") to it })
     }
     val allIds = remember(shownChapters, groups) { shownChapters.map { "c:" + it.id } + groups.flatMap { g -> g.second.map { "p:" + it.id } } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
+    CvModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.navigationBarsPadding()) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -323,7 +323,7 @@ private fun PickRow(title: String, sub: String, icon: androidx.compose.ui.graphi
 /** 확인 대화상자(삭제 등). */
 @Composable
 internal fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },

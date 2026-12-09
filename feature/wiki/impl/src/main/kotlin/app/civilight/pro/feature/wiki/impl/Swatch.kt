@@ -1,5 +1,7 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.CvModalBottomSheet
+import app.civilight.pro.core.ui.CvDropdownMenu
 import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -30,11 +32,9 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -244,7 +244,7 @@ private fun SwatchZoom(expanded: Boolean, name: String, argb: Long, onDismiss: (
     val scope = rememberCoroutineScope()
     val hex = ColorValues.toHex(argb)
     var copied by remember(expanded) { mutableStateOf(false) }
-    DropdownMenu(
+    CvDropdownMenu(
         expanded = expanded, onDismissRequest = onDismiss,
         shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surface,
     ) {
@@ -368,7 +368,7 @@ private fun PhotoSourceSheet(
 ) {
     val copy = LocalAppCopy.current
     val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    CvModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = cs.surface,

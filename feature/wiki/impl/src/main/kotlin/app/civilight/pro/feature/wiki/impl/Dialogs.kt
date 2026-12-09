@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -162,7 +162,7 @@ private fun PickRow(onClick: () -> Unit, content: @Composable androidx.compose.f
 /** 분류 변경. */
 @Composable
 internal fun CategoryDialog(categories: List<Category>, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("분류 변경") },
         text = {
@@ -208,7 +208,7 @@ internal fun RelationDialog(
         pages.filter { it.id != selfId && !it.archived && (query.isBlank() || it.title.contains(query.trim(), true)) }.sortedBy { it.title }
     }
     val can = target != null && label.isNotBlank()
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("관계 추가") },
         text = {
@@ -261,7 +261,7 @@ internal fun RelationDialog(
 /** 되돌릴 수 없는 일 확인. */
 @Composable
 internal fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit, destructive: Boolean = true) {
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },

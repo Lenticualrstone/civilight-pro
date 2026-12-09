@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.settings.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -142,7 +142,7 @@ internal fun AppIconContent() {
 
     failedId?.let { id ->
         val target = AppIcons.byId(id)
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { failedId = null },
             title = { Text(copy.say("아이콘을 변경하지 못했어요", "아이콘을 바꾸지 못했다.")) },
             text = { Text(copy.say("이전 아이콘으로 되돌렸어요. 잠시 뒤 다시 시도해 주세요.", "이전 아이콘으로 되돌려 두었다. 잠시 뒤 다시 해 보자.")) },
@@ -203,7 +203,7 @@ private fun IconCell(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ConfirmIconDialog(icon: AppIcon, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val copy = LocalAppCopy.current
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         icon = { AppIconImage(icon.id, Modifier.size(76.dp)) },
         title = { Text(copy.say("${"「${icon.label}」".ro()} 변경할까요?", "${"「${icon.label}」".ro()} 바꿀까?"), textAlign = TextAlign.Center) },

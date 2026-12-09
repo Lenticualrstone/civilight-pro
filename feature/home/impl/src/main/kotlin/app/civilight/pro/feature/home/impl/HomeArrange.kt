@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -339,7 +339,7 @@ private fun ArrangeRow(
         }
         Box {
             IconButton(onClick = { menu = true }, modifier = Modifier.clearAndSetSemantics { }) { Icon(Icons.Outlined.MoreVert, null) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("앞으로 옮기기") }, enabled = index > 0, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("뒤로 옮기기") }, enabled = index < count - 1, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, onClick = { menu = false; onMove(1) })
                 DropdownMenuItem(text = { Text("서재에서 보기") }, leadingIcon = { Icon(Icons.Outlined.AutoStories, null) }, onClick = { menu = false; onLibrary() })

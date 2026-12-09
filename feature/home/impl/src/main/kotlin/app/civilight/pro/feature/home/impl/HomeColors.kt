@@ -1,6 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.material3.AlertDialog
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,7 +100,7 @@ internal fun rememberCoverSaver(store: ProjectStore): (Portrait?) -> Unit {
     var ask by remember { mutableStateOf<Pair<PhotoColors, Boolean>?>(null) }
 
     ask?.let { (photo, edited) ->
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { ask = null },
             title = { Text(copy.say("모래시계 색도 새 사진에 맞출까요?", "모래시계 색도 새 사진에 맞출까?")) },
             text = {

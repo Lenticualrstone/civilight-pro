@@ -9,6 +9,8 @@ dependencies {
     api(project(":core:data"))
     api(project(":core:designsystem"))
     api(project(":core:navigation"))
+    // 실시간 연출(전환 · 순간 · 봉인 · 뒤 배경). 기능 모듈은 core:ui를 거쳐 쓴다.
+    api(project(":core:effects"))
     api(libs.androidx.activity.compose)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

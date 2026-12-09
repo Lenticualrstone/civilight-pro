@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -77,7 +77,7 @@ internal fun ConfirmDialog(
     inkButton: Boolean = false,
     lead: (@Composable () -> Unit)? = null,
 ) {
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

@@ -8,6 +8,8 @@
  */
 package app.civilight.pro.feature.scenario.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -94,7 +95,6 @@ import app.civilight.pro.core.ui.ieyo
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateMapOf
@@ -523,7 +523,7 @@ private fun ChapterEditor(key: ChapterKey, store: ProjectStore) {
 
     confirmDelete?.let { b ->
         val p = preview(b, pageById)
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(copy.say("블록을 삭제할까요?", "이 블록을 지울까?")) },
             text = { Text("「$p」\n" + copy.say("삭제한 뒤 잠깐 「되돌리기」로 되살릴 수 있어요.", "지운 뒤 잠깐은 「되돌리기」로 되살릴 수 있다.")) },
@@ -613,7 +613,7 @@ private fun BlockMenu(
     onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    DropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = cs.surface, shape = MaterialTheme.shapes.large) {
+    CvDropdownMenu(expanded = true, onDismissRequest = onDismiss, containerColor = cs.surface, shape = MaterialTheme.shapes.large) {
         DropdownMenuItem(text = { Text("수정") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = onEdit)
         BlockType.entries.filter { it != block.type }.forEach { t ->
             DropdownMenuItem(text = { Text("${t.label()}${t.label().particle("으로", "로")} 변경") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = { onType(t) })

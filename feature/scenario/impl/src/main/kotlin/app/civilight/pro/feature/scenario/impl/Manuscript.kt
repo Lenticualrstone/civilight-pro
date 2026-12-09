@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.scenario.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -241,7 +241,7 @@ private fun ChapterRow(
         }
         if (menus) Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "「${chapter.title}」 메뉴") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = cs.surface) {
+            CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = cs.surface) {
                 DropdownMenuItem(text = { Text("제목 수정") }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) }, onClick = { menu = false; onRename() })
                 DropdownMenuItem(text = { Text("위로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, enabled = canUp, onClick = { menu = false; onMove(-1) })
                 DropdownMenuItem(text = { Text("아래로 옮기기") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, enabled = canDown, onClick = { menu = false; onMove(1) })

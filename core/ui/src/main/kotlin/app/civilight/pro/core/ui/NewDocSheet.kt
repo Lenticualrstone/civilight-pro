@@ -29,13 +29,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -155,7 +153,7 @@ fun AffiliationField(current: WikiPage?, options: List<AffOption>, label: String
                 Icon(Icons.Outlined.ArrowDropDown, null)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 400.dp)) {
+        CvDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 400.dp)) {
             DropdownMenuItem(text = { Text("없음") }, onClick = { onPick(null); open = false },
                 trailingIcon = if (current == null) ({ Icon(Icons.Outlined.Check, null) }) else null)
             val nested = options.filter { it.parent != null || it.page.kind == Category.Nation }
@@ -247,7 +245,7 @@ fun NewDocSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
+    CvModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
         // 시트는 자기 창에 그려지므로, 글쇠판 · 포커스도 시트 안에서 다룬다.
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) {
@@ -392,7 +390,7 @@ internal fun KindCapsule(
         slots.forEach { (id, label) -> Slot(label, selected == id, Modifier.weight(1f)) { onSelect(id) } }
         if (extra.isNotEmpty()) Box(Modifier.weight(1.4f)) {
             Slot("${extraSel?.name ?: "기타"} ▾", extraSel != null, Modifier.fillMaxWidth()) { moreOpen = true }
-            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+            CvDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                 extra.forEach { c ->
                     DropdownMenuItem(
                         text = { Text(c.name) },

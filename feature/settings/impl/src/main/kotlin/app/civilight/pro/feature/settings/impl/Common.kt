@@ -1,12 +1,12 @@
 package app.civilight.pro.feature.settings.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -62,7 +62,7 @@ private fun licenses(copy: AppCopy) = listOf(
 @Composable
 internal fun LicensesDialog(onDismiss: () -> Unit) {
     val copy = LocalAppCopy.current
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("오픈소스 라이선스") },
         text = {

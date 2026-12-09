@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.settings.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
 import app.civilight.pro.core.designsystem.CvSegmented
 import android.content.Context
 import android.content.Intent
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -220,7 +220,7 @@ internal fun SettingsContent() {
     }
 
     deleting?.let { t ->
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(copy.say("「${t.nameKo}」 테마를 삭제할까요?", "「${t.nameKo}」 테마를 지울까?")) },
             text = {

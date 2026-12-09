@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -161,7 +161,7 @@ internal fun BlockList(c: BlockCtx, canEdit: Boolean, locked: Boolean, onCommand
                     },
             ) {
                 BlockView(b, c, actions, joinTop = joinTop, joinBottom = joinBottom)
-                DropdownMenu(expanded = menuFor == b.id, onDismissRequest = { menuFor = null; changeOpen = false }) {
+                CvDropdownMenu(expanded = menuFor == b.id, onDismissRequest = { menuFor = null; changeOpen = false }) {
                     BlockMenuItems(
                         b = b, c = c, locked = locked, changeOpen = changeOpen,
                         onChange = { changeOpen = true },

@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.mindmap.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -45,7 +46,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -421,7 +421,7 @@ internal fun NodesContent(projectId: String, focusPageId: String?, mapId: String
                     SaveStatus(save.name)
                     if (noteMode && editable && mapState != null) Box {
                         IconButton(onClick = { topMenu = true }) { Icon(Icons.Outlined.MoreVert, "$board 메뉴") }
-                        DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                        CvDropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("이름 변경") },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },

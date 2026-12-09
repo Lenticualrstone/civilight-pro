@@ -1,5 +1,8 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
+import app.civilight.pro.core.ui.CvModalBottomSheet
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,14 +40,11 @@ import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -455,7 +455,7 @@ private fun ProjectMenu(
     onDelete: () -> Unit,
 ) {
     val copy = LocalAppCopy.current
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    CvDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (!meta.archived) DropdownMenuItem(
             text = { Text(if (meta.favorite) copy.favoriteRemove else copy.favoriteAdd) },
             leadingIcon = {
@@ -489,7 +489,7 @@ internal fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, lo
     val focus = remember { FocusRequester() }
     val submit = { onCreate(title, logline) }
     val copy = LocalAppCopy.current
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
+    CvModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, contentWindowInsets = { WindowInsets(0) }) {
         // 시트는 자기 창에 그려지므로 포커스 · 글쇠판도 시트 안에서.
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(Unit) {
@@ -534,7 +534,7 @@ internal fun NewProjectSheet(onDismiss: () -> Unit, onCreate: (title: String, lo
 internal fun RenameProjectDialog(meta: ProjectMeta, onDismiss: () -> Unit, onSave: (title: String, logline: String) -> Unit) {
     var title by rememberSaveable(meta.id) { mutableStateOf(meta.title) }
     var logline by rememberSaveable(meta.id) { mutableStateOf(meta.logline) }
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("이름 · 소개 수정") },
         text = {

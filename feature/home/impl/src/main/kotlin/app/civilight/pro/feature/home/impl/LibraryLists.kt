@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -281,7 +281,7 @@ internal fun HiddenContent() {
                         ProjectRow(meta, onOpen = { session.touch(); openProject(app, nav, meta.id) }) {
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "「${meta.title}」 메뉴") }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text("열기") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
                                         onClick = { menu = false; openProject(app, nav, meta.id) })
                                     DropdownMenuItem(text = { Text(copy.unhide) }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },

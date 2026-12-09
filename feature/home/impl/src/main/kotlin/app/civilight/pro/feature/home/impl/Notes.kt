@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -400,7 +400,7 @@ private fun NoteRow(
                 Text(formatWhen(item.updatedAt), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
             }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
+        CvDropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
             DropdownMenuItem(
                 text = { Text(if (item.pinned) "고정 해제" else "상단 고정") },
                 leadingIcon = { Icon(Icons.Outlined.PushPin, null) },

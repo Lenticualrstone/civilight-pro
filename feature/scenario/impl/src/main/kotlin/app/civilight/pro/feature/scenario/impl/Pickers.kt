@@ -1,5 +1,8 @@
 package app.civilight.pro.feature.scenario.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
+import app.civilight.pro.core.ui.CvModalBottomSheet
+import app.civilight.pro.core.ui.CvDropdownMenu
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,13 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,7 +61,7 @@ internal fun SpeakerMenu(
     onPick: (String?) -> Unit,
     onNew: () -> Unit,
 ) {
-    DropdownMenu(
+    CvDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.heightIn(max = 420.dp),
@@ -124,7 +124,7 @@ internal fun NameDialog(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val ok = value.text.isNotBlank()
-    AlertDialog(
+    CvAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -166,7 +166,7 @@ internal fun DocumentPickerSheet(
     val q = query.trim()
     val livePages = remember(pages, q) { pages.filter { !it.archived && (q.isEmpty() || it.title.contains(q, true)) }.sortedBy { it.title } }
     val liveChapters = remember(chapters, q) { chapters.filter { !it.archived && it.id != currentChapterId && (q.isEmpty() || it.title.contains(q, true)) } }
-    ModalBottomSheet(
+    CvModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surface,

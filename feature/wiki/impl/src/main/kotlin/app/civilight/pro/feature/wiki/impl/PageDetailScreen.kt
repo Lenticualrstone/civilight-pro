@@ -1,5 +1,8 @@
 package app.civilight.pro.feature.wiki.impl
 
+import app.civilight.pro.core.ui.CvAlertDialog
+import app.civilight.pro.core.ui.CvModalBottomSheet
+import app.civilight.pro.core.ui.CvDropdownMenu
 import app.civilight.pro.core.ui.affiliationAllowed
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -50,15 +53,12 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -352,7 +352,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "${copy.memo} 메뉴") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
                                     text = { Text("${copy.project.ro()} 보내기") },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Send, null) },
@@ -388,7 +388,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
                         }
                         Box {
                             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "문서 메뉴") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
                                     text = { Text("${copy.nodes}에서 보기") },
                                     leadingIcon = { Icon(Icons.Outlined.Hub, null) },
@@ -520,7 +520,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
 
     // ── 대화상자 · 시트 ─────────────────────────────────
     if (headSheet && !readOnly) page?.let { p ->
-        ModalBottomSheet(onDismissRequest = { headSheet = false; draft.flush() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CvModalBottomSheet(onDismissRequest = { headSheet = false; draft.flush() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             val env = PageEnv(p, allPages, byId, categories, true, draft, open, store, onEditPortrait = { editingPortrait = true })
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -616,7 +616,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
     scopeFor?.let { id ->
         val b = page?.blocks?.firstOrNull { it.id == id }
         if (b == null) { scopeFor = null; return@let }
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { scopeFor = null },
             title = { Text("${copy.nodes} 창 범위") },
             text = {
@@ -738,7 +738,7 @@ private fun PageEditor(projectId: String, pageId: String, self: NavKey, note: Bo
 
     noteShown?.let { id ->
         val body = page?.footnotes?.firstOrNull { it.id == id }?.body.orEmpty()
-        AlertDialog(
+        CvAlertDialog(
             onDismissRequest = { noteShown = null },
             title = { Text("각주 $id") },
             text = { Text(body.ifBlank { copy.say("아직 내용이 없는 각주예요.", "아직 비어 있는 각주다.") }, style = MaterialTheme.typography.bodyLarge) },

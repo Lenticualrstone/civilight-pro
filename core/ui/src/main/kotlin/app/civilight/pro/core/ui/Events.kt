@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -198,7 +197,7 @@ fun EventParentField(current: WikiPage?, options: List<WikiPage>, hasChildren: B
                     if (!hasChildren) Icon(Icons.Outlined.ArrowDropDown, null)
                 }
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 400.dp)) {
+            CvDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 400.dp)) {
                 DropdownMenuItem(
                     text = { Text(copy.noParentEvent) },
                     leadingIcon = { Icon(Icons.Outlined.Close, null, tint = cs.onSurfaceVariant) },
