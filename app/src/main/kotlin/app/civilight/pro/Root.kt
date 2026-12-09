@@ -10,6 +10,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import app.civilight.pro.core.ui.HiddenSession
 import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.ui.OverlayBackdropHost
 import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.NotesKey
@@ -113,19 +115,51 @@ import app.civilight.pro.feature.wiki.impl.PageScreen
 import app.civilight.pro.feature.wiki.impl.WikiScreen
 import kotlinx.coroutines.launch
 
-/** 쌓인 화면. 맨 아래는 늘 홈(앱 첫 화면). */
-private class StackNavigator(private val stack: MutableList<NavKey>) : Navigator {
-    override val current: NavKey get() = stack.last()
-    override fun go(key: NavKey) { if (stack.last() != key) stack.add(key) }
-    override fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    override fun replace(key: NavKey) { if (stack.size > 1) stack[stack.lastIndex] = key else stack.add(key) }
+/**
+ * 쌓인 화면. 맨 아래는 늘 홈(앱 첫 화면).
+ * 바꾸기는 [work]에 바로 하고(그래서 [current]는 늘 최신), 화면(NavDisplay)이 보는 [stack]에는 한 번에 옮긴다 —
+ * 패널이 `toHome(); go(…)`처럼 두 번 불러도 처음 · 끝 화면만 보고 전환을 고르기 위해서(장 넘기기 물결 · 수은 막, [pickLiquid]).
+ * 액체 전환이 아니면 같은 흐름 안에서 바로 옮긴다.
+ */
+private class StackNavigator(
+    private val stack: MutableList<NavKey>,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val liquid: LiquidNavHost,
+    private val chapterIndex: (String, String) -> Int?,
+) : Navigator {
+    private val work = mutableStateListOf<NavKey>().apply { addAll(stack) }
+    private var pending = false
+
+    override val current: NavKey get() = work.last()
+    override fun go(key: NavKey) { if (work.last() != key) { work.add(key); changed(pop = false) } }
+    override fun back() { if (work.size > 1) { work.removeAt(work.lastIndex); changed(pop = true) } }
+    override fun replace(key: NavKey) { if (work.size > 1) work[work.lastIndex] = key else work.add(key); changed(pop = false) }
     override fun switchTo(key: ProjectKey) {
         // 같은 프로젝트의 화면을 비우고 목적지 하나만 남긴다.
-        while (stack.size > 1 && (stack.last() as? ProjectKey)?.projectId == key.projectId) stack.removeAt(stack.lastIndex)
-        stack.add(key)
+        while (work.size > 1 && (work.last() as? ProjectKey)?.projectId == key.projectId) work.removeAt(work.lastIndex)
+        work.add(key)
+        changed(pop = false)
     }
-    override fun toHome() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    override fun toLibrary() { toHome(); stack.add(LibraryKey) }
+    // 홈으로는 패널(「홈」 · 즐겨찾기 · 조사 노트 앞)에서 주로 부르므로 뒤로 가기로 치지 않는다.
+    override fun toHome() { if (work.size > 1) { while (work.size > 1) work.removeAt(work.lastIndex); changed(pop = false) } }
+    override fun toLibrary() { while (work.size > 1) work.removeAt(work.lastIndex); work.add(LibraryKey); changed(pop = false) }
+
+    private fun publish() { if (stack != work) { stack.clear(); stack.addAll(work) } }
+
+    private fun changed(pop: Boolean) {
+        if (pending) return
+        // 뒤로 가기(예측 뒤로 포함)는 같은 흐름 안에서 끝내야 깜빡이지 않는다 — 장 → 장이 아니면 바로 옮긴다.
+        if (!liquid.canRun() || (pop && pickLiquid(stack.last(), work.last(), true, chapterIndex) == null)) { publish(); return }
+        pending = true
+        val popAtStart = pop
+        scope.launch {
+            pending = false
+            val from = stack.last()
+            val to = work.last()
+            val pick = if (liquid.canRun()) pickLiquid(from, to, popAtStart, chapterIndex) else null
+            if (pick == null) publish() else liquid.start(pick) { publish() }
+        }
+    }
 }
 
 @Composable
@@ -148,7 +182,14 @@ fun CivilightRoot(
         CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy) {
             var introDone by rememberSaveable { mutableStateOf(!playIntro) }
             val stack = remember { mutableStateListOf<NavKey>(HomeKey) }
-            val navigator = remember { StackNavigator(stack) }
+            val liquid = remember { LiquidNavHost() }
+            liquid.fx = rememberFx()
+            val navScope = rememberCoroutineScope()
+            val navigator = remember {
+                StackNavigator(stack, navScope, liquid) { projectId, chapterId ->
+                    container.projects.open(projectId).chapters.value.firstOrNull { it.id == chapterId }?.index
+                }
+            }
 
             // 밖에서 연 .cvlt 파일 → 가져와서 개요로.
             val ctx = LocalContext.current
@@ -182,8 +223,9 @@ fun CivilightRoot(
                             }
                         },
                 ) {
+                    // 창 · 시트 · 메뉴 뒤 배경 처리(어둡게만 · 블러 · 서리유리)는 앱 전체에 한 번.
                     // 홈 「열기」 녹음은 홈 · 개요 위 맨 위층에 그린다(홈 → 개요로 넘어가도 이어서).
-                    if (introDone) HomeOpenHost { AppShell(stack, navigator) }
+                    if (introDone) OverlayBackdropHost(liquid.fx ?: rememberFx(), Modifier.fillMaxSize()) { HomeOpenHost { AppShell(stack, navigator, liquid) } }
                     else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
                 }
             }
@@ -197,7 +239,7 @@ fun CivilightRoot(
  * 가린 프로젝트 · 가린 항목 화면은 캡처 · 최근 앱 미리보기를 막고(FLAG_SECURE), 잠기면 가린 항목으로 돌아간다.
  */
 @Composable
-private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
+private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNavHost) {
     val top = stack.last()
     val projectKey = top as? ProjectKey
     // 홈 · 서재 · 즐겨찾기 · 조사 노트 목록 · 가린 항목 = 앱 패널 쪽 화면(☰). 메모 · 노드 노트는 그 아래 화면(←).
@@ -251,7 +293,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val panelInDrawer = (libraryContext && !homePanel) || (projectKey != null && !permanent)
     val content: @Composable () -> Unit = {
         CompositionLocalProvider(LocalProjectChrome provides chrome, LocalDetailPane provides DetailPane) {
-            Screens(stack, navigator)
+            liquid.Host(Modifier.fillMaxSize()) { Screens(stack, navigator, liquid) }
             // 열릴 때마다 새로 등록해(가장 나중 = 먼저 받음) 화면 안 뒤로 가기(개요의 홈 돌아오기 녹음 등)보다 패널 닫기를 먼저 한다.
             if (panelInDrawer && drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
         }
@@ -314,18 +356,19 @@ private val DetailPane: @Composable (NavKey) -> Unit = { key ->
 }
 
 @Composable
-private fun Screens(stack: List<NavKey>, navigator: Navigator) {
+private fun Screens(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNavHost) {
     val reduced = Cv.reducedMotion
     NavDisplay(
         backStack = stack,
         onBack = { navigator.back() },
         transitionSpec = {
-            if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            // 액체 전환(장 넘기기 물결 · 수은 막)이 대신 그릴 때는 바로 바꾼다.
+            if (reduced || liquid.instant) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             else (slideInHorizontally(tween(CvMotion.Medium, easing = CvMotion.EmphasizedDecelerate)) { it / 8 } + fadeIn(tween(CvMotion.Medium)))
                 .togetherWith(fadeOut(tween(CvMotion.Short)))
         },
         popTransitionSpec = {
-            if (reduced) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            if (reduced || liquid.instant) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
             else fadeIn(tween(CvMotion.Medium)).togetherWith(
                 slideOutHorizontally(tween(200, easing = CvMotion.EmphasizedAccelerate)) { it / 8 } + fadeOut(tween(200))
             )
