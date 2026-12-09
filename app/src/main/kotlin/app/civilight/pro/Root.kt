@@ -199,9 +199,14 @@ fun CivilightRoot(
                 }
             }
 
+            // 홈 「열기」 · 돌아오기 녹음이 도는 중인지(HomeOpenHost가 알려 줌). 밖에서 들어온 이동은 녹음이 끝난 뒤에 한다 —
+            // 녹음이 덮인 순간 하는 이동(개요 열기 · 뒤로)이 새 화면 위에 겹치지 않게(길어야 1.8초).
+            var meltBusy by remember { mutableStateOf(false) }
+
             // 밖에서 연 .cvlt 파일 → 가져와서 개요로.
             val ctx = LocalContext.current
-            LaunchedEffect(pendingOpen) {
+            LaunchedEffect(pendingOpen, meltBusy) {
+                if (meltBusy) return@LaunchedEffect
                 val uri = pendingOpen ?: return@LaunchedEffect
                 runCatching { container.projects.importCvlt(uri) }
                     .onSuccess { navigator.toHome(); navigator.go(OverviewKey(it.id)) }
@@ -210,7 +215,8 @@ fun CivilightRoot(
             }
 
             // 공유하기로 받은 메모 → 조사 노트 › 그 메모(커서는 끝에).
-            LaunchedEffect(pendingNote) {
+            LaunchedEffect(pendingNote, meltBusy) {
+                if (meltBusy) return@LaunchedEffect
                 val id = pendingNote ?: return@LaunchedEffect
                 navigator.toHome()
                 navigator.go(NotesKey)
@@ -237,7 +243,7 @@ fun CivilightRoot(
                     // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
                     val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
                     var fading by rememberSaveable { mutableStateOf(false) }
-                    if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost { AppShell(stack, navigator, liquid) } }
+                    if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy = it }) { AppShell(stack, navigator, liquid) } }
                     if (!introDone) {
                         if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
                         else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())

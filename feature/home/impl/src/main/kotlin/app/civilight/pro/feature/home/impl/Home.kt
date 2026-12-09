@@ -239,13 +239,22 @@ internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
 
 internal val LocalHomeOpen = staticCompositionLocalOf<HomeOpenTransition?> { null }
 
-/** 앱 껍데기를 감싸 「열기」 녹음 오버레이를 맨 위에 둔다(홈 → 개요로 넘어가도 이어서 그림). */
+/**
+ * 앱 껍데기를 감싸 「열기」 녹음 오버레이를 맨 위에 둔다(홈 → 개요로 넘어가도 이어서 그림).
+ * 녹음이 도는 동안(열기 · 돌아오기 모두)은 앱 껍데기 전체(늘 보이는 앱 패널 · ☰ · 서재 포함)의 누르기와 접근성을 막는다 —
+ * 덮인 뒤 개요나 홈이 엉뚱한 화면 위에 쌓이지 않게. 열기 중에 누르면 「서두르기」.
+ * [onBusyChange]: 녹음이 도는지(밖에서 들어온 이동 — 공유 · 파일 열기 — 을 녹음이 끝난 뒤로 미루게).
+ */
 @Composable
-fun HomeOpenHost(content: @Composable () -> Unit) {
+fun HomeOpenHost(onBusyChange: (Boolean) -> Unit = {}, content: @Composable () -> Unit) {
     val app = LocalAppContainer.current
     val settings by app.settings.settings.collectAsState()
     val melt = rememberHomeOpenMeltState()
     val transition = remember(melt) { HomeOpenTransition(melt) }
+    val busy = melt.running
+    val onBusy by rememberUpdatedState(onBusyChange)
+    LaunchedEffect(busy) { onBusy(busy) }
+    DisposableEffect(Unit) { onDispose { onBusy(false) } }
     CompositionLocalProvider(LocalHomeOpen provides transition) {
         Box(Modifier.fillMaxSize().onSizeChanged { transition.windowSize = it }) {
             content()
@@ -255,6 +264,9 @@ fun HomeOpenHost(content: @Composable () -> Unit) {
                 quality = settings.effectQuality.toStage(),
                 onCovered = transition::covered,
                 onFinished = transition::finished,
+            )
+            if (busy) Box(
+                Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { transition.hurry() } }.clearAndSetSemantics { },
             )
         }
     }
@@ -324,10 +336,7 @@ internal fun HomeContent() {
             )
         }
         CvSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-        // 녹는 동안에는 ☰ · 서재 · ‹ › 같은 다른 누르기를 받지 않는다(덮인 뒤 개요가 엉뚱한 화면 위에 쌓이지 않게). 누르면 서두르기.
-        if (transition.opening) Box(
-            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { transition.hurry() } }.clearAndSetSemantics { },
-        )
+        // 녹는 동안 누르기 막기 · 서두르기는 앱 껍데기 맨 위([HomeOpenHost])가 맡는다(늘 보이는 앱 패널까지 덮게).
     }
     BackHandler(enabled = transition.opening) { transition.hurry() }
 
