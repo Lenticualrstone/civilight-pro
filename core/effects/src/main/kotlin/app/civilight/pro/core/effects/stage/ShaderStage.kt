@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -75,9 +76,10 @@ internal fun EffectQuality.lower(): EffectQuality? = when (this) {
 /**
  * 늘 도는 무대의 시계 + 자동 품질 내리기.
  * - [ms]: 프레임 시각(ms). [running]이 참이고 화면이 보이는(STARTED) 동안만 [withFrameNanos]로 돈다.
- *   [cap60]이면 120Hz 화면에서 15ms 안에 다시 그리지 않음(원본 cap60).
+ *   [cap60]이면 직전에 그린 뒤 15ms 안에는 다시 그리지 않음(원본 cap60, [FramePacing.CAP_MS]).
  * - [level]: 이 화면에서 실제로 쓰는 품질. 처음엔 사용자 설정값. null이면 정지 그림(시계 멈춤).
- *   재는 법: 시작 300ms 뒤부터 1.5초 동안 그린 프레임 사이 간격을 모아 가운데값이 예산(16.7ms)의 1.2배를 넘으면
+ *   재는 법([FrameMeter]): 시작 300ms 뒤부터 1.5초 동안 상한을 거쳐 실제로 그린 프레임 사이 간격을 모아,
+ *   가운데값이 화면 주사율로 정한 기대 간격(60 · 120Hz 16.7ms, 90Hz 22.2ms, 144Hz 20.8ms)의 1.2배를 넘으면
  *   한 단계 내리고 다시 잰다. 낮음에서도 넘으면 정지 그림. 사용자 설정값은 바꾸지 않는다(화면을 나갔다 오면 다시 잼).
  */
 @Stable
@@ -88,33 +90,30 @@ internal class StageClock(initial: EffectQuality) {
 }
 
 @Composable
-internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60: Boolean = true, budgetMs: Float = 16.7f, tag: String = "", adaptive: Boolean = true): StageClock {
+internal fun rememberStageClock(running: Boolean, quality: EffectQuality, cap60: Boolean = true, tag: String = "", adaptive: Boolean = true): StageClock {
     val clock = remember { StageClock(quality) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val started by lifecycle.currentStateAsState()
+    val view = LocalView.current
     val adaptive = adaptive && EffectsDebug.autoDowngrade.value
     LaunchedEffect(quality, adaptive) { clock.level = quality }
     val go = running && started.isAtLeast(Lifecycle.State.STARTED) && clock.level != null
     LaunchedEffect(go, cap60, adaptive, clock.level) {
         if (!go) return@LaunchedEffect
-        var last = 0L
-        var startMs = -1L
-        val gaps = ArrayList<Float>(128)
+        // 주사율은 잴 때마다 새로 읽는다(커버 ↔ 펼친 화면 · 절전에서 바뀜). 모르면 60Hz.
+        val meter = FrameMeter(cap60, view.display?.refreshRate ?: 60f, adaptive)
         while (true) {
             withFrameNanos { ns ->
                 val ms = ns / 1_000_000
-                if (startMs < 0) startMs = ms
-                if (!cap60 || ms - last >= 15) {
-                    if (adaptive && last > 0 && ms - startMs > 300) gaps += (ms - last).toFloat()
-                    last = ms; clock.ms.longValue = ms
-                }
+                if (meter.onFrame(ms)) clock.ms.longValue = ms
             }
-            if (adaptive && startMs >= 0 && last - startMs > 1800 && gaps.size >= 5) {
-                gaps.sort(); val med = gaps[gaps.size / 2]; clock.lastMedianMs = med
-                if (tag.isNotEmpty()) EffectsDebug.frameMedian[tag] = "${clock.level?.name ?: "정지"}에서 잰 가운데값 ${"%.1f".format(med)}ms"
-                if (med > budgetMs * 1.2f) { clock.level = clock.level?.lower(); return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
-                gaps.clear(); startMs = Long.MAX_VALUE   // 통과 — 더 재지 않음
-            }
+            if (meter.verdict == FrameMeter.Verdict.Measuring) continue
+            val med = meter.medianMs; clock.lastMedianMs = med
+            if (tag.isNotEmpty()) EffectsDebug.frameMedian[tag] =
+                "${clock.level?.name ?: "정지"}에서 잰 가운데값 ${"%.1f".format(med)}ms · 예산 ${"%.1f".format(meter.budgetMs)}ms"
+            if (meter.verdict == FrameMeter.Verdict.Downgrade) { clock.level = clock.level?.lower(); return@LaunchedEffect }   // 다시 잼(키가 바뀌어 새로 시작)
+            // 통과 — 더 재지 않고 시계만 돌린다.
+            while (true) withFrameNanos { ns -> val ms = ns / 1_000_000; if (meter.onFrame(ms)) clock.ms.longValue = ms }
         }
     }
     return clock
