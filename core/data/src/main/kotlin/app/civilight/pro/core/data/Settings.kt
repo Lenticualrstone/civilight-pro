@@ -39,6 +39,19 @@ class SettingsRepository internal constructor(context: Context, private val scop
     fun setTerminology(t: app.civilight.pro.core.model.Terminology) = update { it.copy(terminology = t) }
     fun setVoiceTone(t: app.civilight.pro.core.model.VoiceTone) = update { it.copy(voiceTone = t) }
     fun setLastProject(id: String?) = update { it.copy(lastProjectId = id) }
+
+    // ── 설정 › 화면 효과 ──
+    fun setBackdrop(m: app.civilight.pro.core.model.BackdropMode) = update { it.copy(backdrop = m) }
+    fun setFrostLevel(l: app.civilight.pro.core.model.FrostLevel) = update { it.copy(frostLevel = l) }
+    fun setLinkWidth(w: app.civilight.pro.core.model.LinkWidth) = update { it.copy(linkWidth = w) }
+    fun setBigEffects(on: Boolean) = update { it.copy(bigEffects = on) }
+    fun setEffectQuality(q: app.civilight.pro.core.model.EffectQuality) = update { it.copy(effectQuality = q) }
+    fun setTiltFollow(on: Boolean) = update { it.copy(tiltFollow = on) }
+    fun setHomeLayout(l: app.civilight.pro.core.model.HomeLayout) = update { it.copy(homeLayout = l) }
+    fun setHomeView(v: app.civilight.pro.core.model.HomeView) = update { it.copy(homeView = v) }
+    /** 홈 정리 모드에서 끌어 바꾼 차례(즐겨찾기 프로젝트 id). */
+    fun setHomeOrder(ids: List<String>) = update { it.copy(homeOrder = ids.distinct()) }
+    fun setColorPickerMode(m: app.civilight.pro.core.model.ColorPickerMode) = update { it.copy(colorPickerMode = m) }
     fun setHidden(projectId: String, hidden: Boolean) = update { s ->
         val rest = s.hiddenProjects.filter { it != projectId }
         s.copy(

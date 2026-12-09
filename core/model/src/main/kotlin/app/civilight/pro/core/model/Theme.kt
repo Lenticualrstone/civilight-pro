@@ -90,7 +90,69 @@ enum class Terminology { Standard, Detective, DetectiveFull }
 /** 안내 문장의 말투. Assistant = ~해요(조수체), Monologue = ~할까? · ~해 보자(탐정 독백체). 버튼 이름은 둘 다 같다. */
 enum class VoiceTone { Assistant, Monologue }
 
-/** 앱 설정. 앱 내부 `settings.json`. */
+// ─────────────────────────── 설정 › 화면 효과 (2026-12-09, 탐정 시안 7–9판) ───────────────────────────
+// 저장 이름은 @SerialName으로 고정한다(코드 이름을 바꿔도 settings.json이 그대로 읽히게).
+
+/** 창 · 시트를 열 때 뒤 화면 처리. 처음 값 = 어둡게만(흐림 없음, 가장 가벼움). */
+@kotlinx.serialization.Serializable
+enum class BackdropMode {
+    @kotlinx.serialization.SerialName("dim") Dim,
+    @kotlinx.serialization.SerialName("blur") Blur,
+    @kotlinx.serialization.SerialName("frost") Frost,
+}
+
+/** 서리유리 세기(서리유리일 때만). 시안 값: 강하게 종이 44% · 흐림 10px / 적당히 34% · 6px / 약하게 24% · 4px. */
+@kotlinx.serialization.Serializable
+enum class FrostLevel {
+    @kotlinx.serialization.SerialName("strong") Strong,
+    @kotlinx.serialization.SerialName("medium") Medium,
+    @kotlinx.serialization.SerialName("weak") Weak,
+}
+
+/** 연결 줄 두께(추리 보드 · 사건 해결). 쉬는 굵기는 같고 부푸는 몫만 0.4 · 1 · 2.1배. */
+@kotlinx.serialization.Serializable
+enum class LinkWidth {
+    @kotlinx.serialization.SerialName("thin") Thin,
+    @kotlinx.serialization.SerialName("normal") Normal,
+    @kotlinx.serialization.SerialName("thick") Thick;
+
+    /** 부푸는 몫 배율(시안 `LKF`). */
+    val swell: Float get() = when (this) { Thin -> 0.4f; Normal -> 1f; Thick -> 2.1f }
+}
+
+/** 연출 품질. 낮음 = 발열 · 배터리 절약. */
+@kotlinx.serialization.Serializable
+enum class EffectQuality {
+    @kotlinx.serialization.SerialName("high") High,
+    @kotlinx.serialization.SerialName("medium") Medium,
+    @kotlinx.serialization.SerialName("low") Low,
+}
+
+/** 홈 배치: 전체 화면(무대가 화면 끝까지, 시스템 바 투명) / 무대 안(앱 막대 아래 먹 카드). */
+@kotlinx.serialization.Serializable
+enum class HomeLayout {
+    @kotlinx.serialization.SerialName("full") FullScreen,
+    @kotlinx.serialization.SerialName("stage") Stage,
+}
+
+/** 홈 보기: 모래시계 / 현상 액자(맑은 아크릴 두 장 사이의 표지 그림). */
+@kotlinx.serialization.Serializable
+enum class HomeView {
+    @kotlinx.serialization.SerialName("hourglass") Hourglass,
+    @kotlinx.serialization.SerialName("frame") Frame,
+}
+
+/** 색 고르기의 직접 고르기 방식. 막대 = 색상 · 채도 · 밝기 막대 셋, 판 = 채도 × 밝기 네모 판 + 색상 막대. 앱 전체에서 하나로 기억. */
+@kotlinx.serialization.Serializable
+enum class ColorPickerMode {
+    @kotlinx.serialization.SerialName("bars") Bars,
+    @kotlinx.serialization.SerialName("board") Board,
+}
+
+/**
+ * 앱 설정. 앱 내부 `settings.json`.
+ * 새 칸은 모두 기본값이 있어 옛 settings.json(0.3.0.0까지)이 그대로 읽힌다 — 없는 칸은 처음 값.
+ */
 @kotlinx.serialization.Serializable
 data class AppSettings(
     val themeId: String = "lilac-raven",
@@ -106,4 +168,37 @@ data class AppSettings(
     /** 용어 묶음. 처음 값 = 탐정(사용자 결정 2026-12-09, 시안 18). */
     val terminology: Terminology = Terminology.Detective,
     val voiceTone: VoiceTone = VoiceTone.Assistant,
+
+    // ── 화면 효과(0.4.0.0) ──
+    val backdrop: BackdropMode = BackdropMode.Dim,
+    val frostLevel: FrostLevel = FrostLevel.Medium,
+    val linkWidth: LinkWidth = LinkWidth.Normal,
+    /** 큰 연출(봉인 · 모래시계 · 금 리본 · 액체 은 전환). 끄면 끝 그림 · Material 기본 전환. */
+    val bigEffects: Boolean = true,
+    val effectQuality: EffectQuality = EffectQuality.High,
+    /** 기울이면 따라 움직임(자이로). */
+    val tiltFollow: Boolean = true,
+    val homeLayout: HomeLayout = HomeLayout.FullScreen,
+    val homeView: HomeView = HomeView.Hourglass,
+    /**
+     * 홈 순서: 즐겨찾기 프로젝트 id를 사용자가 정한 차례로. 기기마다 다를 수 있어 이 기기 설정에 둔다(`.cvlt`에는 넣지 않음).
+     * 여기 없는 즐겨찾기는 뒤에 붙는다([HomeOrder.arrange]). 즐겨찾기 표시 자체는 프로젝트의 `favorite`.
+     */
+    val homeOrder: List<String> = emptyList(),
+    /** 색 고르기의 마지막 직접 고르기 방식(앱 전체 하나). */
+    val colorPickerMode: ColorPickerMode = ColorPickerMode.Bars,
 )
+
+/** 홈 순서 정하기(순수 함수 — 화면 · 테스트 공용). */
+object HomeOrder {
+    /**
+     * [ids](홈에 뜰 즐겨찾기 프로젝트)를 [order] 차례로 앞에, [order]에 없는 것은 [recent](최근 수정 시각, 클수록 앞) 순으로 뒤에 둔다.
+     * [order]에 있지만 [ids]에 없는 id(즐겨찾기 해제 · 지운 · 가린 프로젝트)는 무시한다.
+     */
+    fun arrange(ids: List<String>, order: List<String>, recent: (String) -> Long = { 0L }): List<String> {
+        val set = ids.toSet()
+        val head = order.distinct().filter { it in set }
+        val rest = ids.filter { it !in head }.sortedByDescending(recent)
+        return head + rest
+    }
+}
