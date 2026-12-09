@@ -216,14 +216,17 @@ internal class HomeOpenTransition(private val melt: HomeOpenMeltState?) {
     /** 이 개요에서 뒤로 갈 때 돌아오기 녹음을 쓸지. */
     fun canClose(key: NavKey): Boolean = melt != null && lastSnapshot != null && openedKey === key && windowSize == openedSize
 
-    /** 돌아오기: 덮은 순간 [back], 다시 굳으면 끝. */
-    fun close(back: () -> Unit) {
+    /**
+     * 돌아오기: 덮은 순간 [back], 다시 굳으면 끝.
+     * [fresh]로 열 때의 그림을 지금 값(모래시계 색 · 표지 · 보기)으로 고쳐 쓴다 — 개요에서 색을 바꾸고 돌아와도 새 색으로 굳게.
+     */
+    fun close(fresh: (HomeOpenSnapshot) -> HomeOpenSnapshot = { it }, back: () -> Unit) {
         val m = melt ?: return back()
         val snap = lastSnapshot ?: return back()
         if (m.running) { m.hurry(); return }
         openedKey = null
         pending = back
-        m.close(snap)
+        m.close(fresh(snap))
     }
 
     /** 녹는 동안 화면을 누르면: 남은 녹기를 서두른다. */
@@ -536,7 +539,7 @@ private fun HomeStage(
 
 /** 현상 액자에 넣을 표지 그림(선반 3:4가 있으면 그것). */
 @Composable
-private fun rememberCoverImage(meta: ProjectMeta?): ImageBitmap? {
+internal fun rememberCoverImage(meta: ProjectMeta?): ImageBitmap? {
     val app = LocalAppContainer.current
     val path = meta?.cover?.let { it.shelf ?: it.image }
     val store = remember(meta?.id, path != null) { if (meta != null && path != null) app.projects.open(meta.id) else null }

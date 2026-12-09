@@ -107,6 +107,8 @@ import app.civilight.pro.core.ui.ProjectNavButton
 import app.civilight.pro.core.ui.eulReul
 import app.civilight.pro.core.ui.iGa
 import app.civilight.pro.core.ui.rememberProjectStore
+import app.civilight.pro.core.effects.melt.HomeStageView
+import app.civilight.pro.core.model.HomeView
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.CategoryKey
 import app.civilight.pro.feature.home.api.OverviewKey
@@ -153,9 +155,22 @@ internal fun OverviewContent(key: OverviewKey) {
     // 홈에서 녹음으로 연 이 개요에서 뒤로: 돌아오기 녹음(덮은 순간 홈으로, 다시 굳어 무대). 다른 길로 왔으면 평소대로.
     // 개요 안쪽 BackHandler(찾기 등)가 뒤에 등록되어 먼저 받는다. 예측 뒤로 가기 대신 이 녹음이 돌아오기 모양이다.
     val homeOpen = LocalHomeOpen.current
-    androidx.activity.compose.BackHandler(enabled = homeOpen != null && (homeOpen.opening || homeOpen.canClose(key))) {
+    val closing = homeOpen != null && homeOpen.canClose(key)
+    // 돌아오기 녹음은 지금 값으로: 이 프로젝트의 모래시계 색 · 표지(액자 보기면 그림) · 홈 보기.
+    val homeView = LocalAppContainer.current.settings.settings.collectAsState().value.homeView
+    val freshCover = if (closing && homeView == HomeView.Frame) rememberCoverImage(meta) else null
+    androidx.activity.compose.BackHandler(enabled = homeOpen != null && (homeOpen.opening || closing)) {
         val t = homeOpen ?: return@BackHandler
-        if (t.opening) t.hurry() else t.close { nav.back() }
+        if (t.opening) t.hurry()
+        else t.close(fresh = { s ->
+            val m = meta ?: return@close s
+            val frame = homeView == HomeView.Frame
+            s.copy(
+                view = if (frame) HomeStageView.Frame else HomeStageView.Hourglass,
+                colors = m.hourglassSet().toStage(),
+                cover = if (!frame || m.cover?.let { it.shelf ?: it.image } == null) null else freshCover ?: s.cover,
+            )
+        }) { nav.back() }
     }
 
     // 홈 끝 칸에서 막 만든 프로젝트: 서재에만 들어갔다고 한 번 알린다(즐겨찾기를 켜면 홈에 뜬다).
