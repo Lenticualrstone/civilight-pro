@@ -48,6 +48,8 @@ class EffectsLabActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val probe = ShaderProbe.run()
         File(filesDir, "agsl-probe.txt").writeText(probe.joinToString("\n\n") { (n, e) -> "[$n] " + (e ?: "OK") })
+        val compiled = app.civilight.pro.core.effects.compileAllEffectShaders()
+        File(filesDir, "shader-compile.txt").writeText(compiled.joinToString("\n\n") { (n, e) -> "[$n] " + (e ?: "OK") })
         val start = intent.getStringExtra("page")
         intent.getStringExtra("quality")?.let { q -> LabState.quality.value = EffectQuality.entries.first { it.name.equals(q, true) } }
         if (intent.getBooleanExtra("fallback", false)) EffectsDebug.forceFallback.value = true
