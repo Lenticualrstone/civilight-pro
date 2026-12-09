@@ -63,6 +63,7 @@ private fun sm5(x: Float) = x * x * x * (x * (x * 6 - 15) + 10)
  * 홈 무대(두 보기를 한 무대로). [view]가 바뀌면 「녹아 다시 굳음」으로 잇는다(원본 9판 보충, 사용자 「이대로」):
  * 모래시계 → 액자 1000ms = 녹기 420 · 퍼짐 260 · 굳음 320(시간은 선형, 구간마다 부드러운 곡선), 액자 → 모래시계 800ms(같은 길 거꾸로).
  * 다 굳을 무렵 판이 맑아지며 카드 그림판으로 넘어가는 마지막 교차는 원본과 같다. 동작 줄이기면 바로 바뀜.
+ * [lit]은 0‥1(끝 칸으로 넘길수록 빛이 꺼짐), [coverNext] · [coverMix]는 넘기는 동안 다음 표지와 섞기.
  * 모래시계 · 뒤 무대 · 카드가 한 셰이더 무대를 나눠 써서 녹는 중에 무대를 새로 만들지 않는다.
  */
 @Composable
@@ -72,7 +73,7 @@ fun HomeStage(
     colors: HourglassColors = HourglassColors.Default,
     tilt: Offset = Offset.Zero,
     quality: EffectQuality = EffectQuality.High,
-    lit: Boolean = true,
+    lit: Float = 1f,
     reducedMotion: Boolean = rememberReducedMotion(),
     hourglass: HourglassStageState = rememberHourglassStageState(),
     frame: DevelopFrameState = rememberDevelopFrameState(),
@@ -80,8 +81,11 @@ fun HomeStage(
     cover: ImageBitmap? = null,
     icon: ImageBitmap? = null,
     focus: HourglassSlot? = null,
+    coverNext: ImageBitmap? = null,
+    coverMix: Float = 0f,
 ) {
-    val litF = if (lit) 1f else 0f
+    val litF = lit.coerceIn(0f, 1f)
+    val litOn = litF > .02f
     val target = if (view == HomeStageView.Frame) 1f else 0f
     val flipState = remember { mutableFloatStateOf(target) }
     val from = remember { mutableFloatStateOf(target) }
@@ -101,7 +105,8 @@ fun HomeStage(
         return from.floatValue + (target - from.floatValue) * min(1f, u / kotlin.math.abs(target - from.floatValue).coerceAtLeast(1e-3f))
     }
     val sim = remember { HourglassSim() }
-    val picA = remember(cover, icon, lit) { preparePicture(cover, icon, lit) }
+    val picA = remember(cover, icon, litOn) { preparePicture(cover, icon, litOn) }
+    val picB = remember(coverNext, icon, litOn) { coverNext?.let { preparePicture(it, icon, litOn) } }
     val melting = at.longValue >= 0
     Box(modifier) {
         Lq3Stage(Modifier.fillMaxSize(), "홈 무대", quality, reducedMotion && !melting, layout.pixelBudget,
@@ -114,7 +119,7 @@ fun HomeStage(
         }
         val fl = flipAt(clock.value)
         val hard = if (reducedMotion) (if (fl > .5f) 1f else 0f) else sgm(fl, .68f, 1f)
-        CardLayer(Modifier.fillMaxSize(), picA, null, 0f, colors, tilt, quality, reducedMotion, frame, layout, hardness = hard)
+        CardLayer(Modifier.fillMaxSize(), picA, picB, coverMix, colors, tilt, quality, reducedMotion, frame, layout, hardness = hard)
     }
 }
 
