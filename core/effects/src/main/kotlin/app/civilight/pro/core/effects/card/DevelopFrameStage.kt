@@ -17,6 +17,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -94,7 +96,8 @@ fun DevelopFrameStage(
         }
         val picA = remember(cover, icon, lit) { preparePicture(cover, icon, lit) }
         val picB = remember(coverNext, icon, lit) { coverNext?.let { preparePicture(it, icon, lit) } }
-        CardLayer(Modifier.fillMaxSize(), picA, picB, coverMix, colors, tilt, quality, reducedMotion, state, layout)
+        val tiltNow by rememberUpdatedState(tilt)
+        CardLayer(Modifier.fillMaxSize(), picA, picB, coverMix, colors, { tiltNow }, quality, reducedMotion, state, layout)
     }
 }
 
@@ -141,7 +144,7 @@ private val defaultMark: Bitmap by lazy {
 
 @Composable
 internal fun CardLayer(
-    modifier: Modifier, a: Picture, b: Picture?, mix: Float, colors: HourglassColors, tilt: Offset, quality: EffectQuality,
+    modifier: Modifier, a: Picture, b: Picture?, mix: Float, colors: HourglassColors, tilt: () -> Offset, quality: EffectQuality,
     rm: Boolean, state: DevelopFrameState, layout: HourglassLayout, hardness: Float = 1f,
 ) {
     if (hardness <= 0f) return
@@ -156,7 +159,7 @@ internal fun CardLayer(
 @Composable
 private fun CardShaderLayer(
     modifier: Modifier, shader: RuntimeShader, failure: StageFailure, a: Picture, b: Picture?, mix: Float, colors: HourglassColors,
-    tilt: Offset, quality: EffectQuality, rm: Boolean, state: DevelopFrameState, layout: HourglassLayout, hardness: Float,
+    tilt: () -> Offset, quality: EffectQuality, rm: Boolean, state: DevelopFrameState, layout: HourglassLayout, hardness: Float,
 ) {
     val spring = remember { TiltSpring() }
     val tint = remember { Lq3Frame() }
@@ -172,7 +175,9 @@ private fun CardShaderLayer(
         // 그림이 흐려지지 않게 무대의 2.5배 픽셀(카드 셰이더는 가벼움 — 원본 0.7–1ms)
         val s = stageScale(density, wDp, hDp, layout.pixelBudget * 2.5f, q.res, live = !rm && clock.level != null)
         drawShaderLowRes(layer, shader, s, "현상 액자", failure) { pw, ph ->
-            spring.step(now, tilt.x, tilt.y, rm)
+            // 기울기는 그릴 때만 읽고 지켜보지 않는다 — 센서 값마다 다시 그리면 60fps 상한이 깨짐(시계가 다시 그림).
+            val tl = Snapshot.withoutReadObservation { tilt() }
+            spring.step(now, tl.x, tl.y, rm)
             val tt = (now / 1000.0 % 10000.0).toFloat()
             val idle = if (rm) 0f else 1f
             val nu = if (state.pressAt >= 0) ((now - state.pressAt) / 320.0).toFloat() else 1f

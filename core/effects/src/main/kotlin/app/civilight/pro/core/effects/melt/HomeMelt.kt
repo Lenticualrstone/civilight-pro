@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,6 +63,8 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
 
+private val NoTilt: () -> Offset = { Offset.Zero }
+
 /** 홈 무대 보기 — 모래시계 · 현상 액자(core:model의 HomeView와 같은 뜻, 효과 모듈은 모델을 모름). */
 enum class HomeStageView { Hourglass, Frame }
 
@@ -75,6 +78,7 @@ private fun sm5(x: Float) = x * x * x * (x * (x * 6 - 15) + 10)
  * 모래시계 → 액자 1000ms = 녹기 420 · 퍼짐 260 · 굳음 320(시간은 선형, 구간마다 부드러운 곡선), 액자 → 모래시계 800ms(같은 길 거꾸로).
  * 다 굳을 무렵 판이 맑아지며 카드 그림판으로 넘어가는 마지막 교차는 원본과 같다. 동작 줄이기면 바로 바뀜.
  * [lit]은 0‥1(끝 칸으로 넘길수록 빛이 꺼짐), [coverNext] · [coverMix]는 넘기는 동안 다음 표지와 섞기.
+ * [tilt]는 그릴 때만 부른다(센서 값이 바뀌어도 무대를 다시 구성하지 않음 — `rememberDeviceTilt`의 State를 `{ state.value }`로).
  * 모래시계 · 뒤 무대 · 카드가 한 셰이더 무대를 나눠 써서 녹는 중에 무대를 새로 만들지 않는다.
  */
 @Composable
@@ -82,7 +86,7 @@ fun HomeStage(
     view: HomeStageView,
     modifier: Modifier = Modifier,
     colors: HourglassColors = HourglassColors.Default,
-    tilt: Offset = Offset.Zero,
+    tilt: () -> Offset = NoTilt,
     quality: EffectQuality = EffectQuality.High,
     lit: Float = 1f,
     reducedMotion: Boolean = rememberReducedMotion(),
@@ -127,7 +131,9 @@ fun HomeStage(
             fallback = { if (flipState.floatValue < .5f) HourglassFallback(it, colors, litF) else BackFallback(it, colors, litF) }, adaptive = !melting) { f, now, wDp, hDp, q ->
             sim.nudgeAt = hourglass.nudgeAt.toDouble()
             val fl = flipAt(clock.value)
-            sim.build(f, now, wDp, hDp, colors, litF, tilt.x, tilt.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale,
+            // 기울기는 지켜보지 않고 읽는다 — 센서 값마다 다시 그리면 60fps 상한이 깨짐(무대 시계가 다시 그림).
+            val tl = Snapshot.withoutReadObservation { tilt() }
+            sim.build(f, now, wDp, hDp, colors, litF, tl.x, tl.y, q, reducedMotion, layout.areaFraction, layout.areaCenter, layout.sizeScale,
                 flip = fl, cardScale = layout.cardScale)
             if (fl <= 0f) HourglassSim.focus(f, focus, now, reducedMotion)
         }
@@ -257,7 +263,7 @@ fun HomeOpenMelt(
         }
         if (pic != null) {
             val v = openValues(state.t(clock.value), 1000f, true)
-            CardLayer(Modifier.fillMaxSize(), pic, null, 0f, snap.colors, snap.tilt, quality, false, cardState, snap.layout, hardness = sgm(v.flip, .68f, 1f))
+            CardLayer(Modifier.fillMaxSize(), pic, null, 0f, snap.colors, { snap.tilt }, quality, false, cardState, snap.layout, hardness = sgm(v.flip, .68f, 1f))
         }
     } }
 }

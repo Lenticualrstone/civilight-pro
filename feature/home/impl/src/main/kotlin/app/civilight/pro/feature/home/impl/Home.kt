@@ -387,7 +387,9 @@ private fun HomeStageScreen(
     // 동작 줄이기(시스템) 또는 큰 연출 끔 = 멈춘 그림 · 글자는 교차 페이드.
     val reduced = Cv.reducedMotion || rememberReducedMotion()
     val still = reduced || !settings.bigEffects
-    val tilt by rememberDeviceTilt(settings.tiltFollow && !still)
+    // 기울기는 State 그대로 두고 무대가 그릴 때만 읽는다(센서 주기마다 이 화면 전체를 다시 구성하지 않게).
+    val tiltState = rememberDeviceTilt(settings.tiltFollow && !still)
+    val tilt = remember(tiltState) { { tiltState.value } }
 
     val sets = remember(items) { items.map { it.hourglassSet().toStage() } }
     val settled = pager.settledPage.coerceIn(0, n)
@@ -422,10 +424,11 @@ private fun HomeStageScreen(
     val snap by rememberUpdatedState(
         HomeOpenSnapshot(
             view = if (settings.homeView == HomeView.Frame) HomeStageView.Frame else HomeStageView.Hourglass,
-            colors = colors, tilt = tilt, cover = frameCover, layout = stageLayout[0],
+            colors = colors, cover = frameCover, layout = stageLayout[0],
         ),
     )
-    LaunchedEffect(Unit) { onSnapshot { snap.copy(layout = stageLayout[0], stage = stageBox[0]) } }
+    // 기울기는 누른 순간의 값(구성 중에 읽지 않음).
+    LaunchedEffect(Unit) { onSnapshot { snap.copy(layout = stageLayout[0], stage = stageBox[0], tilt = tiltState.value) } }
 
     val label = { k: Int -> if (k < n) items[k].title else "새 ${copy.project}" }
     val a11y = Modifier.semantics {
@@ -517,7 +520,7 @@ private fun HomeStage(
     pos: Float,
     colors: StageColors,
     lit: Float,
-    tilt: Offset,
+    tilt: () -> Offset,
     quality: app.civilight.pro.core.effects.EffectQuality,
     still: Boolean,
     layout: HourglassLayout,
