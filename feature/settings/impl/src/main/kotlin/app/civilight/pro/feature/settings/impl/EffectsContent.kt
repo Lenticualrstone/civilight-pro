@@ -1,5 +1,27 @@
 package app.civilight.pro.feature.settings.impl
 
+import app.civilight.pro.core.ui.Fx
+import app.civilight.pro.core.ui.rememberFx
+import app.civilight.pro.core.effects.backdrop.BackdropMode
+import app.civilight.pro.core.effects.backdrop.backdropBehind
+import app.civilight.pro.core.effects.backdrop.backdropScrim
+import app.civilight.pro.core.effects.backdrop.frostSource
+import app.civilight.pro.core.effects.backdrop.frostedPanel
+import app.civilight.pro.core.effects.backdrop.rememberFrostCapture
+import app.civilight.pro.core.effects.hourglass.HourglassLayout
+import app.civilight.pro.core.effects.liquid.LinkMoment
+import app.civilight.pro.core.effects.liquid.rememberLinkMoment
+import app.civilight.pro.core.effects.melt.HomeStage
+import app.civilight.pro.core.effects.melt.HomeStageView
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,7 +72,7 @@ import app.civilight.pro.core.designsystem.CvTopBar
 import app.civilight.pro.core.designsystem.Hairline
 import app.civilight.pro.core.designsystem.SectionLabel
 import app.civilight.pro.core.model.AppSettings
-import app.civilight.pro.core.model.BackdropMode
+import app.civilight.pro.core.model.BackdropMode as BackdropSetting
 import app.civilight.pro.core.model.EffectQuality
 import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.HomeLayout
@@ -65,7 +87,7 @@ import app.civilight.pro.core.ui.LocalAppCopy
  * 설정 › 화면 효과(탐정 시안 7판 확정 · 9판 「홈 보기」, `design/detective-motion/gen/apply6.py` `fx_sub`).
  * 줄 순서: 뒤 배경 처리(라디오 셋) · 서리유리 세기(캡슐바 — 서리유리일 때만 켜짐) · 연결 줄 두께 · 큰 연출 · 연출 품질 ·
  * 기울이면 따라 움직임 · 홈 배치 · 홈 보기. 고르는 즉시 저장(저장 버튼 없음 — 용어 · 말투와 같은 틀).
- * 위 미리보기는 아직 정지 자리표시 — 효과 모듈(core:effects)이 생기면 고르는 대로 움직이는 미리보기로 바꾼다.
+ * 위 미리보기는 마지막으로 고른 줄에 맞춰 바뀐다(EffectsPreview).
  */
 @Composable
 internal fun EffectsContent() {
@@ -74,6 +96,7 @@ internal fun EffectsContent() {
     val settings by app.settings.settings.collectAsState()
     val copy = LocalAppCopy.current
     val s = app.settings
+    var focus by rememberSaveable { mutableStateOf(PreviewFocus.Home) }
 
     Scaffold(
         topBar = { CvTopBar("화면 효과", navigation = { BackButton { nav.back() } }) },
@@ -93,24 +116,24 @@ internal fun EffectsContent() {
                     .widthIn(max = 640.dp)
                     .padding(bottom = 24.dp),
             ) {
-                EffectsPreview(settings, copy, Modifier.padding(horizontal = 16.dp).padding(top = 4.dp))
+                EffectsPreview(settings, copy, focus, Modifier.padding(horizontal = 16.dp).padding(top = 4.dp))
 
                 // ── 뒤 배경 처리 ──
                 SectionLabel("뒤 배경 처리 — 창 · 시트를 열 때")
                 Column(Modifier.selectableGroup().padding(horizontal = 8.dp)) {
-                    BackdropMode.entries.forEach { m ->
+                    BackdropSetting.entries.forEach { m ->
                         val (title, sub, hint) = backdropText(m, copy)
-                        RadioRow(title, sub, hint, settings.backdrop == m) { s.setBackdrop(m) }
+                        RadioRow(title, sub, hint, settings.backdrop == m) { focus = PreviewFocus.Backdrop; s.setBackdrop(m) }
                     }
                 }
-                val frost = settings.backdrop == BackdropMode.Frost
+                val frost = settings.backdrop == BackdropSetting.Frost
                 SegRow(
                     title = "서리유리 세기",
                     sub = if (frost) "앞 면 너머로 뒤가 얼마나 비칠지" else copy.say("서리유리를 고르면 켜져요", "서리유리를 고르면 켜진다."),
                     options = listOf(FrostLevel.Strong to "강하게", FrostLevel.Medium to "적당히", FrostLevel.Weak to "약하게"),
                     current = settings.frostLevel,
                     enabled = frost,
-                    onSelect = s::setFrostLevel,
+                    onSelect = { focus = PreviewFocus.Backdrop; s.setFrostLevel(it) },
                 )
                 Hairline(Modifier.padding(top = 8.dp))
 
@@ -121,15 +144,15 @@ internal fun EffectsContent() {
                     sub = "${copy.nodes} · 사건 해결",
                     options = listOf(LinkWidth.Thin to "얇게", LinkWidth.Normal to "보통", LinkWidth.Thick to "굵게"),
                     current = settings.linkWidth,
-                    onSelect = s::setLinkWidth,
+                    onSelect = { focus = PreviewFocus.Link; s.setLinkWidth(it) },
                 )
-                SwitchRow("큰 연출", "봉인 · 모래시계 · 금 리본 · 액체 은", settings.bigEffects, s::setBigEffects)
+                SwitchRow("큰 연출", "봉인 · 모래시계 · 금 리본 · 액체 은", settings.bigEffects) { focus = PreviewFocus.Home; s.setBigEffects(it) }
                 SegRow(
                     title = "연출 품질",
                     sub = "낮음 = 발열 · 배터리 절약",
                     options = listOf(EffectQuality.High to "높음", EffectQuality.Medium to "보통", EffectQuality.Low to "낮음"),
                     current = settings.effectQuality,
-                    onSelect = s::setEffectQuality,
+                    onSelect = { focus = PreviewFocus.Home; s.setEffectQuality(it) },
                 )
                 SwitchRow("기울이면 따라 움직임", copy.say("모래시계가 기울기를 따라가요", "모래시계가 기울기를 따라간다."), settings.tiltFollow, s::setTiltFollow)
                 Hairline(Modifier.padding(top = 8.dp))
@@ -141,14 +164,14 @@ internal fun EffectsContent() {
                     sub = "무대를 끝까지 · 카드 안",
                     options = listOf(HomeLayout.FullScreen to "전체 화면", HomeLayout.Stage to "무대 안"),
                     current = settings.homeLayout,
-                    onSelect = s::setHomeLayout,
+                    onSelect = { focus = PreviewFocus.Home; s.setHomeLayout(it) },
                 )
                 SegRow(
                     title = "${copy.home} 보기",
                     sub = copy.say("넘기기 · 색은 어느 쪽이든 같아요", "넘기기 · 색은 어느 쪽이든 같다."),
                     options = listOf(HomeView.Hourglass to "모래시계", HomeView.Frame to "현상 액자"),
                     current = settings.homeView,
-                    onSelect = s::setHomeView,
+                    onSelect = { focus = PreviewFocus.Home; s.setHomeView(it) },
                 )
 
                 Text(
@@ -171,10 +194,10 @@ internal fun effectsSummary(s: AppSettings, copy: AppCopy): String {
     return "$back · 큰 연출 ${if (s.bigEffects) "켬" else "끔"}"
 }
 
-private fun backdropText(m: BackdropMode, copy: AppCopy): Triple<String, String, String> = when (m) {
-    BackdropMode.Dim -> Triple("어둡게만", copy.say("흐림 없이 뒤 화면을 어둡게 해요", "흐림 없이 뒤 화면을 어둡게."), copy.say("처음 값 · 가장 가벼워요", "처음 값 · 가장 가볍다."))
-    BackdropMode.Blur -> Triple("배경 블러", copy.say("뒤 화면만 흐리게, 앞 면은 종이 그대로", "뒤 화면만 흐리게, 앞 면은 종이 그대로."), copy.say("글자가 늘 또렷해요", "글자가 늘 또렷하다."))
-    BackdropMode.Frost -> Triple("서리유리", copy.say("앞 면 너머로 뒤가 비쳐요", "앞 면 너머로 뒤가 비친다."), copy.say("세기는 아래에서 · GPU를 더 써요", "세기는 아래에서 · GPU를 더 쓴다."))
+private fun backdropText(m: BackdropSetting, copy: AppCopy): Triple<String, String, String> = when (m) {
+    BackdropSetting.Dim -> Triple("어둡게만", copy.say("흐림 없이 뒤 화면을 어둡게 해요", "흐림 없이 뒤 화면을 어둡게."), copy.say("처음 값 · 가장 가벼워요", "처음 값 · 가장 가볍다."))
+    BackdropSetting.Blur -> Triple("배경 블러", copy.say("뒤 화면만 흐리게, 앞 면은 종이 그대로", "뒤 화면만 흐리게, 앞 면은 종이 그대로."), copy.say("글자가 늘 또렷해요", "글자가 늘 또렷하다."))
+    BackdropSetting.Frost -> Triple("서리유리", copy.say("앞 면 너머로 뒤가 비쳐요", "앞 면 너머로 뒤가 비친다."), copy.say("세기는 아래에서 · GPU를 더 써요", "세기는 아래에서 · GPU를 더 쓴다."))
 }
 
 /** 라디오 한 줄(용어 · 말투 화면의 고르기 줄과 같은 모양). */
@@ -250,13 +273,19 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (B
     }
 }
 
+/** 위 미리보기가 보여 줄 것(마지막으로 고른 줄). 시안 fx_sub: 뒤 배경 · 서리유리 세기 → 「서재 위 확인 창」, 연결 줄 두께 → 「추리 보드 연결」. */
+internal enum class PreviewFocus { Home, Backdrop, Link }
+
 /**
- * 위 미리보기 — 지금은 정지 자리표시(모래시계 윤곽 + 지금 값 한 줄).
- * 효과 모듈이 붙으면 창 위 블러 · 서리유리 세기 · 연결 두께 · 홈 배치가 고르는 대로 바뀌는 그림으로 바꾼다.
+ * 위 미리보기 — 고른 값대로 바뀐다(탐정 시안 7판 fx_sub).
+ * - 홈 · 큰 연출 · 연출 품질: 작은 홈 무대(HomeStage). 홈 보기를 바꾸면 「녹아 다시 굳음」.
+ * - 뒤 배경 처리 · 서리유리 세기: 작은 서재 위에 확인 창(어둡게만 · 블러 · 서리유리를 실제 부품으로).
+ * - 연결 줄 두께: 두 노드를 잇는 연결 성공 순간 효과를 그 두께로 다시 재생.
+ * 큰 연출이 꺼져 있거나 동작 줄이기면 끝 그림(움직이지 않음).
  */
 @Composable
-private fun EffectsPreview(settings: AppSettings, copy: AppCopy, modifier: Modifier = Modifier) {
-    val line = MaterialTheme.colorScheme.onSurfaceVariant
+private fun EffectsPreview(settings: AppSettings, copy: AppCopy, focus: PreviewFocus, modifier: Modifier = Modifier) {
+    val fx = rememberFx()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -264,26 +293,106 @@ private fun EffectsPreview(settings: AppSettings, copy: AppCopy, modifier: Modif
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.height(96.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // 모래시계 윤곽(시안 FB 경로를 줄인 것). 장식이라 화면 읽기에서 뺀다.
-                Canvas(Modifier.fillMaxHeight().aspectRatio(0.6f)) {
-                    val w = size.width; val h = size.height
-                    fun p(x: Float, y: Float) = Offset(w * (x + 60f) / 120f, h * (y + 100f) / 200f)
-                    val pts = listOf(-50f to -90f, 50f to -90f, 45f to -56f, 5f to -6f, 5f to 6f, 45f to 56f, 50f to 90f,
-                        -50f to 90f, -45f to 56f, -5f to 6f, -5f to -6f, -45f to -56f)
-                    val path = Path().apply {
-                        pts.forEachIndexed { i, (x, y) -> val o = p(x, y); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
-                        close()
-                    }
-                    drawPath(path, line, style = Stroke(width = 1.5.dp.toPx()))
+            Box(
+                Modifier.height(176.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                when (focus) {
+                    PreviewFocus.Home -> HomeStage(
+                        view = if (settings.homeView == HomeView.Frame) HomeStageView.Frame else HomeStageView.Hourglass,
+                        modifier = Modifier.fillMaxSize(),
+                        quality = fx.quality,
+                        reducedMotion = !fx.live,
+                        layout = HourglassLayout(pixelBudget = 60_000f),
+                    )
+                    PreviewFocus.Backdrop -> BackdropPreview(fx)
+                    PreviewFocus.Link -> LinkPreview(fx)
                 }
             }
             val home = if (settings.homeView == HomeView.Frame) "현상 액자" else "모래시계"
+            val what = when (focus) {
+                PreviewFocus.Home -> "${copy.home} $home"
+                PreviewFocus.Backdrop -> "서재 위 확인 창"
+                PreviewFocus.Link -> "${copy.nodes} 연결"
+            }
             Text(
-                "미리보기 · ${effectsSummary(settings, copy)} · ${copy.home} $home",
+                "미리보기 · $what · ${effectsSummary(settings, copy)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 작은 서재(표지 · 줄) 위에 확인 창 — 뒤 배경 처리를 실제 부품(core:effects backdrop)으로. */
+@Composable
+private fun BackdropPreview(fx: Fx) {
+    val capture = rememberFrostCapture()
+    val mode = fx.backdrop
+    val cs = MaterialTheme.colorScheme
+    val line = cs.onSurfaceVariant
+    val cover = Cv.colors.accent
+    val mark = Cv.colors.mark
+    Box(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .then(if (mode == BackdropMode.Frosted) Modifier.frostSource(capture) else Modifier)
+                .backdropBehind(mode, 1f),
+        ) {
+            drawRect(cs.background)
+            val u = size.width / 12f
+            for (i in 0 until 3) {
+                val x = u * (0.6f + i * 3.9f)
+                drawRoundRect(if (i == 1) mark else cover, topLeft = Offset(x, u * 0.5f), size = androidx.compose.ui.geometry.Size(u * 3.2f, u * 4.2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(u * 0.3f))
+            }
+            for (i in 0 until 3) {
+                val y = u * 5.4f + i * u * 1.1f
+                drawRoundRect(line.copy(alpha = 0.5f), topLeft = Offset(u * 0.6f, y), size = androidx.compose.ui.geometry.Size(u * (9f - i * 2f), u * 0.35f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(u))
+            }
+        }
+        Box(Modifier.matchParentSize().backdropScrim(mode, 1f))
+        val shape = RoundedCornerShape(16.dp)
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.62f)
+                .clip(shape)
+                .frostedPanel(mode, fx.frost, cs.surfaceContainerHigh, capture)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("확인 창", style = MaterialTheme.typography.titleSmall)
+            Text("뒤 화면이 이렇게 보여요", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+/** 두 노드 사이 연결 성공 — 고른 두께로 재생하고, 끝나면 쉬는 선(그 두께)을 둔다. 누르면 다시. */
+@Composable
+private fun LinkPreview(fx: Fx) {
+    val moment = rememberLinkMoment()
+    val cs = MaterialTheme.colorScheme
+    val edge = Cv.colors.subtle
+    val node = cs.surface
+    val border = Cv.colors.hairline
+    LaunchedEffect(fx.link, fx.live) { if (fx.live) moment.play() }
+    BoxWithConstraints(Modifier.fillMaxSize().background(cs.background).pointerInput(fx.live) { detectTapGestures { if (fx.live) moment.play() } }) {
+        val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+        val d = LocalDensity.current.density
+        val nw = 84f * d; val nh = 44f * d
+        val a = Offset(w * 0.2f + nw / 2, h / 2); val b = Offset(w * 0.8f - nw / 2, h / 2)
+        Canvas(Modifier.fillMaxSize()) {
+            if (!fx.live || moment.done) drawLine(edge, a, b, strokeWidth = 1.5f * d * fx.edgeScale, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            for (cx in listOf(w * 0.2f, w * 0.8f)) {
+                val tl = Offset(cx - nw / 2, h / 2 - nh / 2)
+                drawRoundRect(node, tl, androidx.compose.ui.geometry.Size(nw, nh), androidx.compose.ui.geometry.CornerRadius(10f * d))
+                drawRoundRect(border, tl, androidx.compose.ui.geometry.Size(nw, nh), androidx.compose.ui.geometry.CornerRadius(10f * d), style = Stroke(1f * d))
+            }
+        }
+        if (fx.live && moment.playing) LinkMoment(
+            from = a, to = b, modifier = Modifier.fillMaxSize(), state = moment, thickness = fx.link,
+            dark = fx.dark, quality = fx.quality, reducedMotion = fx.reduced,
+        )
     }
 }
