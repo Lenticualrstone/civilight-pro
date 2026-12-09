@@ -57,7 +57,7 @@ import app.civilight.pro.feature.home.api.HourglassColorsKey
 /*
  * 프로젝트 설정 › 표지(탐정 시안 홈 `light_screens` s1): 위 막대 「표지 / 프로젝트 설정」,
  * 표지 사진 줄(바꾸기 · 자르기 · 다듬기) · 「아이콘 · 바탕색」(사진이 없을 때 표지) · 「모래시계 색」(지금 네 칸 견본) · 아래 안내.
- * 사진 · 아이콘은 같은 공용 표지 고르기(core:ui `PortraitEditorSheet`)를 연다 — 지금 표지가 아이콘이면 아이콘 갈래로 열린다.
+ * 사진 · 아이콘은 같은 공용 표지 고르기(core:ui `PortraitEditorSheet`)를 각 갈래로 연다.
  * 사진을 바꾸면 「모래시계 색도 새 사진에 맞출까요?」(`rememberCoverSaver`).
  */
 @Composable
@@ -68,6 +68,7 @@ internal fun CoverSettingsContent(key: CoverSettingsKey) {
     val meta by store.meta.collectAsState()
     val readOnly = remember(store) { store.readOnly }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var iconFirst by rememberSaveable { mutableStateOf(false) }
     val saveCover = rememberCoverSaver(store)
 
     Scaffold(
@@ -82,7 +83,7 @@ internal fun CoverSettingsContent(key: CoverSettingsKey) {
             ) {
                 // 표지 사진: 큰 썸네일 + 「바꾸기 · 자르기 · 다듬기」.
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !readOnly, role = Role.Button) { editing = true }.padding(vertical = 10.dp),
+                    Modifier.fillMaxWidth().clickable(enabled = !readOnly, role = Role.Button) { iconFirst = false; editing = true }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -94,7 +95,7 @@ internal fun CoverSettingsContent(key: CoverSettingsKey) {
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider(color = Cv.colors.hairline)
-                CoverRow(Icons.Outlined.Palette, "아이콘 · 바탕색", "사진이 없을 때 표지", enabled = !readOnly) { editing = true }
+                CoverRow(Icons.Outlined.Palette, "아이콘 · 바탕색", "사진이 없을 때 표지", enabled = !readOnly) { iconFirst = true; editing = true }
                 HorizontalDivider(color = Cv.colors.hairline)
                 CoverRow(Icons.Outlined.HourglassEmpty, "모래시계 색", null, trailing = { QuarterCircle(m.hourglassSet(), 28.dp) }) {
                     nav.go(HourglassColorsKey(m.id))
@@ -117,6 +118,7 @@ internal fun CoverSettingsContent(key: CoverSettingsKey) {
             use = PortraitUse.Cover,
             onDismiss = { editing = false },
             onSave = { p -> editing = false; saveCover(p) },
+            startWithIcon = iconFirst,
         )
     }
 }

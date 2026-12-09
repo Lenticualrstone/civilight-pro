@@ -101,13 +101,15 @@ fun PortraitEditorSheet(
     onDismiss: () -> Unit,
     onSave: (Portrait?) -> Unit,
     defaultIcon: String = if (use == PortraitUse.Profile) CategoryIcon.Person else CategoryIcon.Book,
+    /** 처음 열 갈래(true = 아이콘). null이면 지금 표지대로. 표지 하위 화면 「아이콘 · 바탕색」 줄이 씀. */
+    startWithIcon: Boolean? = null,
 ) {
     val what = if (use == PortraitUse.Cover) "표지" else "프로필"
     val copy = LocalAppCopy.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var tab by rememberSaveable { mutableStateOf(if (current?.icon != null && current.image == null) 1 else 0) }
+    var tab by rememberSaveable { mutableStateOf(if (startWithIcon ?: (current?.icon != null && current.image == null)) 1 else 0) }
     var icon by rememberSaveable { mutableStateOf(current?.icon ?: defaultIcon) }
     var color by rememberSaveable { mutableStateOf(current?.color ?: "slate") }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
