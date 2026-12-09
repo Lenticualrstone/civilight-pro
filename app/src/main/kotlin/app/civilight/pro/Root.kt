@@ -252,8 +252,8 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator) {
     val content: @Composable () -> Unit = {
         CompositionLocalProvider(LocalProjectChrome provides chrome, LocalDetailPane provides DetailPane) {
             Screens(stack, navigator)
-            // NavDisplay보다 뒤에 등록해야 뒤로 가기가 패널 닫기를 먼저 한다.
-            BackHandler(enabled = panelInDrawer && drawer.isOpen) { scope.launch { drawer.close() } }
+            // 열릴 때마다 새로 등록해(가장 나중 = 먼저 받음) 화면 안 뒤로 가기(개요의 홈 돌아오기 녹음 등)보다 패널 닫기를 먼저 한다.
+            if (panelInDrawer && drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
         }
     }
 
