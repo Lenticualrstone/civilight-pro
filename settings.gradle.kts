@@ -10,37 +10,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // 웹 빌드(:web, Kotlin/Wasm)가 받는 도구 — Node.js · Yarn · Binaryen(배포 파일 줄이기). 이 그룹만 이 주소에서.
-        exclusiveContent {
-            forRepository {
-                ivy("https://nodejs.org/dist") {
-                    name = "Node.js"
-                    patternLayout { artifact("v[revision]/[artifact](-v[revision]-[classifier]).[ext]") }
-                    metadataSources { artifact() }
-                }
-            }
-            filter { includeGroup("org.nodejs") }
-        }
-        exclusiveContent {
-            forRepository {
-                ivy("https://github.com/yarnpkg/yarn/releases/download") {
-                    name = "Yarn"
-                    patternLayout { artifact("v[revision]/[artifact](-v[revision]).[ext]") }
-                    metadataSources { artifact() }
-                }
-            }
-            filter { includeGroup("com.yarnpkg") }
-        }
-        exclusiveContent {
-            forRepository {
-                ivy("https://github.com/WebAssembly/binaryen/releases/download") {
-                    name = "Binaryen"
-                    patternLayout { artifact("version_[revision]/binaryen-version_[revision]-[classifier].[ext]") }
-                    metadataSources { artifact() }
-                }
-            }
-            filter { includeGroup("com.github.webassembly") }
-        }
     }
 }
 rootProject.name = "civilight-pro"
@@ -49,8 +18,6 @@ include(":app")
 include(":core:model", ":core:format", ":core:plugin")
 include(":core:data", ":core:designsystem", ":core:brand", ":core:ui", ":core:navigation")
 include(":core:effects")
-include(":shell")
-include(":web")
 listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
     include(":feature:$it:api", ":feature:$it:impl")
 }

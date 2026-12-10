@@ -1,28 +1,16 @@
 plugins {
-    alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.kmp.library)
-    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
-kotlin {
-    android {
-        namespace = "app.civilight.pro.core.designsystem"
-        compileSdk { version = release(37) { minorApiLevel = 2 } }
-        minSdk = 29
-        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
-    }
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-    wasmJs { browser() }
-    sourceSets {
-        commonMain.dependencies {
-            api(project(":core:model"))
-            implementation(libs.cmp.runtime)
-            implementation(libs.cmp.ui)
-            implementation(libs.cmp.foundation)
-            implementation(libs.cmp.material3)
-            implementation(libs.cmp.animation)
-            implementation(libs.cmp.material.icons)
-        }
-    }
+android { namespace = "app.civilight.pro.core.designsystem" }
+dependencies {
+    implementation(platform(libs.compose.bom))
+    api(project(":core:model"))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.animation)
+    implementation(libs.compose.material.icons)
+    implementation(libs.compose.ui.tooling.preview)
 }
