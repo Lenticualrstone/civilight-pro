@@ -6,7 +6,7 @@ import kotlin.random.Random
 object Ids {
     private const val ALPHA = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-    fun new(prefix: String, now: Long = System.currentTimeMillis()): String {
+    fun new(prefix: String, now: Long = nowMillis()): String {
         val time = now.toString(36)
         val rand = buildString { repeat(6) { append(ALPHA[Random.nextInt(ALPHA.length)]) } }
         return "${prefix}_$time$rand"

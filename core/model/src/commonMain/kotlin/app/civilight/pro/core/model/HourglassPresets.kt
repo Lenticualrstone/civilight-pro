@@ -1,9 +1,11 @@
 package app.civilight.pro.core.model
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -22,7 +24,7 @@ data class HourglassSet(val metal: Long, val glass: Long, val liquid: Long, val 
  * - ④ 짙은 시계: 시계 물들임 73% · 더 어둡게, 액체 채도 45%.
  *
  * 결과는 견본 · 칩에 보이는 **화면 색**이다(home.py의 견본 근사와 같은 값). 셰이더 쪽 물들임 값(liquid.py `chOf`)으로 바꾸는 일은 효과 모듈이 한다.
- * 색 계산은 0–1 실수 RGB, 반올림은 home.py(파이썬 round = 짝수 쪽)와 같게 [Math.rint].
+ * 색 계산은 0–1 실수 RGB, 반올림은 home.py(파이썬 round = 짝수 쪽)와 같게 [kotlin.math.round](짝수 쪽 반올림).
  */
 object HourglassPresets {
     const val COUNT = 4
@@ -107,7 +109,7 @@ object HourglassPresets {
 
     /** 회색 축을 둘레로 [deg]만큼 돌림(밝기 평균 유지). */
     private fun rot(c: D3, deg: Double): D3 {
-        val a = Math.toRadians(deg)
+        val a = deg * PI / 180.0
         val co = cos(a); val si = sin(a); val k = 1 / sqrt(3.0)
         val m = (c.r + c.g + c.b) / 3
         val dr = c.r - m; val dg = c.g - m; val db = c.b - m
@@ -119,7 +121,7 @@ object HourglassPresets {
     private fun hue(c: D3): Pair<Double, Double> {
         val x = 2 * c.r - c.g - c.b
         val y = sqrt(3.0) * (c.g - c.b)
-        return Math.toDegrees(atan2(y, x)) to hypot(x, y) / 2
+        return atan2(y, x) * 180.0 / PI to hypot(x, y) / 2
     }
 
     /** 파이썬 `(a - b + 180) % 360 - 180`(나머지는 늘 양수). */
@@ -137,7 +139,7 @@ object HourglassPresets {
     }
 
     private fun show(t: D3, k: Double): Long {
-        fun ch(x: Double): Int = Math.rint(minOf(1.0, x * k).coerceIn(0.0, 1.0) * 255).toInt()
+        fun ch(x: Double): Int = round(minOf(1.0, x * k).coerceIn(0.0, 1.0) * 255).toInt()
         return ColorValues.rgb(ch(t.r), ch(t.g), ch(t.b))
     }
 }

@@ -1,5 +1,7 @@
 package app.civilight.pro.core.model
 
+import kotlin.math.pow
+
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -27,7 +29,7 @@ object ColorValues {
     fun blue(argb: Long): Int = (argb and 0xFF).toInt()
 
     /** `#RRGGBB`(대문자). */
-    fun toHex(argb: Long): String = "#%06X".format(argb and 0xFFFFFFL)
+    fun toHex(argb: Long): String = "#" + (argb and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')
 
     /**
      * 사람이 적은 색 글자 → ARGB. 못 읽으면 null(화면은 앞 색을 유지한다).
@@ -104,7 +106,7 @@ object ColorValues {
 
     /** 상대 휘도(WCAG). 칩 테 · 체크 색을 정할 때. */
     fun luminance(argb: Long): Double {
-        fun lin(c: Int): Double { val s = c / 255.0; return if (s <= 0.03928) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4) }
+        fun lin(c: Int): Double { val s = c / 255.0; return if (s <= 0.03928) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4) }
         return 0.2126 * lin(red(argb)) + 0.7152 * lin(green(argb)) + 0.0722 * lin(blue(argb))
     }
 
