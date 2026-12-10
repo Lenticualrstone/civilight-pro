@@ -31,10 +31,6 @@ object EffectsDebug {
     val q4Override = mutableStateOf<FloatArray?>(null)
     /** 무대 이름 → 마지막 오프스크린 크기(px). */
     val stagePixels = mutableStateMapOf<String, String>()
-    /** 디버그(실기기 원인 가르기): 3D 무대 셰이더의 디버그 색 번호(0이면 끔). 번호별 뜻은 `Lq3Shader.kt` 머리 주석. */
-    val shaderDebug = mutableStateOf(0f)
-    /** 디버그(전후 그림 비교): 모래시계 무대의 시각(ms)을 이 값에 고정. 모래 위상 = 이 값 % 6200, 움직임 시각 = 이 값 / 1000. null이면 끔. */
-    val fixedClockMs = mutableStateOf<Double?>(null)
 }
 
 /** 디버그: 모든 셰이더를 한 번씩 만들어 본다(이름 → 오류 글, 성공이면 null). API 33 미만이면 빈 목록. */

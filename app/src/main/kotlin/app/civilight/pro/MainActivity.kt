@@ -111,8 +111,6 @@ class MainActivity : ComponentActivity() {
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         if (intent.hasExtra("civScale")) app.civilight.pro.core.effects.EffectsDebug.scaleOverride.value = intent.getFloatExtra("civScale", 0f).takeIf { it > 0f }
         if (intent.hasExtra("civAuto")) app.civilight.pro.core.effects.EffectsDebug.autoDowngrade.value = intent.getBooleanExtra("civAuto", true)
-        if (intent.hasExtra("civDbg")) app.civilight.pro.core.effects.EffectsDebug.shaderDebug.value = intent.getFloatExtra("civDbg", 0f)
-        if (intent.hasExtra("civClock")) app.civilight.pro.core.effects.EffectsDebug.fixedClockMs.value = intent.getFloatExtra("civClock", -1f).takeIf { it >= 0f }?.toDouble()
         intent.getStringExtra("civQ4")?.let { v ->
             app.civilight.pro.core.effects.EffectsDebug.q4Override.value = if (v == "off") null else v.split(',').map { it.trim().toFloat() }.toFloatArray()
         }
