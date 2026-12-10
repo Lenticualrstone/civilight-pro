@@ -1,5 +1,6 @@
 package app.civilight.pro
 
+import app.civilight.pro.core.data.importCvlt
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -49,10 +50,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receiveShare(intent, container)
         val firstLaunch = savedInstanceState == null
         setContent {
+            // 같은 주소면 같은 개체(다시 그려도 가져오기를 다시 시작하지 않게).
+            val uri = pendingOpen
+            val open = androidx.compose.runtime.remember(uri) { uri?.let { u -> ProjectImport { it.importCvlt(this, u) } } }
             CivilightRoot(
                 container = container,
                 playIntro = firstLaunch,
-                pendingOpen = pendingOpen,
+                pendingOpen = open,
                 onOpenHandled = { pendingOpen = null },
                 pendingNote = pendingNote,
                 onNoteHandled = { pendingNote = null },

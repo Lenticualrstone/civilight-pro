@@ -58,6 +58,8 @@ android {
 
 dependencies {
     implementation(platform(libs.compose.bom))
+    // 앱 껍데기(뿌리 · 패널 · 전환)는 웹과 함께 쓰는 :shell에.
+    implementation(project(":shell"))
     implementation(project(":core:ui"))
     implementation(project(":core:brand"))
     // 화면 전환 · 스플래시 · 뒤 배경(앱 껍데기)과 연출 확인 화면(app/src/debug)이 쓴다.
