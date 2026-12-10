@@ -1,0 +1,172 @@
+package app.civilight.pro.linklab
+
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.link.LinkPhase
+import app.civilight.pro.core.link.LinkStatus
+import app.civilight.pro.core.link.PhoneLink
+
+/**
+ * 디버그 빌드 전용 — QR 무선 연결 「연결만 해 보기」(artifact 저장소 research/qr-wireless-edit.md 7절 1번).
+ * 웹 QR 글(`CVL1.<방>.<비밀>`)을 붙여 넣고 연결 → 데이터 채널이 열리는지, ping/pong 왕복 시간을 본다.
+ * 파일은 주고받지 않는다(웹의 고침은 거절).
+ *
+ * 런처에는 안 보이고 adb로 연다:
+ * adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity [--es code CVL1.…] [--ez auto true]
+ */
+class LinkLabActivity : ComponentActivity() {
+    private lateinit var link: PhoneLink
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // 시험 중 화면이 꺼져 끊기지 않게
+        link = PhoneLink(this)
+        val device = "${Build.MANUFACTURER} ${Build.MODEL}(연결 시험)"
+        val start = intent.getStringExtra("code").orEmpty()
+        if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) link.connect(start, device)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                LinkLab(
+                    link = link,
+                    initialCode = start,
+                    paste = {
+                        getSystemService(ClipboardManager::class.java)?.primaryClip
+                            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+                    },
+                    connect = { link.connect(it, device) },
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        link.release()
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, connect: (String) -> Unit) {
+    val status by link.status.collectAsState()
+    val log by link.log.collectAsState()
+    var code by rememberSaveable { mutableStateOf(initialCode) }
+    val busy = status.phase in setOf(LinkPhase.Relay, LinkPhase.Knocking, LinkPhase.Answering, LinkPhase.Open)
+
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFF111111)).safeDrawingPadding().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("연결 시험(개발용)", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(
+                "웹의 QR 글을 붙여 넣고 연결해요. 파일은 주고받지 않아요.",
+                fontSize = 14.sp, color = Color(0xFFB0B0B0),
+            )
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text("연결 코드") },
+                placeholder = { Text("CVL1.…") },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { code = paste().trim() }) { Text("붙여넣기") }
+                Button(onClick = { connect(code) }, enabled = code.isNotBlank()) { Text(if (busy) "다시 연결" else "연결") }
+                OutlinedButton(onClick = { link.disconnect() }, enabled = busy) { Text("끊기") }
+            }
+            StatusCard(status)
+            Text("기록", fontSize = 13.sp, color = Color(0xFF8A8A8A))
+        }
+        LazyColumn(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f)
+                .background(Color(0xFF1B1B1B), RoundedCornerShape(8.dp)).padding(8.dp),
+        ) {
+            items(log) { line ->
+                Text(line, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = Color(0xFFD0D0D0), modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(s: LinkStatus) {
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF1B1B1B), RoundedCornerShape(8.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (s.channelOpen) "데이터 채널 열림" else "데이터 채널 닫힘",
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                color = if (s.channelOpen) Color(0xFF7FD18B) else Color(0xFFB0B0B0),
+            )
+        }
+        Field("단계", phaseLabel(s))
+        if (s.relays > 0) Field("중계", "${s.relays}개 붙음")
+        s.openAfterMs?.let { Field("열리기까지", "%.1f초".format(it / 1000.0)) }
+        s.route?.let { Field("경로(내 쪽 ↔ 웹 쪽)", it) }
+        Field(
+            "왕복 시간",
+            if (s.pongs == 0) "—" else "최근 ${s.lastRttMs}ms · 최소 ${s.minRttMs}ms · 최대 ${s.maxRttMs}ms · ${s.pongs}회",
+        )
+        s.message?.let { Text(it, fontSize = 14.sp, color = Color(0xFFE6B566)) }
+    }
+}
+
+@Composable
+private fun Field(name: String, value: String) {
+    Row {
+        Text(name, fontSize = 14.sp, color = Color(0xFF8A8A8A), modifier = Modifier.widthIn(min = 132.dp))
+        Text(value, fontSize = 14.sp, color = Color.White)
+    }
+}
+
+private fun phaseLabel(s: LinkStatus): String = when (s.phase) {
+    LinkPhase.Idle -> "대기"
+    LinkPhase.Relay -> "공개 중계에 붙는 중"
+    LinkPhase.Knocking -> "웹 응답 기다리는 중"
+    LinkPhase.Answering -> "WebRTC 연결 맺는 중"
+    LinkPhase.Open -> "연결됨"
+    LinkPhase.Lost -> "끊김"
+    LinkPhase.Failed -> "실패"
+}

@@ -1,0 +1,54 @@
+# core:link — QR 무선 연결(휴대폰 쪽 연결 층)
+
+패키지 `app.civilight.pro.core.link`. 웹이 띄운 QR(`CVL1.<방>.<비밀>`)로 웹과 휴대폰을 잇는다. **앱 자료형을 모른다** — 다른 core 모듈에 기대지 않는다(파일 경로 · 바이트만 다루게 될 예정).
+
+- 규약: artifact 저장소 `research/qr-wireless-edit.md` 6절. 웹 쪽 기준 구현은 앱 저장소 브랜치 `claude/qr-wireless-web`의 `web/src/wasmJsMain/resources/link.js`(휴대폰 역할 시험 페이지 `web/tools/phone-sim.html`).
+- 지금 단계: **「연결만 해 보기」**(같은 문서 7절 1번). 파일 주고받기 · 휴대폰 읽기 전용 잠금 · 기밀 서고 · 정식 화면 · 포그라운드 서비스는 아직 없다.
+- **실기기에서 아직 확인하지 않았다.** 단위 테스트는 암호 · MQTT 바이트가 웹과 같다는 것까지만 증명한다.
+
+## 공개 API
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `PhoneLink(context)` | 휴대폰 쪽 연결. `connect(코드 글, 기기 이름)` · `disconnect()` · `release()` |
+| `PhoneLink.status: StateFlow<LinkStatus>` | 단계(`LinkPhase`) · 붙은 중계 수 · 데이터 채널 열림 · 경로 · ping/pong 왕복 시간 |
+| `PhoneLink.log: StateFlow<List<String>>` | 개발 화면용 기록(비밀 · SDP 원문 · IP 주소는 남기지 않음) |
+| `LinkCode.parse(글)` | QR 글 검사. 방 12바이트 · 비밀 16바이트가 아니면 null |
+
+## 안쪽(internal)
+
+| 파일 | 내용 |
+| --- | --- |
+| `NoteCrypto.kt` | HKDF-SHA256(비밀, salt = 방, info = `civilight-link-v1`) → AES-256-GCM. 쪽지 = IV(12) ‖ 암호문. `javax.crypto`만 |
+| `Mqtt.kt` | 최소 MQTT 3.1.1(QoS 0) 패킷 + OkHttp 웹소켓(하위 규약 `mqtt`). 20초마다 PINGREQ |
+| `RelayRoom.kt` | 공개 중계 둘(`broker.emqx.io:8084` · `broker.hivemq.com:8884`)에 함께 붙고, 쪽지를 봉해 보내고 연다. 내 것 · 겹친 것 · 2분 넘은 것은 버림 |
+| `WebRtcPeer.kt` | offer → answer(ICE 다 모은 뒤, 최대 2.5초), 웹이 만든 데이터 채널 `civ`를 받음. STUN `stun.l.google.com:19302` |
+| `PhoneLink.kt` | 순서 · 시간 제한 · 생존 확인(4초 ping, 15초 무응답이면 끊김) |
+
+## 흐름
+
+1. 중계 둘에 붙음(8초 제한, 하나만 붙어도 됨) → `{t:"join", peer, device}`를 2초마다(30초까지).
+2. 웹 `{t:"offer", to: peer, sdp}` → `{t:"answer", peer, sdp}`.
+3. 채널 `civ`가 열리면 중계를 끊고 `{t:"hello", device}`. 50초 안에 안 열리면 실패.
+4. 연결 시험이라 웹 `ready`에는 빈 서재(`{t:"snapEnd"}`)로 답하고, `put` · `del`은 `{t:"nak", s, why:"test"}`로 거절한다(저장하지 않음).
+
+## 권한
+
+이 모듈 매니페스트가 `INTERNET` · `ACCESS_NETWORK_STATE`를 선언한다(앱의 첫 인터넷 권한). 지금은 앱이 `debugImplementation`으로만 쓰므로 **디버그 빌드에만** 들어가고 릴리스 매니페스트에는 없다. 정식 화면을 붙일 때 `implementation`으로 바꾸면 릴리스에도 들어간다.
+
+## 넣은 라이브러리
+
+- WebRTC: `io.github.webrtc-sdk:android` 150.7871.10(BSD-3) — 고른 이유 · 크기는 artifact 저장소 `research/webrtc-android-library.md`.
+- 웹소켓: OkHttp 5.5.1(Apache-2.0).
+
+## 개발 화면
+
+디버그 빌드의 「연결 시험」(`app/src/debug` `LinkLabActivity`). 런처에는 없고 adb로 연다.
+
+```
+adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity --es code 'CVL1.…' --ez auto true
+```
+
+## 테스트
+
+`./gradlew :core:link:testDebugUnitTest` — 예시 코드의 열쇠 · 봉한 쪽지가 웹(Node 22 Web Crypto로 link.js와 같은 호출)과 바이트까지 같은지, HKDF RFC 5869 예시, MQTT 패킷 · 조각 잇기, SDP 후보 세기.

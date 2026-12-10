@@ -62,6 +62,9 @@ dependencies {
     implementation(project(":core:brand"))
     // 화면 전환 · 스플래시 · 뒤 배경(앱 껍데기)과 연출 확인 화면(app/src/debug)이 쓴다.
     implementation(project(":core:effects"))
+    // QR 무선 연결 「연결만 해 보기」 화면(app/src/debug)만 쓴다. 정식 화면이 생기기 전까지 릴리스에는 넣지 않는다
+    // (그래서 인터넷 권한도 디버그 빌드에만 들어간다 — core:link 매니페스트).
+    debugImplementation(project(":core:link"))
     listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
         implementation(project(":feature:$it:impl"))
     }

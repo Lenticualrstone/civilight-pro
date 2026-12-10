@@ -1,0 +1,336 @@
+package app.civilight.pro.core.link
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import org.webrtc.PeerConnection
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/** 연결 단계. */
+enum class LinkPhase {
+    /** 아직 아무것도 안 함 · 사용자가 끊음. */
+    Idle,
+    /** 공개 중계에 붙는 중. */
+    Relay,
+    /** 방에 들어와 2초마다 join을 보내며 웹의 offer를 기다리는 중. */
+    Knocking,
+    /** offer를 받아 answer를 보냈고 데이터 채널이 열리기를 기다리는 중. */
+    Answering,
+    /** 데이터 채널 `civ` 열림 — ping/pong이 도는 중. */
+    Open,
+    /** 열렸다가 끊김(15초 무응답 · 웹이 닫음 · 연결 실패). */
+    Lost,
+    /** 열리기 전에 실패. */
+    Failed,
+}
+
+/** 화면에 보일 연결 상태(한 장). 시간은 모두 밀리초. */
+data class LinkStatus(
+    val phase: LinkPhase = LinkPhase.Idle,
+    /** 붙은 공개 중계 수(0–2). */
+    val relays: Int = 0,
+    val channelOpen: Boolean = false,
+    /** 시작부터 채널이 열리기까지. */
+    val openAfterMs: Long? = null,
+    /** 고른 경로의 후보 종류 「내 쪽 ↔ 웹 쪽」(host = 같은 망 직접 · srflx = 공유기 넘어 · relay = TURN). */
+    val route: String? = null,
+    /** 휴대폰이 보낸 ping → 웹 pong 왕복 시간. */
+    val lastRttMs: Long? = null,
+    val minRttMs: Long? = null,
+    val maxRttMs: Long? = null,
+    val pongs: Int = 0,
+    /** 실패 · 끊김 이유(사용자에게 보일 글). */
+    val message: String? = null,
+)
+
+/**
+ * 휴대폰 쪽 연결(QR을 찍는 쪽). 웹 link.js의 `join` + `wrapChannel`을 Kotlin으로 옮긴 것.
+ *
+ * 순서: 중계 둘에 붙음 → `{t:"join", peer, device}`를 2초마다(최대 30초) → 웹 `{t:"offer", to, sdp}` →
+ * `{t:"answer", peer, sdp}` → 웹이 만든 데이터 채널 `civ`가 열리면 중계를 끊고 `{t:"hello", device}`.
+ * 열린 뒤에는 4초마다 `{t:"ping"}`, 15초 동안 아무것도 안 오면 끊김.
+ *
+ * 지금은 「연결만 해 보기」 단계라 파일은 주고받지 않는다: 웹의 `ready`에는 빈 서재(`snapEnd`)로 답하고,
+ * `put` · `del`은 저장하지 않고 `nak`으로 거절한다.
+ *
+ * 모든 상태는 전용 스레드 하나(`civ-link`)에서만 바꾼다. 다 쓰면 [release].
+ */
+class PhoneLink(context: Context) {
+    private val appContext = context.applicationContext
+    private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "civ-link").apply { isDaemon = true } }
+    private val dispatcher = executor.asCoroutineDispatcher()
+    private val scope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> scope.launch { fail("오류: ${e.message ?: e::class.simpleName}") } },
+    )
+    private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).build()
+
+    private val _status = MutableStateFlow(LinkStatus())
+    val status: StateFlow<LinkStatus> = _status.asStateFlow()
+
+    private val _log = MutableStateFlow<List<String>>(emptyList())
+    /** 개발 화면용 기록(새 줄이 앞). 비밀 · SDP 원문은 남기지 않는다. */
+    val log: StateFlow<List<String>> = _log.asStateFlow()
+
+    // ── 한 번의 시도(세션) ── 모두 civ-link 스레드에서만 만진다.
+    private var gen = 0
+    private var startedAt = 0L
+    private var device = ""
+    private var relay: RelayRoom? = null
+    private var peer: WebRtcPeer? = null
+    private val jobs = mutableListOf<Job>()
+    private var lastRx = 0L
+    private var pingSentAt = 0L
+
+    /** 연결 코드(QR 글)로 연결한다. 이미 연결 중이면 끊고 새로. */
+    fun connect(codeText: String, device: String) {
+        scope.launch {
+            teardown()
+            val code = LinkCode.parse(codeText)
+            if (code == null) {
+                _status.value = LinkStatus(LinkPhase.Failed, message = "Civilight 연결 코드가 아니에요")
+                return@launch
+            }
+            start(code, device)
+        }
+    }
+
+    /** 사용자가 끊기. 열려 있으면 웹에 `bye`를 보낸다. */
+    fun disconnect() {
+        scope.launch {
+            if (_status.value.channelOpen) {
+                send(obj("t" to "bye"))
+                delay(100)
+            }
+            teardown()
+            _status.update { it.copy(phase = LinkPhase.Idle, channelOpen = false, message = "끊었어요") }
+            log("연결 끊음(휴대폰)")
+        }
+    }
+
+    /** 화면을 닫을 때. 이 뒤로는 쓰지 않는다. */
+    fun release() {
+        scope.launch { teardown() }.invokeOnCompletion {
+            scope.cancel()
+            executor.shutdown()
+        }
+    }
+
+    private suspend fun start(code: LinkCode, device: String) {
+        val g = ++gen
+        startedAt = System.currentTimeMillis()
+        this.device = device
+        _log.value = emptyList()
+        _status.value = LinkStatus(LinkPhase.Relay)
+        val peerId = randomBytes(8).toHex()
+        log("방 ${code.roomHint}… 공개 중계에 붙는 중")
+
+        val room = RelayRoom(code, ME, http, scope) { m -> if (g == gen) onNote(g, m, peerId) }
+        relay = room
+        val ok = room.open()
+        if (g != gen) { room.close(); return }
+        if (ok.isEmpty()) {
+            fail("중계 서버에 닿지 않아요")
+            return
+        }
+        log("중계 ${ok.size}/${RelayRoom.RELAYS.size} 붙음: " + ok.joinToString { it.substringAfter("//").substringBefore(':') })
+        _status.update { it.copy(phase = LinkPhase.Knocking, relays = ok.size) }
+
+        // 구독이 늦게 붙어도 닿도록 2초마다 두드린다(최대 30초).
+        session {
+            val join = obj("t" to "join", "peer" to peerId, "device" to device)
+            var knocks = 0
+            while (peer == null && System.currentTimeMillis() - startedAt < 30_000) {
+                room.send(join)
+                knocks++
+                if (knocks == 1) log("join 보냄 — 웹의 offer 기다리는 중")
+                delay(2_000)
+            }
+            if (peer == null) fail("웹이 응답하지 않아요. 코드가 바뀌었을 수 있어요.")
+        }
+        // 50초가 지나도 채널이 안 열리면 실패(웹은 20초 만에 포기하고 새 코드를 띄운다).
+        session {
+            delay(50_000)
+            if (!_status.value.channelOpen) fail("연결하지 못했어요. 같은 와이파이에서 다시 시도해 주세요.")
+        }
+    }
+
+    private fun onNote(g: Int, m: JsonObject, peerId: String) {
+        if (m.str("t") != "offer" || m.str("to") != peerId || peer != null) return
+        val sdp = m.str("sdp") ?: return
+        log("offer 받음 · 웹 후보: " + candidateSummary(sdp))
+        _status.update { it.copy(phase = LinkPhase.Answering) }
+        val p = WebRtcPeer(appContext, PeerEvents(g))
+        peer = p
+        session {
+            val answer = try {
+                p.answer(sdp)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (g == gen) fail(e.message ?: "answer를 만들지 못했어요")
+                return@session
+            }
+            if (g != gen) return@session
+            relay?.send(obj("t" to "answer", "peer" to peerId, "sdp" to answer))
+            log("answer 보냄 · 내 후보: " + candidateSummary(answer))
+        }
+    }
+
+    /** WebRTC 신호 스레드 → civ-link 스레드. 지난 시도(gen이 다름)의 소식은 버린다. */
+    private inner class PeerEvents(private val g: Int) : WebRtcPeer.Events {
+        private fun post(block: () -> Unit) {
+            scope.launch { if (g == gen) block() }
+        }
+
+        override fun onChannel(open: Boolean) = post { if (open) opened() else lost("데이터 채널이 닫혔어요") }
+        override fun onMessage(text: String) = post { received(text) }
+        override fun onRoute(local: String, remote: String) = post {
+            _status.update { it.copy(route = "$local ↔ $remote") }
+            log("경로: 내 쪽 $local ↔ 웹 쪽 $remote")
+        }
+        override fun onConnection(state: PeerConnection.PeerConnectionState) = post {
+            log("WebRTC 연결 상태: ${state.name.lowercase()}")
+            if (state == PeerConnection.PeerConnectionState.FAILED || state == PeerConnection.PeerConnectionState.CLOSED) {
+                if (_status.value.channelOpen) lost("WebRTC 연결이 끊겼어요(${state.name.lowercase()})")
+                else fail("연결하지 못했어요(${state.name.lowercase()}). 같은 와이파이에서 다시 시도해 주세요.")
+            }
+        }
+    }
+
+    private fun opened() {
+        if (_status.value.channelOpen) return
+        relay?.close() // 채널이 열리면 중계는 끊는다(규약)
+        relay = null
+        val after = System.currentTimeMillis() - startedAt
+        _status.update { it.copy(phase = LinkPhase.Open, channelOpen = true, openAfterMs = after, relays = 0, message = null) }
+        log("데이터 채널 열림(${"%.1f".format(after / 1000.0)}초) · 중계 끊음")
+        lastRx = System.currentTimeMillis()
+        send(obj("t" to "hello", "device" to device))
+        session {
+            while (isActive) {
+                delay(HEARTBEAT_MS)
+                if (System.currentTimeMillis() - lastRx > LOST_MS) {
+                    lost("15초 동안 웹에서 아무것도 오지 않았어요")
+                    break
+                }
+                pingSentAt = System.currentTimeMillis()
+                send(obj("t" to "ping"))
+            }
+        }
+    }
+
+    private fun received(text: String) {
+        lastRx = System.currentTimeMillis()
+        val m = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        when (val t = m.str("t")) {
+            "ping" -> send(obj("t" to "pong"))
+            "pong" -> if (pingSentAt > 0) {
+                val rtt = lastRx - pingSentAt
+                pingSentAt = 0
+                _status.update {
+                    it.copy(
+                        lastRttMs = rtt,
+                        minRttMs = minOf(it.minRttMs ?: rtt, rtt),
+                        maxRttMs = maxOf(it.maxRttMs ?: rtt, rtt),
+                        pongs = it.pongs + 1,
+                    )
+                }
+            }
+            // 연결 시험: 서재는 비워서 보낸다(웹이 「불러오는 중」에 머물지 않게).
+            "ready" -> {
+                send(obj("t" to "snapEnd"))
+                log("웹 ready → 빈 서재로 답함(연결 시험이라 파일은 보내지 않아요)")
+            }
+            // 연결 시험: 저장하지 않고 거절. 나눠 온 것은 마지막 조각에만 답한다.
+            "put", "del" -> if (m["more"]?.let { (it as? JsonPrimitive)?.booleanOrNull } != true) {
+                val s = m["s"] as? JsonPrimitive ?: return
+                send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive("test"))))
+                log("$t ${m.str("p") ?: ""} → 거절(연결 시험 중이라 저장하지 않아요)")
+            }
+            "bye" -> lost("웹에서 연결을 끊었어요")
+            else -> log("받음: $t")
+        }
+    }
+
+    private fun send(o: JsonObject) {
+        peer?.send(o.toString())
+    }
+
+    private fun lost(why: String) {
+        teardown()
+        _status.update { it.copy(phase = LinkPhase.Lost, channelOpen = false, message = why) }
+        log("끊김: $why")
+    }
+
+    private fun fail(why: String) {
+        teardown()
+        _status.update { it.copy(phase = LinkPhase.Failed, channelOpen = false, message = why) }
+        log("실패: $why")
+    }
+
+    /** 지금 시도를 모두 정리한다. 이 뒤로 오는 지난 시도의 소식은 gen이 달라 버려진다. */
+    private fun teardown() {
+        gen++
+        jobs.forEach { it.cancel() }
+        jobs.clear()
+        relay?.close()
+        relay = null
+        peer?.close()
+        peer = null
+        pingSentAt = 0
+    }
+
+    private fun session(block: suspend CoroutineScope.() -> Unit) {
+        jobs += scope.launch(block = block)
+    }
+
+    private fun log(line: String) {
+        val t = (System.currentTimeMillis() - startedAt) / 1000.0
+        _log.update { (listOf("+${"%.2f".format(t)}초  $line") + it).take(200) }
+    }
+
+    companion object {
+        private const val ME = "phone"
+        const val HEARTBEAT_MS = 4_000L
+        const val LOST_MS = 15_000L
+    }
+}
+
+private fun obj(vararg kv: Pair<String, String>): JsonObject = JsonObject(kv.associate { (k, v) -> k to JsonPrimitive(v) })
+
+/**
+ * SDP 안 ICE 후보를 종류별로 센다(예: `host 2(mDNS 2) · srflx 1`). 주소는 남기지 않는다.
+ * 브라우저는 로컬 주소를 `….local`(mDNS)로 숨기므로, 같은 와이파이 연결은 휴대폰이 이 이름을 풀 수 있는지에 달렸다.
+ */
+internal fun candidateSummary(sdp: String): String {
+    val counts = linkedMapOf<String, Int>()
+    var mdns = 0
+    sdp.lineSequence().map { it.trim() }.filter { it.startsWith("a=candidate:") }.forEach { line ->
+        val parts = line.split(' ')
+        val i = parts.indexOf("typ")
+        val typ = if (i < 0) "?" else parts.getOrNull(i + 1) ?: "?"
+        counts[typ] = (counts[typ] ?: 0) + 1
+        if (typ == "host" && parts.getOrNull(4)?.endsWith(".local") == true) mdns++
+    }
+    if (counts.isEmpty()) return "없음"
+    return counts.entries.joinToString(" · ") { (k, v) -> if (k == "host" && mdns > 0) "$k $v(mDNS $mdns)" else "$k $v" }
+}
