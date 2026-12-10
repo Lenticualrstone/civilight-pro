@@ -86,6 +86,7 @@ import app.civilight.pro.feature.home.api.CoverSettingsKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import kotlinx.coroutines.launch
+import app.civilight.pro.core.data.exportCvlt
 
 /*
  * 프로젝트 설정(시안 13 · 2부 ②): 서재 메뉴 · 개요에 흩어져 있던 것(이름 · 소개, 표지, 분류, 내보내기, 보관)을
@@ -108,9 +109,10 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
     var hiding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
+    val dataContext = androidx.compose.ui.platform.LocalContext.current
     val exportLauncher = rememberDocLauncher("settings-export") { uri, _ ->
         scope.launch {
-            runCatching { app.projects.exportCvlt(key.projectId, uri) }
+            runCatching { app.projects.exportCvlt(dataContext, key.projectId, uri) }
                 .onSuccess { snackbar.showSnackbar(copy.say("파일로 내보냈어요", "파일로 내보냈다.")) }
                 .onFailure { snackbar.showSnackbar(copy.say("내보내지 못했어요. 다른 곳에 저장해 보세요.", "내보내지 못했다. 다른 곳에 저장해 보자.")) }
         }

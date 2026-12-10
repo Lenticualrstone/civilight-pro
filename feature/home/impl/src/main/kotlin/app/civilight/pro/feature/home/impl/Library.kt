@@ -97,6 +97,8 @@ import app.civilight.pro.core.designsystem.MenuButton
 import app.civilight.pro.core.ui.LocalProjectChrome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.civilight.pro.core.data.importCvlt
+import app.civilight.pro.core.data.exportCvlt
 
 /**
  * 프로젝트를 연다: 최근에 연 것으로 표시하고 개요로. [chapterId]가 있으면 개요 위에 그 장을 쌓는다
@@ -163,11 +165,12 @@ internal fun LibraryContent() {
     val archived = projects.filter { it.archived }
     val recent = active.maxByOrNull { it.openedAt }
 
+    val dataContext = androidx.compose.ui.platform.LocalContext.current
     // 파일 열기(.cvlt 가져오기) → 개요로.
     val openLauncher = rememberDocLauncher("library-open") { uri, _ ->
         scope.launch {
             busy = true
-            runCatching { app.projects.importCvlt(uri) }
+            runCatching { app.projects.importCvlt(dataContext, uri) }
                 .onSuccess { meta -> app.settings.setLastProject(meta.id); nav.go(OverviewKey(meta.id)) }
                 .onFailure {
                     val fail = copy.say("파일을 열지 못했어요", "파일을 열지 못했다")
@@ -180,7 +183,7 @@ internal fun LibraryContent() {
     val exportLauncher = rememberDocLauncher("library-export") { uri, projectId ->
         val id = projectId ?: return@rememberDocLauncher
         scope.launch {
-            runCatching { app.projects.exportCvlt(id, uri) }
+            runCatching { app.projects.exportCvlt(dataContext, id, uri) }
                 .onSuccess { snackbar.showSnackbar(copy.say("파일로 내보냈어요", "파일로 내보냈다.")) }
                 .onFailure { snackbar.showSnackbar(copy.say("내보내지 못했어요. 다른 곳에 저장해 보세요.", "내보내지 못했다. 다른 곳에 저장해 보자.")) }
         }

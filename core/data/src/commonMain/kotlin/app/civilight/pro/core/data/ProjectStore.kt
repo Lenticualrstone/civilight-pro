@@ -1,7 +1,6 @@
 package app.civilight.pro.core.data
 
 import app.civilight.pro.core.format.ProjectFolder
-import app.civilight.pro.core.format.root
 import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Category
@@ -10,6 +9,7 @@ import app.civilight.pro.core.model.Ids
 import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.model.nowMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 디스크 쓰기는 한 줄로 차례대로 (순서 보장). */
-internal val Io = Dispatchers.IO.limitedParallelism(1)
+internal val Io = IoBase.limitedParallelism(1)
 
 enum class SaveState { Saved, Saving, Failed }
 
@@ -30,7 +30,7 @@ enum class SaveState { Saved, Saving, Failed }
  */
 class ProjectStore internal constructor(
     val projectId: String,
-    private val folder: ProjectFolder,
+    internal val folder: ProjectFolder,
     private val scope: CoroutineScope,
     private val repo: ProjectRepository,
 ) {
@@ -93,7 +93,7 @@ class ProjectStore internal constructor(
 
     private fun touch(bumpUpdated: Boolean = true, change: (ProjectMeta) -> ProjectMeta = { it }) {
         val m = _meta.value ?: return
-        val next = change(m).let { if (bumpUpdated) it.copy(updatedAt = System.currentTimeMillis()) else it }
+        val next = change(m).let { if (bumpUpdated) it.copy(updatedAt = nowMillis()) else it }
         _meta.value = next
         repo.onMetaChanged(next)
         persist { writeProject(next) }
@@ -117,7 +117,7 @@ class ProjectStore internal constructor(
     }
 
     /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). */
-    fun markOpened() = touch(bumpUpdated = false) { it.copy(openedAt = System.currentTimeMillis()) }
+    fun markOpened() = touch(bumpUpdated = false) { it.copy(openedAt = nowMillis()) }
 
     /**
      * 표지 사진에서 뽑은 모래시계 색이 아직 없으면 채운다(0.3 프로젝트를 처음 열 때 한 번). 「고친 때」는 그대로.
@@ -179,7 +179,7 @@ class ProjectStore internal constructor(
                 )
             },
             time = if (kind == app.civilight.pro.core.model.Category.Event) time ?: app.civilight.pro.core.model.EventTime() else null,
-            updatedAt = System.currentTimeMillis(),
+            updatedAt = nowMillis(),
         )
         _pages.update { it + p }
         persist { writePage(p) }
@@ -193,7 +193,7 @@ class ProjectStore internal constructor(
         // 즐겨찾기 · 고정만 바꾼 것은 「고친 때」를 건드리지 않는다(조사 노트 · 목록 순서가 뒤섞이지 않게).
         val old = page(page.id)
         val onlyFavorite = old != null && old.favorite != titled.favorite && old.copy(favorite = titled.favorite, updatedAt = 0) == titled.copy(updatedAt = 0)
-        val p = titled.copy(updatedAt = if (onlyFavorite) old!!.updatedAt else System.currentTimeMillis())
+        val p = titled.copy(updatedAt = if (onlyFavorite) old!!.updatedAt else nowMillis())
         _pages.update { list -> list.map { if (it.id == p.id) p else it } }
         persist { writePage(p) }
         touch()
@@ -210,7 +210,7 @@ class ProjectStore internal constructor(
      * 바뀐 문서만 쓴다.
      */
     fun reorderEvents(ids: List<String>) {
-        val now = System.currentTimeMillis()
+        val now = nowMillis()
         val changed = ids.mapIndexedNotNull { i, id -> page(id)?.takeIf { it.order != i }?.copy(order = i, updatedAt = now) }
         if (changed.isEmpty()) return
         _pages.update { list -> list.map { p -> changed.firstOrNull { it.id == p.id } ?: p } }
@@ -226,7 +226,7 @@ class ProjectStore internal constructor(
         val m = _meta.value ?: return
         val legacy = app.civilight.pro.core.format.ProjectMigration.legacyEventCategory(m)
         if (move && legacy != null) {
-            val now = System.currentTimeMillis()
+            val now = nowMillis()
             val moved = _pages.value.filter { it.kind == legacy.id }.map {
                 it.copy(kind = app.civilight.pro.core.model.Category.Event, time = it.time ?: app.civilight.pro.core.model.EventTime(), updatedAt = now)
             }
@@ -260,7 +260,7 @@ class ProjectStore internal constructor(
     fun chapter(id: String): Chapter? = _chapters.value.firstOrNull { it.id == id }
 
     fun createChapter(title: String): Chapter {
-        val now = System.currentTimeMillis()
+        val now = nowMillis()
         val idx = (_chapters.value.maxOfOrNull { it.index } ?: -1) + 1
         val c = Chapter(Ids.chapter(), title.trim().ifEmpty { "${idx + 1}장" }, updatedAt = now, index = idx)
         _chapters.update { it + c }
@@ -271,7 +271,7 @@ class ProjectStore internal constructor(
     }
 
     fun updateChapter(chapter: Chapter) {
-        val c = chapter.copy(updatedAt = System.currentTimeMillis())
+        val c = chapter.copy(updatedAt = nowMillis())
         _chapters.update { list -> list.map { if (it.id == c.id) c else it }.sortedBy { it.index } }
         persist { writeChapter(c) }
         touch()
@@ -299,14 +299,14 @@ class ProjectStore internal constructor(
         touch { m -> m.copy(lastChapterId = m.lastChapterId.takeIf { it != id } ?: _chapters.value.firstOrNull { !it.archived }?.id) }
     }
 
-    private fun loadedFlow(chapterId: String) = synchronized(blockFlows) { blockLoaded.getOrPut(chapterId) { MutableStateFlow(false) } }
+    private fun loadedFlow(chapterId: String) = locked(blockFlows) { blockLoaded.getOrPut(chapterId) { MutableStateFlow(false) } }
 
     /** 장의 블록. 처음 부를 때 디스크에서 읽는다. 다 읽었는지는 [blocksLoaded]. */
-    fun blocks(chapterId: String): StateFlow<List<Block>> = synchronized(blockFlows) {
+    fun blocks(chapterId: String): StateFlow<List<Block>> = locked(blockFlows) {
         blockFlows.getOrPut(chapterId) {
             MutableStateFlow<List<Block>>(emptyList()).also { flow ->
                 scope.launch(Io) {
-                    awaitLoadedBlocking()
+                    awaitLoaded()
                     // 읽기 전에 추가된 블록이 있으면 뒤에 합친다(덮어쓰지 않음).
                     chapter(chapterId)?.let { c ->
                         val read = folder.readBlocks(c)
@@ -325,10 +325,10 @@ class ProjectStore internal constructor(
     }
 
     private fun writeBlocks(chapterId: String, blocks: List<Block>) {
-        val flow = synchronized(blockFlows) { blockFlows.getOrPut(chapterId) { MutableStateFlow(emptyList()) } }
+        val flow = locked(blockFlows) { blockFlows.getOrPut(chapterId) { MutableStateFlow(emptyList()) } }
         flow.value = blocks
         val c = chapter(chapterId) ?: return
-        val updated = c.copy(order = blocks.map { it.id }, updatedAt = System.currentTimeMillis())
+        val updated = c.copy(order = blocks.map { it.id }, updatedAt = nowMillis())
         _chapters.update { list -> list.map { if (it.id == c.id) updated else it } }
         // 디스크에는 쓰는 순간의 목록을 쓴다(첫 읽기와 합쳐진 뒤의 값).
         persist {
@@ -341,7 +341,7 @@ class ProjectStore internal constructor(
 
     /** 끝에 블록 추가. 대사면 화자를 이 장의 화자 목록 앞에 둔다. */
     fun addBlock(chapterId: String, type: BlockType, text: String, speaker: String? = null, afterId: String? = null): Block {
-        val b = Block(Ids.block(), type, if (type == BlockType.Dialogue) speaker else null, text, System.currentTimeMillis())
+        val b = Block(Ids.block(), type, if (type == BlockType.Dialogue) speaker else null, text, nowMillis())
         val list = blocks(chapterId).value
         val idx = afterId?.let { id -> list.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(1) } ?: list.size
         writeBlocks(chapterId, list.toMutableList().apply { add(idx, b) })
@@ -395,7 +395,7 @@ class ProjectStore internal constructor(
             persist { writeMap(map) }
         } else {
             // 노드 노트: 고친 때를 사이드카에(조사 노트 목록 정렬).
-            val m = map.copy(sidecar = map.sidecar.copy(updatedAt = System.currentTimeMillis()))
+            val m = map.copy(sidecar = map.sidecar.copy(updatedAt = nowMillis()))
             _maps.update { it + (m.id to m) }
             persist { writeMap(m) }
         }
@@ -407,7 +407,7 @@ class ProjectStore internal constructor(
 
     /** 새 노드 노트(빈 캔버스). */
     fun createMap(title: String): NodeMap {
-        val m = NodeMap(Ids.map(), app.civilight.pro.core.model.CanvasDoc(), app.civilight.pro.core.model.MapSidecar(title = title.trim(), updatedAt = System.currentTimeMillis()))
+        val m = NodeMap(Ids.map(), app.civilight.pro.core.model.CanvasDoc(), app.civilight.pro.core.model.MapSidecar(title = title.trim(), updatedAt = nowMillis()))
         _maps.update { it + (m.id to m) }
         persist { writeMap(m) }
         touch()
@@ -444,7 +444,7 @@ class ProjectStore internal constructor(
         }
         val p = WikiPage(
             id = Ids.note(), kind = app.civilight.pro.core.model.Category.Note,
-            title = noteTitle(blocks), blocks = blocks, updatedAt = System.currentTimeMillis(),
+            title = noteTitle(blocks), blocks = blocks, updatedAt = nowMillis(),
         )
         _pages.update { it + p }
         persist { writePage(p) }
@@ -477,12 +477,11 @@ class ProjectStore internal constructor(
     }
 
     /** 다른 저장소의 그림 파일을 이 프로젝트 `media/`에 같은 이름으로 복사(이미 있으면 그대로). */
-    internal fun importMedia(path: String, src: java.io.File) {
-        if (readOnly || !MediaFiles.isSafePath(path) || !src.isFile) return
-        val f = java.io.File(folder.root, path)
-        if (!f.isFile || f.length() != src.length()) MediaFiles.atomicWrite(f, src.readBytes())
+    internal fun importMedia(path: String, src: ByteArray) {
+        if (readOnly || !MediaFiles.isSafePath(path)) return
+        val fs = folder.fs
+        if (!fs.isFile(path) || fs.size(path) != src.size.toLong()) fs.writeAtomic(path, src)
     }
-
 
     // ── 찾기 ────────────────────────────────────────────
     data class SearchHit(val kind: Kind, val id: String, val title: String, val snippet: String, val chapterId: String? = null) {
@@ -528,20 +527,19 @@ class ProjectStore internal constructor(
 
     // ── 그림(표지 · 프로필) ─────────────────────────────
     /**
-     * 자르고 다듬은 그림을 프로젝트의 `media/<sha256>.webp`로 저장하고 상대 경로를 돌려준다.
-     * - WEBP(손실, 품질 85). 긴 변은 [maxEdge]px로 줄인다(기본 1024).
+     * 이미 굳힌 그림 바이트를 프로젝트의 `media/<sha256>.<ext>`로 저장하고 상대 경로를 돌려준다.
      * - 같은 그림이면 같은 이름이라 한 번만 저장된다.
-     * - 파일을 다 쓴 뒤에 돌아온다(바로 [imageFile]로 읽을 수 있다).
-     * - 읽기 전용 프로젝트에는 쓰지 않는다([java.io.IOException]).
+     * - 파일을 다 쓴 뒤에 돌아온다(바로 [imageBytes]로 읽을 수 있다).
+     * - 읽기 전용 프로젝트에는 쓰지 않는다([app.civilight.pro.core.format.CvltIOException]).
      * - 쓰지 않게 된 옛 그림은 아직 지우지 않는다(정리 기능 없음).
+     * 안드로이드에서 Bitmap을 WEBP로 굳혀 넣는 것은 `saveImage(bitmap)`(androidMain).
      */
-    suspend fun saveImage(bitmap: android.graphics.Bitmap, maxEdge: Int = MediaFiles.MAX_EDGE): String {
-        if (readOnly) throw java.io.IOException("읽기 전용이라 수정할 수 없어요")
-        val bytes = withContext(Dispatchers.Default) { MediaFiles.encodeWebp(bitmap, maxEdge) }
-        val rel = "${MediaFiles.DIR}/${MediaFiles.sha256(bytes)}.webp"
+    suspend fun saveImageBytes(bytes: ByteArray, ext: String = "webp"): String {
+        if (readOnly) throw app.civilight.pro.core.format.CvltIOException("읽기 전용이라 수정할 수 없어요")
+        val rel = "${MediaFiles.DIR}/${MediaFiles.sha256(bytes)}.$ext"
         withContext(Io) {
-            val f = java.io.File(folder.root, rel)
-            if (!f.isFile || f.length() != bytes.size.toLong()) MediaFiles.atomicWrite(f, bytes)
+            val fs = folder.fs
+            if (!fs.isFile(rel) || fs.size(rel) != bytes.size.toLong()) fs.writeAtomic(rel, bytes)
         }
         return rel
     }
@@ -560,22 +558,20 @@ class ProjectStore internal constructor(
             p.portrait?.image == path || p.blocks.any { it.image == path }
         }
         if (used) return
-        persist { java.io.File(root, path).delete() }
+        persist { fs.delete(path) }
     }
 
-    /** 그림 경로 → 파일. 경로가 `media/` 아래의 안전한 이름이 아니거나 파일이 없으면 null. */
-    fun imageFile(path: String): java.io.File? {
+    /** 그림 경로 → 바이트. 경로가 `media/` 아래의 안전한 이름이 아니거나 파일이 없으면 null. */
+    fun imageBytes(path: String): ByteArray? {
         if (!MediaFiles.isSafePath(path)) return null
-        return java.io.File(folder.root, path).takeIf { it.isFile }
+        val fs = folder.fs
+        return if (fs.isFile(path)) runCatching { fs.readBytes(path) }.getOrNull() else null
     }
 
     suspend fun awaitLoaded() {
         while (!_loaded.value) kotlinx.coroutines.delay(10)
     }
 
-    private fun awaitLoadedBlocking() {
-        while (!_loaded.value) Thread.sleep(5)
-    }
 }
 
 /** 글 · 그림 · 링크 · 색 · 이름이 하나도 없는 블록(색상 시안지는 글이 없어도 색 · 이름이 있으면 빈 블록이 아님). */

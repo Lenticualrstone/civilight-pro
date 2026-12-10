@@ -88,6 +88,7 @@ import app.civilight.pro.core.ui.rememberProjectImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.civilight.pro.core.data.imageFile
 
 /*
  * 색상 시안지 블록(시안 19 · research/wiki-color-swatch.md 6절 사용자 결정).

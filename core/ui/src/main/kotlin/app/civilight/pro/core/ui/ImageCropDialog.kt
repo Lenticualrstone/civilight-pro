@@ -32,6 +32,8 @@ import app.civilight.pro.core.data.ProjectStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.civilight.pro.core.data.imageFile
+import app.civilight.pro.core.data.saveImage
 
 /**
  * 사진 하나를 골라(또는 이미 있는 그림을 다시) 자르고 저장한다. 위키 이미지 블록이 쓴다.

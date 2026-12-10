@@ -27,6 +27,7 @@ import app.civilight.pro.core.effects.EffectQuality as StageQuality
 import app.civilight.pro.core.effects.hourglass.HourglassColors as StageColors
 import app.civilight.pro.core.model.EffectQuality as QualitySetting
 import app.civilight.pro.core.model.HourglassColors as HourglassSetting
+import app.civilight.pro.core.data.imageFile
 
 /*
  * 모래시계 색 — 저장 값(core:model)과 무대(core:effects) 사이의 변환을 한 곳에.

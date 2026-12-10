@@ -70,6 +70,7 @@ import app.civilight.pro.feature.settings.api.AppIconKey
 import app.civilight.pro.feature.settings.api.EffectsKey
 import app.civilight.pro.feature.settings.api.TermsKey
 import kotlinx.coroutines.launch
+import app.civilight.pro.core.data.import
 
 /** 테마 파일 형식 안내(artifact 저장소 문서). */
 private const val THEME_DOC_URL =
@@ -101,7 +102,7 @@ internal fun SettingsContent() {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult // 고르지 않고 닫음.
         scope.launch {
-            runCatching { app.themes.import(uri) }
+            runCatching { app.themes.import(ctx, uri) }
                 .onSuccess { t ->
                     app.settings.setTheme(t.id)
                     snackbar.showSnackbar(copy.say("「${t.nameKo}」 테마를 불러와 적용했어요", "「${t.nameKo}」 테마를 불러와 입혔다."))

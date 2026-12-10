@@ -121,6 +121,7 @@ import app.civilight.pro.feature.wiki.api.WikiKey
 import app.civilight.pro.feature.wiki.impl.PageScreen
 import app.civilight.pro.feature.wiki.impl.WikiScreen
 import kotlinx.coroutines.launch
+import app.civilight.pro.core.data.importCvlt
 
 /** 탐정 테마 id(core:plugin 기본 테마). 액체 은 스플래시는 이 테마일 때만(사용자 결정). */
 private const val DETECTIVE_THEME = "lilac-raven"
@@ -212,7 +213,7 @@ fun CivilightRoot(
             val ctx = LocalContext.current
             LaunchedEffect(pendingOpen) {
                 val uri = pendingOpen ?: return@LaunchedEffect
-                runCatching { container.projects.importCvlt(uri) }
+                runCatching { container.projects.importCvlt(ctx, uri) }
                     .onSuccess { awaitMeltIdle(); navigator.toHome(); navigator.go(OverviewKey(it.id)) }
                     .onFailure { Toast.makeText(ctx, it.message ?: copy.say("파일을 열 수 없어요", "파일을 열 수 없군."), Toast.LENGTH_LONG).show() }
                 onOpenHandled()

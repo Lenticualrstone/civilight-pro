@@ -65,6 +65,7 @@ import app.civilight.pro.core.model.Portrait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.civilight.pro.core.data.saveImage
 
 /** 그림을 어디에 쓰는지: 모양과 저장 크기가 다르다. */
 enum class PortraitUse(val outW: Int, val outH: Int, val maxEdge: Int) {

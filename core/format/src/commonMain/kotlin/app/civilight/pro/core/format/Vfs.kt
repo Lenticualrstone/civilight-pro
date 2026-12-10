@@ -35,9 +35,26 @@ interface Vfs {
     fun delete(path: String): Boolean
     fun deleteRecursively(path: String)
 
+    /** [dir] 아래를 뿌리로 보는 파일 층. */
+    fun sub(dir: String): Vfs = if (dir.isEmpty()) this else SubVfs(this, dir)
+
     companion object {
         fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir/$name"
     }
+}
+
+/** [base]의 [prefix] 아래를 뿌리로 보는 파일 층. */
+class SubVfs(private val base: Vfs, private val prefix: String) : Vfs {
+    private fun p(path: String) = Vfs.join(prefix, path)
+    override fun isFile(path: String) = base.isFile(p(path))
+    override fun isDir(path: String) = base.isDir(p(path))
+    override fun readBytes(path: String) = base.readBytes(p(path))
+    override fun writeAtomic(path: String, bytes: ByteArray) = base.writeAtomic(p(path), bytes)
+    override fun list(dir: String) = base.list(p(dir))
+    override fun size(path: String) = base.size(p(path))
+    override fun delete(path: String) = base.delete(p(path))
+    override fun deleteRecursively(path: String) = base.deleteRecursively(p(path))
+    override fun sub(dir: String): Vfs = if (dir.isEmpty()) this else SubVfs(base, p(dir))
 }
 
 /** 메모리 파일 층(웹 · 테스트). [onChange]는 바뀔 때마다 불린다(웹에서 브라우저 저장소에 옮겨 적기). */

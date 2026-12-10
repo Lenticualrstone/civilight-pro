@@ -9,6 +9,7 @@ import app.civilight.pro.core.model.Ids
 import app.civilight.pro.core.model.PageBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.civilight.pro.core.data.saveImage
 
 /**
  * 다른 앱의 「공유하기」로 받은 글 · 링크 · 사진 → 조사 노트의 새 메모(시안 17 3부).

@@ -51,6 +51,7 @@ import app.civilight.pro.core.model.Portrait
 import app.civilight.pro.core.model.PortraitColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.civilight.pro.core.data.imageFile
 
 /**
  * 표지 · 프로필 그림 하나.

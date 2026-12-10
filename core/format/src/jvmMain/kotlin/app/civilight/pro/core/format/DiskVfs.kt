@@ -24,6 +24,7 @@ class DiskVfs(val root: File) : Vfs {
     override fun size(path: String) = f(path).length()
     override fun delete(path: String) = f(path).delete()
     override fun deleteRecursively(path: String) { f(path).deleteRecursively() }
+    override fun sub(dir: String): Vfs = if (dir.isEmpty()) this else DiskVfs(File(root, dir))
 
     companion object {
         /** 임시 파일에 쓴 뒤 바꿔 넣는다. 중간에 꺼져도 원본은 남는다. */

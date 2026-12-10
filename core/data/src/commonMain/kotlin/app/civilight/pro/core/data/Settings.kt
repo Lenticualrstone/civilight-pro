@@ -1,10 +1,7 @@
 package app.civilight.pro.core.data
 
-import android.content.Context
-import android.net.Uri
 import app.civilight.pro.core.format.CvltJson
-import app.civilight.pro.core.format.ProjectFolder
-import app.civilight.pro.core.format.atomicWrite
+import app.civilight.pro.core.format.Vfs
 import app.civilight.pro.core.model.AppSettings
 import app.civilight.pro.core.model.DarkMode
 import app.civilight.pro.core.model.ThemeTokens
@@ -17,21 +14,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
 
 /** 앱 설정(`files/settings.json`). 처음 화면이 깜빡이지 않게 생성할 때 바로 읽는다. */
-class SettingsRepository internal constructor(context: Context, private val scope: CoroutineScope) {
-    private val file = File(context.filesDir, "settings.json")
+class SettingsRepository internal constructor(storage: AppStorage, private val scope: CoroutineScope) {
+    private val files: Vfs = storage.files
     private val _settings = MutableStateFlow(
-        runCatching { CvltJson.decodeFromString(AppSettings.serializer(), file.readText()) }.getOrDefault(AppSettings())
+        runCatching { CvltJson.decodeFromString(AppSettings.serializer(), files.readText(FILE)) }.getOrDefault(AppSettings())
     )
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     fun update(change: (AppSettings) -> AppSettings) {
         _settings.update(change)
         val snapshot = _settings.value
-        scope.launch(Io) { runCatching { ProjectFolder.atomicWrite(file, CvltJson.encodeToString(AppSettings.serializer(), snapshot)) } }
+        scope.launch(Io) { runCatching { files.writeAtomic(FILE, CvltJson.encodeToString(AppSettings.serializer(), snapshot)) } }
+    }
+
+    private companion object {
+        const val FILE = "settings.json"
     }
 
     fun setTheme(id: String) = update { it.copy(themeId = id) }
@@ -71,8 +70,8 @@ class SettingsRepository internal constructor(context: Context, private val scop
  * 테마 목록: 앱에 넣은 테마(assets/themes) + 사용자가 불러온 테마(files/themes).
  * 테마는 데이터(JSON)만 받는다 — 실행 코드 없음.
  */
-class ThemeRepository internal constructor(private val context: Context) {
-    private val userDir = File(context.filesDir, "themes").apply { mkdirs() }
+class ThemeRepository internal constructor(private val storage: AppStorage) {
+    private val userDir: Vfs = storage.files.sub("themes")
     private val _themes = MutableStateFlow(loadAll())
     val themes: StateFlow<List<ThemeTokens>> = _themes.asStateFlow()
 
@@ -81,27 +80,22 @@ class ThemeRepository internal constructor(private val context: Context) {
     fun byId(id: String): ThemeTokens = _themes.value.firstOrNull { it.id == id } ?: default
 
     private fun loadAll(): List<ThemeTokens> {
-        val am = context.assets
-        val builtin = am.list("themes").orEmpty().filter { it.endsWith(".theme.json") }.sorted().mapNotNull { name ->
-            runCatching { ThemeParser.parse(am.open("themes/$name").bufferedReader().readText(), builtin = true) }.getOrNull()
+        val builtin = storage.bundled("themes", ".theme.json").mapNotNull { text ->
+            runCatching { ThemeParser.parse(text, builtin = true) }.getOrNull()
         }
-        val user = userDir.listFiles()?.filter { it.name.endsWith(".theme.json") }?.mapNotNull { f ->
-            runCatching { ThemeParser.parse(f.readText(), builtin = false) }.getOrNull()
-        }.orEmpty().filter { u -> builtin.none { it.id == u.id } }
+        val user = userDir.list("").filter { it.endsWith(".theme.json") }.mapNotNull { name ->
+            runCatching { ThemeParser.parse(userDir.readText(name), builtin = false) }.getOrNull()
+        }.filter { u -> builtin.none { it.id == u.id } }
         // 기본 테마를 맨 앞에.
         return builtin.sortedByDescending { it.isDefault } + user.sortedBy { it.nameKo }
     }
 
-    /** 파일에서 테마 불러오기. 실패하면 이유를 담은 예외. */
-    suspend fun import(uri: Uri): ThemeTokens = withContext(Io) {
-        val text = context.contentResolver.openInputStream(uri)?.use { s ->
-            val bytes = s.readNBytes(ThemeParser.MAX_BYTES + 1)
-            if (bytes.size > ThemeParser.MAX_BYTES) throw ThemeParser.InvalidTheme("파일이 너무 커요")
-            bytes.toString(Charsets.UTF_8)
-        } ?: throw IOException("파일을 열 수 없어요")
+    /** 테마 글(JSON)에서 불러오기. 실패하면 이유를 담은 예외. 안드로이드 파일(Uri)은 androidMain의 `import(uri)`. */
+    suspend fun importText(text: String): ThemeTokens = withContext(Io) {
+        if (text.encodeToByteArray().size > ThemeParser.MAX_BYTES) throw ThemeParser.InvalidTheme("파일이 너무 커요")
         val parsed = ThemeParser.parse(text, builtin = false)
         if (_themes.value.any { it.builtin && it.id == parsed.id }) throw ThemeParser.InvalidTheme("앱에 들어 있는 테마와 id가 같아요")
-        ProjectFolder.atomicWrite(File(userDir, "${parsed.id}.theme.json"), text)
+        userDir.writeAtomic("${parsed.id}.theme.json", text)
         _themes.value = loadAll()
         parsed
     }
@@ -110,16 +104,24 @@ class ThemeRepository internal constructor(private val context: Context) {
     suspend fun remove(id: String) = withContext(Io) {
         val t = _themes.value.firstOrNull { it.id == id } ?: return@withContext
         if (t.builtin) return@withContext
-        File(userDir, "$id.theme.json").delete()
+        userDir.delete("$id.theme.json")
         _themes.value = loadAll()
     }
 }
 
-/** 앱 전체에서 하나. Application에서 만든다. */
-class AppContainer(context: Context) {
-    private val app = context.applicationContext
-    val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
-    val settings = SettingsRepository(app, scope)
-    val themes = ThemeRepository(app)
-    val projects = ProjectRepository(app, scope)
+/**
+ * 앱 파일 층: 앱 안 파일([files]: 안드로이드 `filesDir`, 웹 브라우저 저장소)과 앱에 넣은 데이터 파일([bundled]: 안드로이드 assets).
+ * [bundled]는 폴더 이름 · 끝 이름으로 글들을 이름 순으로 돌려준다.
+ */
+class AppStorage(
+    val files: Vfs,
+    val bundled: (dir: String, suffix: String) -> List<String>,
+)
+
+/** 앱 전체에서 하나. 안드로이드는 `AppContainer(context)`(androidMain), 웹은 브라우저 저장소로 만든다. */
+class AppContainer(val storage: AppStorage) {
+    val scope = CoroutineScope(SupervisorJob() + MainDispatcher)
+    val settings = SettingsRepository(storage, scope)
+    val themes = ThemeRepository(storage)
+    val projects = ProjectRepository(storage, scope)
 }
