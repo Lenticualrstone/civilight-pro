@@ -195,6 +195,7 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
             }
             // 프로젝트 설정과 헷갈리지 않게 「앱 설정」.
             PanelItem(Icons.Outlined.Tune, "앱 설정", selected = false) { nav { navigator.go(SettingsKey) } }
+            if (LocalLibraryLanding.current) AccountCorner(navigator, onNavigated)
         }
     }
 }
@@ -226,7 +227,8 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
                 Text("Civilight", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp))
                 Spacer(Modifier.padding(top = 4.dp).width(48.dp).height(1.dp).background(Cv.colors.markOnBand))
             }
-            PanelItem(Icons.Outlined.HourglassEmpty, copy.home, selected = current == HomeKey) { nav { navigator.toHome() } }
+            // 웹은 서재가 첫 화면이라 「홈」(모래시계 무대)을 두지 않는다.
+            if (!LocalLibraryLanding.current) PanelItem(Icons.Outlined.HourglassEmpty, copy.home, selected = current == HomeKey) { nav { navigator.toHome() } }
             PanelItem(Icons.Outlined.AutoStories, copy.library, selected = current == LibraryKey, trail = "진행 중 $activeCount") { nav { navigator.toLibrary() } }
             PanelItem(Icons.Outlined.StarOutline, copy.favorites, selected = current == FavoritesKey, trail = if (favCount > 0) "$favCount" else null) {
                 nav { navigator.toHome(); navigator.go(FavoritesKey) }
@@ -238,6 +240,7 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
             PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
             Spacer(Modifier.weight(1f))
             PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
+            if (LocalLibraryLanding.current) AccountCorner(navigator, onNavigated)
         }
     }
 }

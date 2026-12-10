@@ -17,6 +17,13 @@ import app.civilight.pro.core.data.AppStorage
 import app.civilight.pro.core.designsystem.AppFonts
 import app.civilight.pro.core.format.MemoryVfs
 import app.civilight.pro.core.ui.WebBack
+import app.civilight.pro.core.ui.LocalWebDesktop
+import app.civilight.pro.core.ui.ShellCommands
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.ui.toByteArray
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -50,9 +57,15 @@ fun main() {
         val container = AppContainer(storage)
         // Esc = 뒤로(안드로이드 뒤로 제스처와 같은 처리기).
         // 캡처 단계에서 받는다 — 글 칸에 커서가 있어도(그림 쪽이 키를 먼저 삼켜도) Esc가 뒤로로 간다.
+        // ⌘K(윈도 Ctrl+K) = 찾기, ⌘\\ = 사이드바 접기 · 펼치기(Notion · ChatGPT 관례). 브라우저 기본 동작보다 먼저 받는다.
         window.addEventListener("keydown", { e ->
             val k = e as KeyboardEvent
-            if (k.key == "Escape" && WebBack.dispatch()) { k.preventDefault(); k.stopPropagation() }
+            val mod = k.metaKey || k.ctrlKey
+            when {
+                k.key == "Escape" && WebBack.dispatch() -> { k.preventDefault(); k.stopPropagation() }
+                mod && (k.key == "k" || k.key == "K") -> ShellCommands.search?.let { it(); k.preventDefault(); k.stopPropagation() }
+                mod && k.key == "\\" -> ShellCommands.toggleSidebar?.let { it(); k.preventDefault(); k.stopPropagation() }
+            }
         }, true)
         val sans = sansBytes.await()?.let { FontFamily(Font("Pretendard", it)) }
         val serif = serifBytes.await()?.let { FontFamily(Font("NanumMyeongjo", it)) }
@@ -61,7 +74,12 @@ fun main() {
         document.getElementById("loading")?.remove()
         ComposeViewport(document.body!!) {
             WithFallbackFonts(listOfNotNull(sans, serif)) {
-                CivilightRoot(container = container, playIntro = true, pendingOpen = null, onOpenHandled = {})
+                // 창이 넓으면(840dp 이상, 머티리얼 Expanded) 웹 서비스식 화면, 좁으면 휴대폰 화면 그대로.
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalWebDesktop provides (maxWidth >= 840.dp)) {
+                        CivilightRoot(container = container, playIntro = true, pendingOpen = null, onOpenHandled = {}, startAtLibrary = true)
+                    }
+                }
             }
         }
     }
