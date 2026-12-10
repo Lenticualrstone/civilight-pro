@@ -236,18 +236,20 @@ float2 march(float3 ro,float3 rd,float tm,float k,float ns){
 float2 marchS(float3 ro,float3 rd,float t,float t1,float i0,float i1){
   for(int i=0;i<48;i++){if(float(i)>=uStp.z){DXH=1.;break;}float h=strD(PX(OBJ(ro+rd*t)),i0,i1)/uKK;DSC+=1.;if(h<.0007+.0009*t)return float2(t,2.);t+=h*uStp.x;if(t>t1)break;}
   return float2(-1.,0.);}
+// 실들: 지금 맞힘 hm보다 가까운 실을 실마다 자기 상자 구간 [t0, 맞힘 또는 t1]에서만 찾음
+float2 strands(float3 ro,float3 rd,float t0,float t1,float2 hm){
+  float3 q0=PX(OBJ(ro)),iq=iqOf(rd);float te=hm.x>0.?hm.x:t1;
+  for(int k=0;k<4;k++){if(float(k)>=uNS)break;
+    float2 b=bxT(q0,iq,uSA[k].xyz,uSB[k].xyz);b=float2(max(b.x,t0),min(b.y,te));
+    if(b.x<b.y){float2 hs=marchS(ro,rd,b.x,b.y,uSA[k].w,uSB[k].w);if(hs.x>0.){hm=hs;te=hs.x;}}}
+  return hm;}
 // 1차 걷기. 빠른 길: 유리 상자 안은 유리만(속 액체는 유리 벽 안이라 밖에서 먼저 맞을 수 없음), 실은 실마다 자기 상자 안에서만
 float2 prim(float3 ro,float3 rd){
   if(uStp.w<.5)return march(ro,rd,12.,0.,uQ4.x);
   float2 rs=slab(ro,rd,uZb/uKK,12.);if(rs.x>=rs.y)return float2(-1.,0.);
-  float3 q0=PX(OBJ(ro)),iq=iqOf(rd);
-  float2 r=rs;if(uB0.w>0.){float2 b=bxT(q0,iq,uB0.xyz,uB1.xyz);r=float2(max(r.x,b.x),min(r.y,b.y));}
+  float2 r=rs;if(uB0.w>0.){float2 b=bxT(PX(OBJ(ro)),iqOf(rd),uB0.xyz,uB1.xyz);r=float2(max(r.x,b.x),min(r.y,b.y));}
   float2 hm=r.x<r.y?marchK(ro,rd,r.x,r.y,1.,uQ4.x):float2(-1.,0.);
-  float te=hm.x>0.?hm.x:rs.y;
-  for(int k=0;k<4;k++){if(float(k)>=uNS)break;
-    float2 b=bxT(q0,iq,uSA[k].xyz,uSB[k].xyz);b=float2(max(b.x,rs.x),min(b.y,te));
-    if(b.x<b.y){float2 hs=marchS(ro,rd,b.x,b.y,uSA[k].w,uSB[k].w);if(hs.x>0.){hm=hs;te=hs.x;}}}
-  return hm;}
+  return strands(ro,rd,rs.x,rs.y,hm);}
 // 스튜디오 환경(소프트박스 · 띠 조명 · 점광)
 float sbox(float3 r,float3 dir,float2 sz,float sf){float d=dot(r,dir);if(d<=0.)return 0.;float3 rp=r/d;
   float3 rt=normalize(cross(dir,float3(0.,0.,1.)+float3(.001,0.,0.)));float3 up=cross(rt,dir);float2 q=float2(dot(rp,rt),dot(rp,up));
@@ -307,8 +309,10 @@ float3 glass(float3 p,float3 rd,float3 n){
   float4 oR4=rfr(ri,-ne,1.47),oB4=rfr(ri,-ne,1.535);
   float3 oR=oR4.w>.5?oR4.xyz:o,oB=oB4.w>.5?oB4.xyz:o;
   float3 tr;float hitL=0.;
-  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float fs=uStp.w;float2 h=march(p2,o,9.,fs*2.,fs>.5?uStp.y:uQ4.x);   // 빠른 길: 유리 속은 막혀 있어 실이 안 보임 → 유리 + 속 액체만
-  float3 q=p2+o*max(h.x,0.);float3 n2=h.x>0.?nrm(q,fs*2.):ne;
+  float3 p2=pe+o*(1./uKK);DSC=0.;DXH=0.;float fs=uStp.w;float2 h=march(p2,o,9.,fs*2.,fs>.5?uStp.y:uQ4.x);
+  // 빠른 길: 2차 걷기는 유리 + 속 액체만, 실은 따로(판 · 모서리로 밖으로 빠져나간 광선이 실을 볼 수 있음)
+  if(fs>.5){float2 rs=slab(p2,o,uZb/uKK,9.);if(rs.x<rs.y)h=strands(p2,o,rs.x,rs.y,h);}
+  float3 q=p2+o*max(h.x,0.);float3 n2=h.x>0.?nrm(q,h.y>1.5?0.:fs*2.):ne;
   // 빠져나온 바로 그 면을 2dp 안에서 다시 맞힘(같은 면: 법선이 출구 법선과 거의 같음) = 출발 즉시 맞힘(t = 0)과 같게 「빠져나감」.
   // 예전 식은 t = 0만 빠져나감이고 0 < t인 같은 면 맞힘은 뒷벽(밝은 반사)으로 갈려, 계산 오차에 따라 화소마다 흰 점이 될 수 있었다.
   // 모서리에서 이웃 면을 가까이 맞히는 것(법선이 다름)은 그대로 맞힘.
