@@ -14,24 +14,34 @@ import androidx.compose.ui.window.ComposeViewport
 import app.civilight.pro.CivilightRoot
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.data.AppStorage
+import app.civilight.pro.core.designsystem.AppFonts
 import app.civilight.pro.core.format.MemoryVfs
 import app.civilight.pro.core.ui.WebBack
 import app.civilight.pro.core.ui.toByteArray
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import org.khronos.webgl.ArrayBuffer
 import org.w3c.dom.events.KeyboardEvent
 import org.w3c.fetch.Response
 
-/** 한글 글꼴(같은 사이트의 fonts/ 아래). Skia(wasm)에는 한글 글꼴이 없어 이것을 빈 글자 대신 쓴다. */
-private const val KOREAN_FONT = "fonts/NotoSansKR-Regular.ttf"
+/**
+ * 웹 글꼴(같은 사이트의 fonts/ 아래, 둘 다 OFL — 라이선스 파일이 옆에 있음).
+ * 테마 「조용한 잉크」 역할대로: 고딕 자리 = 프리텐다드, 명조 자리 = 나눔명조.
+ * 브라우저 안 그림(Skia)은 기기 글꼴을 못 쓰므로 직접 내려받는다.
+ */
+private const val SANS_FONT = "fonts/Pretendard-Regular.otf"
+private const val SERIF_FONT = "fonts/NanumMyeongjo-Regular.ttf"
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     MainScope().launch {
+        // 글꼴은 저장소를 여는 동안 함께 받는다. 처음 그리기 전에 글꼴 자리를 채워야 제목 · 본문이 제 글꼴로 나온다.
+        val sansBytes = async { fetchBytes(SANS_FONT) }
+        val serifBytes = async { fetchBytes(SERIF_FONT) }
         val (store, saved) = WebStore.open()
         val files = MemoryVfs(saved) { path, bytes -> store.put(path, bytes) }
         val storage = AppStorage(files) { dir, suffix ->
@@ -44,27 +54,33 @@ fun main() {
             val k = e as KeyboardEvent
             if (k.key == "Escape" && WebBack.dispatch()) { k.preventDefault(); k.stopPropagation() }
         }, true)
+        val sans = sansBytes.await()?.let { FontFamily(Font("Pretendard", it)) }
+        val serif = serifBytes.await()?.let { FontFamily(Font("NanumMyeongjo", it)) }
+        sans?.let { AppFonts.sans = it }
+        serif?.let { AppFonts.serif = it }
         document.getElementById("loading")?.remove()
         ComposeViewport(document.body!!) {
-            WithKoreanFont {
+            WithFallbackFonts(listOfNotNull(sans, serif)) {
                 CivilightRoot(container = container, playIntro = true, pendingOpen = null, onOpenHandled = {})
             }
         }
     }
 }
 
-/** 한글 글꼴을 내려받아 대체 글꼴로 미리 올린 뒤 그린다. 못 받으면 그대로 그린다(한글이 빈 상자로 보임). */
+/** 같은 사이트의 파일을 받는다. 못 받으면 null(그 글꼴 자리는 기본 글꼴로). */
+private suspend fun fetchBytes(path: String): ByteArray? = runCatching {
+    val res = window.fetch(path).await<Response>()
+    check(res.ok) { "${res.status}" }
+    res.arrayBuffer().await<ArrayBuffer>().toByteArray()
+}.onFailure { println("글꼴을 불러오지 못함($path): ${it.message}") }.getOrNull()
+
+/** 글꼴을 지정하지 않은 글자(기본 글꼴)도 한글이 나오도록 받은 글꼴을 대체 글꼴로 올린 뒤 그린다. */
 @Composable
-private fun WithKoreanFont(content: @Composable () -> Unit) {
+private fun WithFallbackFonts(families: List<FontFamily>, content: @Composable () -> Unit) {
     val resolver = LocalFontFamilyResolver.current
-    var ready by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(families.isEmpty()) }
     LaunchedEffect(Unit) {
-        runCatching {
-            val res = window.fetch(KOREAN_FONT).await<Response>()
-            check(res.ok) { "글꼴 없음" }
-            val bytes = res.arrayBuffer().await<ArrayBuffer>().toByteArray()
-            resolver.preload(FontFamily(Font("NotoSansKR", bytes)))
-        }.onFailure { println("한글 글꼴을 불러오지 못함: ${it.message}") }
+        families.forEach { runCatching { resolver.preload(it) } }
         ready = true
     }
     if (ready) content()
