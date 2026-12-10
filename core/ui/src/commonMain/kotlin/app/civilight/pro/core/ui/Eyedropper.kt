@@ -78,7 +78,7 @@ fun EyedropperScreen(image: ImageBitmap, onUse: (Long) -> Unit, onCancel: () -> 
     var dragging by remember { mutableStateOf(false) }
     val picked = remember(image, point) { ColorValues.clampValue(sampleAverage(image, point.x, point.y), minValue) }
 
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onCancel, properties = fullScreenDialogProperties()) {
         BackHandler { onCancel() }
         Column(Modifier.fillMaxSize().background(Stage)) {
             // ── 위 막대 ──

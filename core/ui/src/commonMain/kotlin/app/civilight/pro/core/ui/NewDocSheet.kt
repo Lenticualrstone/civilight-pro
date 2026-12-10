@@ -96,7 +96,7 @@ fun affiliationLabel(kind: String) = when (kind) {
  * 세력은 국가만 고른다(위아래가 뒤집히지 않게). 새 문서 시트와 머리 시트가 같은 목록을 쓴다.
  */
 fun affiliationOptions(pages: List<WikiPage>, kind: String, selfId: String? = null): List<AffOption> {
-    val collator = java.text.Collator.getInstance(java.util.Locale.KOREAN)
+    val collator = koreanCollator()
     val live = pages.filter { !it.archived && it.id != selfId }
     val nations = live.filter { it.kind == Category.Nation }.sortedWith(compareBy(collator) { it.title })
     if (kind == Category.Faction) return nations.map { AffOption(it, null) }

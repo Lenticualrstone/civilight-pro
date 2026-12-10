@@ -337,7 +337,7 @@ fun ColorPickerSheet(
     } else {
         Dialog(
             onDismissRequest = cancel,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = fullScreenDialogProperties(),
         ) {
             BackHandler { cancel() }
             Box(

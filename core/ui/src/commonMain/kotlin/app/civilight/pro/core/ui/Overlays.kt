@@ -31,12 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
 import app.civilight.pro.core.effects.backdrop.BackdropMode
 import app.civilight.pro.core.effects.backdrop.BackdropMotion
@@ -127,8 +125,7 @@ private fun panelModifier(paper: Color, shape: Shape): Modifier? {
 private fun DialogDim() {
     val (_, mode) = overlayMode()
     if (mode == BackdropMode.DimOnly) return
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
-    SideEffect { window.setDimAmount(0f) }
+    ClearDialogDim()
 }
 
 /** M3 AlertDialog + 뒤 배경 처리. 매개변수는 M3와 같다. */

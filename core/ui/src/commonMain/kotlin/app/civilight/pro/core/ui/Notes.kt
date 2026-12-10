@@ -49,18 +49,17 @@ import kotlinx.coroutines.launch
  */
 
 /** 메모 목록 · 머리의 짧은 때: 방금 · 오늘 14:20 · 어제 · 12월 5일 · 2025년 12월 5일. */
-fun noteWhen(at: Long, now: Long = System.currentTimeMillis()): String {
+fun noteWhen(at: Long, now: Long = app.civilight.pro.core.model.nowMillis()): String {
     if (at <= 0) return ""
-    val zone = java.time.ZoneId.systemDefault()
-    val t = java.time.Instant.ofEpochMilli(at).atZone(zone)
-    val n = java.time.Instant.ofEpochMilli(now).atZone(zone)
-    val days = java.time.temporal.ChronoUnit.DAYS.between(t.toLocalDate(), n.toLocalDate())
+    val t = localParts(at)
+    val n = localParts(now)
+    val days = n.epochDay - t.epochDay
     return when {
         now - at < 60_000 -> "방금"
-        days == 0L -> "오늘 %d:%02d".format(t.hour, t.minute)
+        days == 0L -> "오늘 ${t.hour}:${t.minute.toString().padStart(2, '0')}"
         days == 1L -> "어제"
-        t.year == n.year -> "${t.monthValue}월 ${t.dayOfMonth}일"
-        else -> "${t.year}년 ${t.monthValue}월 ${t.dayOfMonth}일"
+        t.year == n.year -> "${t.month}월 ${t.day}일"
+        else -> "${t.year}년 ${t.month}월 ${t.day}일"
     }
 }
 

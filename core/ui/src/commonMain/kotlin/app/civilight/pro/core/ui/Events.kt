@@ -67,7 +67,7 @@ fun EventTime?.displayText(): String? {
 }
 
 /** 연표 순서: 연도 → 같은 해 순서([WikiPage.order]) → 이름. 연도 없는 사건(때 모름)은 맨 뒤. */
-fun eventComparator(collator: java.text.Collator = java.text.Collator.getInstance(java.util.Locale.KOREAN)): Comparator<WikiPage> =
+fun eventComparator(collator: Comparator<String> = koreanCollator()): Comparator<WikiPage> =
     compareBy<WikiPage>({ it.time?.year == null }, { it.time?.year ?: 0 }, { it.order ?: Int.MAX_VALUE })
         .thenBy(collator) { it.title }
 
