@@ -35,6 +35,21 @@ class ProjectChrome(
 val LocalProjectChrome = staticCompositionLocalOf<ProjectChrome?> { null }
 
 /**
+ * 웹의 넓은 창(데스크톱 브라우저)인지. 웹 앱(`:web`)만 창 너비를 보고 켠다 — 안드로이드는 늘 false라 화면이 그대로다.
+ * 켜지면: 사이드바가 늘 보이고, 바닥 시트는 가운데 작은 창, 줄 간격은 마우스에 맞게 촘촘히, 읽는 화면은 가운데 단.
+ */
+val LocalWebDesktop = staticCompositionLocalOf { false }
+
+/** 사이드바 맨 아래 계정 · 저장 자리. 웹 앱이 채운다(안드로이드는 null). */
+val LocalAccountSlot = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/** 웹 단축키(⌘K 찾기 · ⌘\ 사이드바)를 앱 껍데기로 잇는 자리. 껍데기가 채우고 웹 앱이 부른다. 안드로이드는 쓰지 않는다. */
+object ShellCommands {
+    var search: (() -> Unit)? = null
+    var toggleSidebar: (() -> Unit)? = null
+}
+
+/**
  * 목록-상세 두 칸의 오른쪽 칸(펼친 화면): 앱이 화면 키를 받아 그 화면을 칸 안에 그린다.
  * 기능 모듈끼리 서로의 impl을 부르지 않게 앱(`Root`)이 넣어 준다. null이면 두 칸을 쓰지 않는다.
  * 쓰는 곳: 연표(사건 분류 페이지) → 사건 문서, 조사 노트 목록 → 메모.

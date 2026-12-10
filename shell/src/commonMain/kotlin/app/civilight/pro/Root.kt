@@ -79,6 +79,9 @@ import app.civilight.pro.core.navigation.ProjectKey
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalProjectChrome
 import app.civilight.pro.core.ui.LocalDetailPane
+import app.civilight.pro.core.ui.LocalWebDesktop
+import app.civilight.pro.core.ui.ShellCommands
+import androidx.compose.ui.Alignment
 import app.civilight.pro.core.ui.ProjectChrome
 import app.civilight.pro.core.ui.WidthClass
 import app.civilight.pro.core.ui.rememberWidthClass
@@ -131,14 +134,16 @@ private class StackNavigator(
     private val scope: kotlinx.coroutines.CoroutineScope,
     private val liquid: LiquidNavHost,
     private val chapterIndex: (String, String) -> Int?,
+    /** 늘 남는 바닥 화면 수. 휴대폰 = 1(홈), 웹 = 2(홈 위 서재 — 웹 첫 화면은 서재). */
+    private val base: Int = 1,
 ) : Navigator {
     private val work = mutableStateListOf<NavKey>().apply { addAll(stack) }
     private var pending = false
 
     override val current: NavKey get() = work.last()
     override fun go(key: NavKey) { if (work.last() != key) { work.add(key); changed(pop = false) } }
-    override fun back() { if (work.size > 1) { work.removeAt(work.lastIndex); changed(pop = true) } }
-    override fun replace(key: NavKey) { if (work.size > 1) work[work.lastIndex] = key else work.add(key); changed(pop = false) }
+    override fun back() { if (work.size > base) { work.removeAt(work.lastIndex); changed(pop = true) } }
+    override fun replace(key: NavKey) { if (work.size > base) work[work.lastIndex] = key else work.add(key); changed(pop = false) }
     override fun switchTo(key: ProjectKey) {
         // 같은 프로젝트의 화면을 비우고 목적지 하나만 남긴다.
         while (work.size > 1 && (work.last() as? ProjectKey)?.projectId == key.projectId) work.removeAt(work.lastIndex)
@@ -146,7 +151,7 @@ private class StackNavigator(
         changed(pop = false)
     }
     // 홈으로는 패널(「홈」 · 즐겨찾기 · 조사 노트 앞)에서 주로 부르므로 뒤로 가기로 치지 않는다.
-    override fun toHome() { if (work.size > 1) { while (work.size > 1) work.removeAt(work.lastIndex); changed(pop = false) } }
+    override fun toHome() { if (work.size > base) { while (work.size > base) work.removeAt(work.lastIndex); changed(pop = false) } }
     override fun toLibrary() { while (work.size > 1) work.removeAt(work.lastIndex); work.add(LibraryKey); changed(pop = false) }
 
     private fun publish() { if (stack != work) { stack.clear(); stack.addAll(work) } }
@@ -175,6 +180,8 @@ fun CivilightRoot(
     onOpenHandled: () -> Unit,
     pendingNote: String? = null,
     onNoteHandled: () -> Unit = {},
+    /** 첫 화면을 서재로(웹). 그러면 홈(모래시계 무대) 위에 서재가 늘 깔리고, 「홈으로」도 서재로 간다. */
+    startAtLibrary: Boolean = false,
 ) {
     val settings by container.settings.settings.collectAsState()
     val themes by container.themes.themes.collectAsState()
@@ -186,15 +193,15 @@ fun CivilightRoot(
     CivilightTheme(tokens, dark) {
         CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy) {
             var introDone by rememberSaveable { mutableStateOf(!playIntro) }
-            val stack = remember { mutableStateListOf<NavKey>(HomeKey) }
+            val stack = remember { if (startAtLibrary) mutableStateListOf<NavKey>(HomeKey, LibraryKey) else mutableStateListOf<NavKey>(HomeKey) }
             val liquid = remember { LiquidNavHost() }
             val fx = rememberFx()
             liquid.fx = fx
             val navScope = rememberCoroutineScope()
             val navigator = remember {
-                StackNavigator(stack, navScope, liquid) { projectId, chapterId ->
+                StackNavigator(stack, navScope, liquid, chapterIndex = { projectId, chapterId ->
                     container.projects.open(projectId).chapters.value.firstOrNull { it.id == chapterId }?.index
-                }
+                }, base = if (startAtLibrary) 2 else 1)
             }
 
             // 홈 「열기」 · 돌아오기 녹음이 도는 중인지(HomeOpenHost가 알려 줌). 밖에서 들어온 이동은 녹음이 끝난 뒤에 한다 —
@@ -225,7 +232,7 @@ fun CivilightRoot(
 
             val session = remember { HiddenSession() }
             // 주사율 설정(평소 무대 · 전환)은 모든 연출이 LocalEffectsPacing으로 읽는다.
-            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing) {
+            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing, LocalLibraryLanding provides startAtLibrary) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -266,9 +273,13 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
     // 홈 · 서재 · 즐겨찾기 · 조사 노트 목록 · 가린 항목 = 앱 패널 쪽 화면(☰). 메모 · 노드 노트는 그 아래 화면(←).
     val libraryContext = top == HomeKey || top == LibraryKey || top == FavoritesKey || top == HiddenKey || top == NotesKey
     val width = rememberWidthClass()
-    val permanent = width == WidthClass.Expanded
+    // 웹의 넓은 창: 사이드바(프로젝트 밖 = 앱 패널, 안 = 프로젝트 패널)가 어디서나 늘 보인다. ⌘\로 접고 펼친다.
+    val web = LocalWebDesktop.current
+    var sidebarOpen by rememberSaveable { mutableStateOf(true) }
+    val permanent = web || width == WidthClass.Expanded
     // 펼친 화면의 홈은 앱 패널이 늘 보이고(시안 홈 4 · 옆 요약), 무대가 패널과 요약 사이를 채운다.
-    val homePanel = permanent && top == HomeKey
+    val homePanel = permanent && (top == HomeKey || (web && projectKey == null))
+    val showPanel = !web || sidebarOpen
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val app = LocalAppContainer.current
@@ -296,23 +307,39 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
         LaunchedEffect(store) { store.meta.collect { session.touch() } }
     }
 
-    val projectChrome = remember(permanent, drawer) { ProjectChrome(permanent) { scope.launch { drawer.open() } } }
+    val projectChrome = remember(permanent, drawer, web, sidebarOpen) {
+        if (web) ProjectChrome(sidebarOpen) { sidebarOpen = true } else ProjectChrome(permanent) { scope.launch { drawer.open() } }
+    }
     val libraryChrome = remember(drawer) { ProjectChrome(false) { scope.launch { drawer.open() } } }
-    val homeChrome = remember { ProjectChrome(true) {} }
+    val homeChrome = remember(web, sidebarOpen) { if (web) ProjectChrome(sidebarOpen) { sidebarOpen = true } else ProjectChrome(true) {} }
+
+    // 웹 단축키: ⌘K = 찾기(프로젝트 안이면 개요의 찾기 칸, 밖이면 서재), ⌘\ = 사이드바 접기 · 펼치기.
+    if (web) DisposableEffect(projectKey?.projectId) {
+        ShellCommands.search = {
+            val id = projectKey?.projectId
+            if (id != null) navigator.switchTo(OverviewKey(id, focusSearch = true)) else navigator.toLibrary()
+        }
+        ShellCommands.toggleSidebar = { sidebarOpen = !sidebarOpen }
+        onDispose { ShellCommands.search = null; ShellCommands.toggleSidebar = null }
+    }
     val chrome = when {
         projectKey != null -> projectChrome
         homePanel -> homeChrome
         libraryContext -> libraryChrome
         else -> null
     }
-    val panelInDrawer = (libraryContext && !homePanel) || (projectKey != null && !permanent)
-    val content: @Composable () -> Unit = {
+    val panelInDrawer = !web && ((libraryContext && !homePanel) || (projectKey != null && !permanent))
+    val content: @Composable () -> Unit = { Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalProjectChrome provides chrome, LocalDetailPane provides DetailPane) {
             liquid.Host(Modifier.fillMaxSize()) { Screens(stack, navigator, liquid) }
+            // 웹: 오른쪽 보조 창은 늘 서 있는 단 대신 떠 있는 작은 창(사용자 결정) — 장 목차 · 인물로 바로 가기.
+            if (web && projectKey != null && (top is ChapterKey || top is ManuscriptKey || top is PageKey)) {
+                FloatingAux(projectKey, navigator, Modifier.align(Alignment.TopEnd))
+            }
             // 열릴 때마다 새로 등록해(가장 나중 = 먼저 받음) 화면 안 뒤로 가기(개요의 홈 돌아오기 녹음 등)보다 패널 닫기를 먼저 한다.
             if (panelInDrawer && drawer.isOpen) BackHandler { scope.launch { drawer.close() } }
         }
-    }
+    } }
 
     // 덮개 패널이 없는 화면(설정 · 넓은 화면의 프로젝트)으로 가면 닫는다.
     LaunchedEffect(panelInDrawer) { if (!panelInDrawer) drawer.snapTo(DrawerValue.Closed) }
@@ -339,21 +366,25 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
     ) {
         if (permanent) {
             Row(Modifier.fillMaxSize()) {
-                if (homePanel) Box(Modifier.width(300.dp).fillMaxHeight()) {
+                if (homePanel && showPanel) Box(Modifier.width(if (web) 264.dp else 300.dp).fillMaxHeight()) {
                     LibraryPanel(navigator, onNavigated = {}, onNotice = { toast(it, false) })
                 }
                 AnimatedVisibility(
-                    visible = projectKey != null,
+                    visible = projectKey != null && showPanel,
                     enter = if (Cv.reducedMotion) fadeIn(tween(0)) else slideInHorizontally(tween(CvMotion.Medium, easing = CvMotion.EmphasizedDecelerate)) { -it },
                     exit = if (Cv.reducedMotion) fadeOut(tween(0)) else slideOutHorizontally(tween(200, easing = CvMotion.EmphasizedAccelerate)) { -it },
                 ) {
                     val last = remember { mutableStateOf<ProjectKey?>(null) }
                     if (projectKey != null) last.value = projectKey
                     last.value?.let { k ->
-                        Box(Modifier.width(280.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
+                        Box(Modifier.width(if (web) 264.dp else 280.dp).fillMaxHeight()) { ProjectPanel(k, navigator, onNavigated = {}) }
                     }
                 }
-                Box(Modifier.weight(1f)) { content() }
+                Box(Modifier.weight(1f)) {
+                    // 웹: 마우스에 맞게 누르는 자리 최소 크기를 줄인다(손가락 48 → 36).
+                    if (web) CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 36.dp) { content() }
+                    else content()
+                }
             }
         } else content()
     }
@@ -395,27 +426,27 @@ private fun Screens(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNav
         entryProvider = entryProvider {
             entry<HomeKey> { HomeScreen() }
             entry<LibraryKey> { LibraryScreen() }
-            entry<OverviewKey> { OverviewScreen(it) }
-            entry<CategoryKey> { CategoryScreen(it) }
-            entry<ArchiveKey> { ArchiveScreen(it) }
-            entry<ManuscriptKey> { ManuscriptScreen(it) }
-            entry<ChapterKey> { ChapterScreen(it) }
+            entry<OverviewKey> { WebColumn(WebCol.Wide) { OverviewScreen(it) } }
+            entry<CategoryKey> { WebColumn(WebCol.Wide) { CategoryScreen(it) } }
+            entry<ArchiveKey> { WebColumn(WebCol.Wide) { ArchiveScreen(it) } }
+            entry<ManuscriptKey> { WebColumn(WebCol.Read) { ManuscriptScreen(it) } }
+            entry<ChapterKey> { WebColumn(WebCol.Read) { ChapterScreen(it) } }
             entry<NodesKey> { NodesScreen(it) }
-            entry<WikiKey> { WikiScreen(it) }
-            entry<PageKey> { PageScreen(it) }
-            entry<FavoritesKey> { FavoritesScreen() }
-            entry<HiddenKey> { HiddenScreen() }
-            entry<NotesKey> { NotesScreen() }
-            entry<NoteKey> { NoteScreen(it) }
+            entry<WikiKey> { WebColumn(WebCol.Wide) { WikiScreen(it) } }
+            entry<PageKey> { WebColumn(WebCol.Read) { PageScreen(it) } }
+            entry<FavoritesKey> { WebColumn(WebCol.Wide) { FavoritesScreen() } }
+            entry<HiddenKey> { WebColumn(WebCol.Wide) { HiddenScreen() } }
+            entry<NotesKey> { WebColumn(WebCol.Wide) { NotesScreen() } }
+            entry<NoteKey> { WebColumn(WebCol.Read) { NoteScreen(it) } }
             entry<NoteMapKey> { NoteMapScreen(it) }
-            entry<ProjectSettingsKey> { ProjectSettingsScreen(it) }
-            entry<HourglassColorsKey> { HourglassColorsScreen(it) }
-            entry<CoverSettingsKey> { CoverSettingsScreen(it) }
-            entry<ProjectFavoritesKey> { ProjectFavoritesScreen(it) }
-            entry<SettingsKey> { SettingsScreen() }
-            entry<AppIconKey> { AppIconScreen() }
-            entry<TermsKey> { TermsScreen() }
-            entry<EffectsKey> { EffectsScreen() }
+            entry<ProjectSettingsKey> { WebColumn(WebCol.Wide) { ProjectSettingsScreen(it) } }
+            entry<HourglassColorsKey> { WebColumn(WebCol.Wide) { HourglassColorsScreen(it) } }
+            entry<CoverSettingsKey> { WebColumn(WebCol.Wide) { CoverSettingsScreen(it) } }
+            entry<ProjectFavoritesKey> { WebColumn(WebCol.Wide) { ProjectFavoritesScreen(it) } }
+            entry<SettingsKey> { WebColumn(WebCol.Wide) { SettingsScreen() } }
+            entry<AppIconKey> { WebColumn(WebCol.Wide) { AppIconScreen() } }
+            entry<TermsKey> { WebColumn(WebCol.Wide) { TermsScreen() } }
+            entry<EffectsKey> { WebColumn(WebCol.Wide) { EffectsScreen() } }
         },
     )
 }

@@ -94,6 +94,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun panelButton(): (@Composable () -> Unit)? {
     val chrome = LocalProjectChrome.current ?: return null
+    if (chrome.panelPermanent) return null
     return { MenuButton { chrome.openPanel() } }
 }
 

@@ -206,7 +206,8 @@ internal fun LibraryContent() {
 
     val firstRun = settled && projects.isEmpty()
     val onOpenFile = { if (!busy) openLauncher.open("*/*") }
-    val onPanel: (() -> Unit)? = chrome?.let { c -> { c.openPanel() } }
+    // 패널이 늘 보이면(웹 넓은 창) ☰를 그리지 않는다. 안드로이드의 서재 패널은 늘 덮개라 그대로.
+    val onPanel: (() -> Unit)? = chrome?.takeIf { !it.panelPermanent }?.let { c -> { c.openPanel() } }
 
     // 지금 보이는 책장(진행 중 또는 보관)과 머리.
     val list = if (tab == 0) active else archived

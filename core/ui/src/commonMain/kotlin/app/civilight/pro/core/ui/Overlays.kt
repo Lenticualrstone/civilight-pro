@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -180,6 +183,8 @@ fun CvModalBottomSheet(
 ) {
     RegisterOverlay()
     SheetEscape(onDismissRequest)
+    // 웹의 넓은 창: 바닥 시트(휴대폰 관례) 대신 가운데 작은 창.
+    if (LocalWebDesktop.current) { WebSheetDialog(onDismissRequest, containerColor, content); return }
     val (_, mode) = overlayMode()
     val panel = panelModifier(containerColor, shape)
     ModalBottomSheet(
@@ -224,4 +229,29 @@ fun CvDropdownMenu(
         shadowElevation = MenuDefaults.ShadowElevation,
         content = content,
     )
+}
+
+/** 웹의 넓은 창에서 바닥 시트 대신 쓰는 가운데 창. 폭 560 안쪽, 높이는 창의 85%까지(넘치면 시트 안 목록이 스스로 스크롤). */
+@Composable
+private fun WebSheetDialog(onDismissRequest: () -> Unit, containerColor: Color, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            androidx.compose.ui.Modifier.fillMaxSize(),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            val maxH = maxHeight * 0.85f
+            androidx.compose.material3.Surface(
+                color = containerColor,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp,
+                modifier = androidx.compose.ui.Modifier.padding(24.dp).widthIn(max = 560.dp).heightIn(max = maxH),
+            ) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(top = 20.dp, bottom = 8.dp), content = content)
+            }
+        }
+    }
 }
