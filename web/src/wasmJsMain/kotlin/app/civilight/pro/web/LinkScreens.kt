@@ -180,6 +180,7 @@ private fun QrSide(model: PhoneLinkModel, phase: LinkPhase) {
         }
         if (phase is LinkPhase.Waiting) {
             if (phase.declined) Text("휴대폰에서 연결을 취소했어요", style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta)
+            if (phase.connectFailed) Text("연결하지 못했어요. 같은 와이파이에서 다시 찍어 주세요.", style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta)
             if (phase.qr != null) Countdown(phase.expiresAt)
             OutlinedButton(onClick = { model.renew() }) { Text(if (phase.relayFailed) "다시 시도" else "새 코드") }
         }
@@ -195,7 +196,7 @@ private fun Countdown(expiresAt: Double) {
 }
 
 /** 시험용: 그린 QR 칸을 연결 층에 남겨 둔다(브라우저 바코드 읽기로 확인). */
-private fun setDebugMatrix(rows: String): Unit = js("CivLink.debug.qrMatrix = rows")
+private fun setDebugMatrix(rows: String): Unit = js("void (CivLink.debug.on && (CivLink.debug.qrMatrix = rows))")
 
 /** QR(흰 바탕 · 검은 칸, 가장자리 4칸 여백) + 금 모서리 표식. */
 @Composable
@@ -248,7 +249,10 @@ internal fun LostScreen(model: PhoneLinkModel, phase: LinkPhase.Lost, wide: Bool
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text("휴대폰에 닿지 않은 파일 ${phase.pending.size}개", style = MaterialTheme.typography.bodyMedium, color = Cv.colors.mark, fontWeight = FontWeight.Medium)
-                    phase.pending.distinct().take(4).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta, maxLines = 1) }
+                    // 기밀 서고 파일은 경로를 보이지 않는다(끊기면서 서고가 다시 잠겼으므로).
+                    val (vault, open) = phase.pending.distinct().partition { p -> phase.vaultIds.any { p.startsWith("projects/$it/") } }
+                    open.take(4).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta, maxLines = 1) }
+                    if (vault.isNotEmpty()) Text("기밀 서고 파일 ${vault.size}개", style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta)
                     Text("다시 연결하면 이어서 보내요. 그 전에 이 창을 닫으면 사라져요.", style = MaterialTheme.typography.bodySmall, color = Cv.colors.meta, modifier = Modifier.padding(top = 4.dp))
                 }
             }

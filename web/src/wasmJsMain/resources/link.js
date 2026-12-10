@@ -188,7 +188,13 @@
           events.state('connecting', m.device || '휴대폰');
           pc = new RTCPeerConnection({ iceServers: ICE });
           const dc = pc.createDataChannel('civ', { ordered: true });
-          dc.onopen = () => { relay.close(); events.open(pc, dc, m.device || '휴대폰'); };
+          const mine = pc;
+          // 20초 안에 채널이 안 열리거나 연결이 실패하면 새 코드로(다른 망에서 STUN만으로 안 붙는 경우 등).
+          const giveUp = setTimeout(() => { if (pc === mine && dc.readyState !== 'open') { events.state('connect-failed'); start(); } }, 20000);
+          pc.addEventListener('connectionstatechange', () => {
+            if (pc === mine && pc.connectionState === 'failed' && dc.readyState !== 'open') { clearTimeout(giveUp); events.state('connect-failed'); start(); }
+          });
+          dc.onopen = () => { clearTimeout(giveUp); relay.close(); events.open(pc, dc, m.device || '휴대폰'); };
           await pc.setLocalDescription(await pc.createOffer());
           await gathered(pc);
           relay.send({ t: 'offer', to: joined, sdp: pc.localDescription.sdp });
@@ -200,7 +206,7 @@
       });
       if (!relay.ok) { events.state('relay-failed'); return; }
       events.qr(text, Date.now() + QR_TTL_MS, relay.relays);
-      CivLink.debug.lastQr = text;
+      if (CivLink.debug.on) CivLink.debug.lastQr = text;
       rotate = setTimeout(start, QR_TTL_MS); // 5분 지나면 새 코드(찍지 않은 코드는 버린다)
     };
     start();
@@ -227,7 +233,8 @@
     if (!relay.ok) throw new Error('중계 서버에 닿지 않아요');
     const knockOnce = () => relay.send({ t: 'join', peer, device });
     knockOnce(); knock = setInterval(knockOnce, 2000); // 구독이 늦게 붙어도 닿도록 몇 번 두드린다
-    setTimeout(() => clearInterval(knock), 30000);
+    setTimeout(() => { clearInterval(knock); if (!pc) { relay.close(); if (events.failed) events.failed('웹이 응답하지 않아요. 코드가 바뀌었을 수 있어요.'); } }, 30000);
+    setTimeout(() => { if (pc && pc.connectionState !== 'connected' && events.failed) events.failed('연결하지 못했어요. 같은 와이파이에서 다시 시도해 주세요.'); }, 50000);
   }
 
   // ───────── 웹 앱(Kotlin)에서 쓰는 창구: 사건은 JSON 글로 보낸다 ─────────
@@ -269,7 +276,8 @@
   }
 
   const CivLink = {
-    debug: { lastQr: null },
+    /** 시험용(주소에 ?linkdebug 가 있을 때만 값을 남김 — 평소에는 연결 코드를 창에 두지 않는다). */
+    debug: { on: /[?&]linkdebug\b/.test(location.search), lastQr: null, qrMatrix: null },
     host, join, wrapChannel,
     /** 웹 앱: 연결 대기를 시작한다(코드는 5분마다 새로). cb(json) = 사건. */
     webStart(cb) {

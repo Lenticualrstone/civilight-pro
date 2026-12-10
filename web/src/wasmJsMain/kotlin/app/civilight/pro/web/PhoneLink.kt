@@ -43,10 +43,10 @@ internal fun nowMs(): Double = js("Date.now()")
 
 sealed interface LinkPhase {
     /** QR을 띄우고 기다림. [qr]이 null이면 중계에 붙는 중. */
-    data class Waiting(val qr: String?, val expiresAt: Double, val relayFailed: Boolean = false, val declined: Boolean = false) : LinkPhase
+    data class Waiting(val qr: String?, val expiresAt: Double, val relayFailed: Boolean = false, val declined: Boolean = false, val connectFailed: Boolean = false) : LinkPhase
     data class Connecting(val device: String, val loading: Boolean = false) : LinkPhase
     data class Connected(val device: String) : LinkPhase
-    data class Lost(val device: String, val pending: List<String>) : LinkPhase
+    data class Lost(val device: String, val pending: List<String>, val vaultIds: List<String> = emptyList()) : LinkPhase
 }
 
 internal class PhoneLinkModel(
@@ -120,12 +120,13 @@ internal class PhoneLinkModel(
         fun str(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         when (str("e")) {
             "qr" -> phase = LinkPhase.Waiting(str("text"), o["expires"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0,
-                declined = (phase as? LinkPhase.Waiting)?.declined == true)
+                declined = (phase as? LinkPhase.Waiting)?.declined == true, connectFailed = (phase as? LinkPhase.Waiting)?.connectFailed == true)
             "state" -> when (str("s")) {
                 "connecting" -> phase = LinkPhase.Connecting(str("device") ?: "휴대폰")
                 "loading" -> phase = LinkPhase.Connecting(str("device") ?: "휴대폰", loading = true)
                 "relay-failed" -> phase = LinkPhase.Waiting(null, 0.0, relayFailed = true)
                 "declined" -> phase = LinkPhase.Waiting(null, 0.0, declined = true)
+                "connect-failed" -> phase = LinkPhase.Waiting(null, 0.0, connectFailed = true)
             }
             "snapshot" -> {
                 files.clear()
@@ -152,8 +153,9 @@ internal class PhoneLinkModel(
             "lost" -> {
                 val left = o["pending"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
                 val dev = (phase as? LinkPhase.Connected)?.device ?: (phase as? LinkPhase.Connecting)?.device ?: "휴대폰"
+                val vault = vaultIds.orEmpty()
                 clearPhoneData()
-                phase = LinkPhase.Lost(dev, left)
+                phase = LinkPhase.Lost(dev, left, vault)
             }
         }
     }
@@ -211,6 +213,8 @@ internal class PhoneLinkModel(
         m.remove("hiddenProjects")
         val last = (m["lastProjectId"] as? JsonPrimitive)?.contentOrNull
         if (last != null && last in ids) m["lastProjectId"] = JsonNull
+        // 홈 순서 등 프로젝트 id 목록에서도 가린 것은 뺀다.
+        (m["homeOrder"] as? JsonArray)?.let { arr -> m["homeOrder"] = JsonArray(arr.filter { (it as? JsonPrimitive)?.contentOrNull !in ids }) }
         return JsonObject(m).toString().encodeToByteArray()
     }
 

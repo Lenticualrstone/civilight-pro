@@ -92,6 +92,7 @@
     try {
       $('state').textContent = '연결하는 중…';
       await CivLink.join($('code').value, 'Galaxy Z Fold8(시험)', {
+        failed(msg) { if (!ch) { $('state').textContent = msg; log(msg); } },
         open(pc, dc) {
           ch = CivLink.wrapChannel(pc, dc, onMsg, (why) => { ch = null; vaultOpen = false; $('state').textContent = '끊김(' + why + ')'; log('끊김: ' + why); });
           ch.send({ t: 'hello', device: 'Galaxy Z Fold8(시험)' });
