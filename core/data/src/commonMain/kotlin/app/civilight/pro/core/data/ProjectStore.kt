@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 디스크 쓰기는 한 줄로 차례대로 (순서 보장). */
-internal val Io = IoBase.limitedParallelism(1)
+internal val Io = IoDispatcher.limitedParallelism(1)
 
 enum class SaveState { Saved, Saving, Failed }
 

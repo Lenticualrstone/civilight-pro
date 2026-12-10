@@ -303,12 +303,12 @@ internal fun SwatchColorHost(
     val state = remember(pick) { ColorPickerState(pick.initial) }
     var choosing by remember(pick) { mutableStateOf(false) }
     var dropper by remember(pick) { mutableStateOf<ImageBitmap?>(null) }
-    val device = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { dropper = withContext(Dispatchers.IO) { EyedropperImages.fromUri(context, uri) } }
+    val device = app.civilight.pro.core.ui.rememberPhotoPicker { bytes ->
+        if (bytes != null) scope.launch { dropper = withContext(app.civilight.pro.core.data.IoDispatcher) { EyedropperImages.fromBytes(bytes) } }
     }
-    fun openDevice() { device.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    fun openDevice() { device() }
     fun openFile(path: String) {
-        scope.launch { dropper = withContext(Dispatchers.IO) { store.imageFile(path)?.let(EyedropperImages::fromFile) } }
+        scope.launch { dropper = withContext(app.civilight.pro.core.data.IoDispatcher) { store.imageBytes(path)?.let(EyedropperImages::fromBytes) } }
     }
 
     // 이 문서의 다른 시안지 색(같은 색은 한 번).

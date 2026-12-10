@@ -74,17 +74,16 @@ import app.civilight.pro.core.designsystem.SerifFamily
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.AuthResult
+import app.civilight.pro.core.ui.rememberDeviceAuth
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.gwaWa
-import app.civilight.pro.core.ui.deviceSecure
 import app.civilight.pro.core.ui.eulReul
 import app.civilight.pro.core.ui.eunNeun
 import app.civilight.pro.core.ui.iGa
 import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalProjectChrome
-import app.civilight.pro.core.ui.authenticateDevice
 import kotlinx.coroutines.launch
 
 /*
@@ -196,13 +195,13 @@ internal fun HiddenContent() {
     var unhiding by remember { mutableStateOf<ProjectMeta?>(null) }
     var deleting by remember { mutableStateOf<ProjectMeta?>(null) }
 
+    val deviceAuth = rememberDeviceAuth()
     fun ask() {
-        val a = activity ?: return
         if (asking) return
         asking = true
         problem = null
         // 화면 잠금이 없는 기기: 안내를 여기서 말투에 맞춰 쓴다(core의 같은 안내 대신).
-        if (!deviceSecure(a)) {
+        if (!deviceAuth.secure) {
             asking = false
             problem = copy.say(
                 "기기에 화면 잠금(PIN · 패턴 · 지문)이 없어요. 기기 설정에서 잠금을 켜야 ${copy.hidden.eulReul()} 열 수 있어요.",
@@ -210,7 +209,7 @@ internal fun HiddenContent() {
             )
             return
         }
-        authenticateDevice(a, "${copy.hidden} 보기") { r ->
+        deviceAuth.authenticate("${copy.hidden} 보기") { r ->
             asking = false
             when (r) {
                 AuthResult.Success -> session.unlock()

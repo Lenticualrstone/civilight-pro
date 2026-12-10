@@ -67,23 +67,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.civilight.pro.core.data.saveImage
 
-/** 그림을 어디에 쓰는지: 모양과 저장 크기가 다르다. */
-enum class PortraitUse(val outW: Int, val outH: Int, val maxEdge: Int) {
-    /** 인물 · 문서 프로필: 원 틀, 512×512. */
-    Profile(512, 512, 1024),
-    /** 프로젝트 표지: 16:9 네모 틀, 1200×675. */
-    Cover(1200, 675, 1200);
-
-    val aspect: Float get() = outW.toFloat() / outH
-}
-
-/** 표지 · 프로필이 화면에 보일 모양. */
 /** 서재 책장 표지(3:4) 크기. */
 private const val ShelfW = 600
 private const val ShelfH = 800
 private const val ShelfMaxEdge = 1200
 
-fun PortraitUse.shape(): Shape = if (this == PortraitUse.Profile) CircleShape else RoundedCornerShape(12.dp)
 
 /**
  * 표지 · 프로필 고르기(전체 화면 대화상자). 「사진 | 아이콘」 두 갈래와 「지우기」(기본 모양으로).
@@ -93,16 +81,16 @@ fun PortraitUse.shape(): Shape = if (this == PortraitUse.Profile) CircleShape el
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PortraitEditorSheet(
+actual fun PortraitEditorSheet(
     current: Portrait?,
     fallbackName: String,
     store: ProjectStore,
     use: PortraitUse,
     onDismiss: () -> Unit,
     onSave: (Portrait?) -> Unit,
-    defaultIcon: String = if (use == PortraitUse.Profile) CategoryIcon.Person else CategoryIcon.Book,
+    defaultIcon: String,
     /** 처음 열 갈래(true = 아이콘). null이면 지금 표지대로. 표지 하위 화면 「아이콘 · 바탕색」 줄이 씀. */
-    startWithIcon: Boolean? = null,
+    startWithIcon: Boolean?,
 ) {
     val what = if (use == PortraitUse.Cover) "표지" else "프로필"
     val copy = LocalAppCopy.current

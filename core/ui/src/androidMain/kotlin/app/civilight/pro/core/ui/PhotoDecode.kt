@@ -25,6 +25,24 @@ internal object PhotoDecode {
         return sample
     }
 
+    /** 그림 바이트. 크기만 먼저 읽고 긴 변 ≤ [maxEdge]로 줄여 읽고, EXIF 방향을 반영한다. */
+    fun decodeBytes(bytes: ByteArray, maxEdge: Int = MAX_EDGE): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        val orientation = runCatching {
+            ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        return applyOrientation(raw, orientation)
+    }
+
     /** 앱 안 그림 파일(프로젝트 사진 등). 크기만 먼저 읽고 긴 변 ≤ [MAX_EDGE]로 줄여 읽는다. */
     fun decodeFile(file: File): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -55,7 +73,11 @@ internal object PhotoDecode {
                 ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             }
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        return applyOrientation(raw, orientation)
+    }
 
+    /** EXIF 방향(회전 · 뒤집기)을 픽셀에 반영한다. */
+    fun applyOrientation(raw: Bitmap, orientation: Int): Bitmap {
         val m = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.setScale(-1f, 1f)

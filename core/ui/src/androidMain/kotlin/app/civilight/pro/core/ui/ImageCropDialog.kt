@@ -3,7 +3,6 @@ package app.civilight.pro.core.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,12 +41,12 @@ import app.civilight.pro.core.data.saveImage
  * - 완료하면 `media/<sha256>.webp`에 저장하고 [onSaved]에 그 경로.
  */
 @Composable
-fun ImageCropDialog(
+actual fun ImageCropDialog(
     store: ProjectStore,
     outW: Int,
     outH: Int,
-    recropPath: String? = null,
-    maxEdge: Int = 1600,
+    recropPath: String?,
+    maxEdge: Int,
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,
 ) {

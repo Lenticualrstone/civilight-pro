@@ -1,6 +1,7 @@
 package app.civilight.pro.core.ui
 
 import android.graphics.BitmapFactory
+import app.civilight.pro.core.data.IoDispatcher
 import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -51,7 +52,6 @@ import app.civilight.pro.core.model.Portrait
 import app.civilight.pro.core.model.PortraitColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import app.civilight.pro.core.data.imageFile
 
 /**
  * 표지 · 프로필 그림 하나.
@@ -108,8 +108,21 @@ fun PortraitView(
 
 /** 경로 → 그림. 파일 이름이 내용의 해시라 키가 바뀌지 않는다. 바이트 수로 상한(24MB). */
 private object PortraitCache {
-    val lru = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    private const val MAX_BYTES = 24L * 1024 * 1024
+    private val map = LinkedHashMap<String, ImageBitmap>()
+    private var bytes = 0L
+    private fun sizeOf(v: ImageBitmap) = v.width.toLong() * v.height * 4
+
+    fun get(key: String): ImageBitmap? = map.remove(key)?.also { map[key] = it }
+
+    fun put(key: String, value: ImageBitmap) {
+        map.remove(key)?.let { bytes -= sizeOf(it) }
+        map[key] = value
+        bytes += sizeOf(value)
+        while (bytes > MAX_BYTES && map.size > 1) {
+            val oldest = map.keys.first()
+            map.remove(oldest)?.let { bytes -= sizeOf(it) }
+        }
     }
 }
 
@@ -122,13 +135,13 @@ private fun rememberPortraitImage(store: ProjectStore?, path: String?): ImageBit
     if (store == null || path == null) return null
     val key = "${store.projectId}/$path"
     // 경로가 바뀌면(화자 전환 · 새 사진) 이전 그림을 버리고 새로 읽는다.
-    val image = remember(key) { mutableStateOf(PortraitCache.lru.get(key)) }
+    val image = remember(key) { mutableStateOf(PortraitCache.get(key)) }
     LaunchedEffect(key) {
         if (image.value != null) return@LaunchedEffect
-        image.value = withContext(Dispatchers.IO) {
+        image.value = withContext(IoDispatcher) {
             runCatching {
-                store.imageFile(path)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() }
-            }.getOrNull()?.also { PortraitCache.lru.put(key, it) }
+                store.imageBytes(path)?.let { decodePhoto(it, 4096) }
+            }.getOrNull()?.also { PortraitCache.put(key, it) }
         }
     }
     return image.value

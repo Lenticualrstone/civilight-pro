@@ -1,8 +1,5 @@
 package app.civilight.pro.core.ui
 
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -42,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,7 +58,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.civilight.pro.core.designsystem.CvIcons
 import app.civilight.pro.core.model.ColorValues
-import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -235,9 +230,6 @@ private fun sampleAverage(image: ImageBitmap, x: Int, y: Int): Long {
 
 /** 스포이트에 넣을 사진 읽기(메인 스레드에서 부르지 않는다). 사진은 저장하지 않는다. */
 object EyedropperImages {
-    /** 기기 사진(시스템 사진 선택기 `PickVisualMedia`로 받은 주소). EXIF 방향 반영, 긴 변 ≤ 2048. */
-    fun fromUri(context: Context, uri: Uri): ImageBitmap? = runCatching { PhotoDecode.decode(context, uri)?.asImageBitmap() }.getOrNull()
-
-    /** 프로젝트 안 사진 파일(프로필 · 이미지 블록 — `ProjectStore.imageFile`). 긴 변 ≤ 2048로 줄여 읽는다. */
-    fun fromFile(file: File): ImageBitmap? = runCatching { PhotoDecode.decodeFile(file)?.asImageBitmap() }.getOrNull()
+    /** 사진 바이트(고른 사진 · 프로젝트 안 사진). 긴 변 ≤ 2048, 안드로이드는 EXIF 방향 반영. */
+    fun fromBytes(bytes: ByteArray): ImageBitmap? = decodePhoto(bytes, 2048)
 }

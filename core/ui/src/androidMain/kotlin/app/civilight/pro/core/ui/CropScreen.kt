@@ -407,17 +407,3 @@ private fun LabeledSlider(label: String, valueText: String, value: Float, range:
     }
 }
 
-/** 편집 대화상자 위 막대: 닫기 · 제목 · 오른쪽 동작. */
-@Composable
-internal fun EditorBar(title: String, closeLabel: String, onClose: () -> Unit, action: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onClose) { Icon(app.civilight.pro.core.designsystem.CvIcons.Close, closeLabel) }
-        Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        }
-        action()
-    }
-}
