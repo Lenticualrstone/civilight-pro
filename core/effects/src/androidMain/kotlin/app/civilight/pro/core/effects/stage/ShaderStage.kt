@@ -44,12 +44,27 @@ import kotlin.math.roundToInt
  */
 @RequiresApi(33)
 internal object ShaderCache {
+    /** 시작 예열이 백그라운드에서 만들어 맡겨 둔 셰이더(소스 → 하나). 처음 [create]하는 쪽이 컴파일 없이 가져간다. */
+    private class Spare(val shader: RuntimeShader, val compileMs: Long)
+    private val spares = java.util.concurrent.ConcurrentHashMap<String, Spare>()
+
+    /** 예열(app.civilight.pro.core.effects.EffectsWarmup)이 만든 셰이더를 맡긴다. 같은 소스가 이미 있으면 버린다. 아무 스레드. */
+    fun offer(src: String, shader: RuntimeShader, compileMs: Long) { spares.putIfAbsent(src, Spare(shader, compileMs)) }
+
     fun create(name: String, src: String): RuntimeShader? {
+        if (!EffectsDebug.forceShaderFailure.value) spares.remove(src)?.let { s ->
+            // 컴파일은 예열이 메인 밖에서 이미 함 — 확인 화면에는 그때 걸린 시간을 남긴다.
+            EffectsDebug.compileMs[name] = s.compileMs
+            EffectsDebug.compileResults[name] = null
+            app.civilight.pro.core.effects.startupMark("셰이더 예열분 사용 · $name")
+            return s.shader
+        }
         val t0 = SystemClock.elapsedRealtime()
         val source = if (EffectsDebug.forceShaderFailure.value) src.replace("half4 main(", "half4 main_broken(") + "\nfloat broken(" else src
         return try {
             RuntimeShader(source).also {
                 EffectsDebug.compileMs[name] = SystemClock.elapsedRealtime() - t0
+                app.civilight.pro.core.effects.startupMark("셰이더 컴파일(이 스레드) · $name ${EffectsDebug.compileMs[name]}ms")
                 EffectsDebug.compileResults[name] = null
             }
         } catch (e: Throwable) {

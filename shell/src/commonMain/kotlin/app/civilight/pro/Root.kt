@@ -12,6 +12,9 @@ import app.civilight.pro.core.ui.OverlayBackdropHost
 import app.civilight.pro.core.effects.liquid.MomentDurations
 import app.civilight.pro.core.effects.liquid.SplashMoment
 import app.civilight.pro.core.effects.liquid.rememberSplashMoment
+import app.civilight.pro.core.effects.EffectsWarmup
+import app.civilight.pro.core.effects.awaitSmoothFrames
+import app.civilight.pro.core.effects.startupMark
 import androidx.compose.ui.graphics.graphicsLayer
 import app.civilight.pro.feature.home.api.FavoritesKey
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -243,11 +246,17 @@ fun CivilightRoot(
                     // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
                     val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
                     var fading by rememberSaveable { mutableStateOf(false) }
+                    // 시작 예열(core:effects): 첫 화면 셰이더를 장면이 움직이기 전에 준비. 그동안은 장면의 첫 그림과 같은 빈 바탕.
+                    var warmed by remember { mutableStateOf(false) }
                     if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy.value = it }) { AppShell(stack, navigator, liquid) } }
+                    if (!introDone) EffectsWarmup(onReady = { warmed = true })
                     if (!introDone) {
-                        if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
-                        else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())
+                        if (!warmed) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                        else if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
+                        else InkDropSplash(settings.appIcon, onFinished = { startupMark("먹 한 방울 끝 → 첫 화면"); introDone = true }, modifier = Modifier.fillMaxSize())
                     }
+                    // 측정만: 시작 장면 뒤 첫 화면 프레임이 고르게 나올 때까지 걸린 시간(로그 · 추적).
+                    if (playIntro) LaunchedEffect(introDone) { if (introDone) startupMark("첫 화면 프레임 고름 · ${awaitSmoothFrames()}ms") }
                 }
             }
         }
@@ -431,10 +440,16 @@ private fun SilverSplash(fx: app.civilight.pro.core.ui.Fx, onFade: () -> Unit, o
     val fade by androidx.compose.runtime.rememberUpdatedState(onFade)
     val finish by androidx.compose.runtime.rememberUpdatedState(onFinished)
     LaunchedEffect(Unit) {
+        startupMark("은 스플래시 재생")
         state.play()
         delay(MomentDurations.SPLASH.toLong())
         fade()
+        // 첫 화면을 처음 구성 · 그리는 긴 프레임 동안은 끝 그림을 그대로 두고, 프레임이 고르게 나오면 교차 페이드를 처음부터 재생한다
+        // (전에는 페이드 시계가 그 긴 프레임 동안 다 흘러 페이드 없이 툭 바뀌었다).
+        startupMark("첫 화면 구성 시작 · 끝 그림 유지")
+        startupMark("교차 페이드 시작 · 첫 화면 기다림 ${awaitSmoothFrames()}ms")
         alpha.animateTo(0f, tween(MomentDurations.SPLASH_CROSSFADE, easing = androidx.compose.animation.core.LinearEasing))
+        startupMark("은 스플래시 끝")
         finish()
     }
     Box(modifier.graphicsLayer { this.alpha = alpha.value }.background(MaterialTheme.colorScheme.background)) {

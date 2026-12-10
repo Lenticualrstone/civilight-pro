@@ -21,6 +21,8 @@ import app.civilight.pro.core.ui.ShareToNote
 import app.civilight.pro.core.ui.ro
 import android.widget.Toast
 import kotlinx.coroutines.launch
+import app.civilight.pro.core.effects.beginEffectsWarmup
+import app.civilight.pro.core.effects.startupMark
 
 class CivilightApp : Application() {
     lateinit var container: AppContainer
@@ -28,7 +30,13 @@ class CivilightApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        // 첫 화면 셰이더 컴파일 · 은 스플래시 아틀라스를 백그라운드에서 먼저 시작(아래 설정 읽기와 겹치게). 시작 장면이 그 끝을 기다린다.
+        beginEffectsWarmup()
+        // 설정 · 테마는 첫 화면이 깜빡이지 않게 여기서 바로 읽는다(메인 스레드). 얼마나 걸리는지 표시해 둔다 — 서재 목록은 IO에서.
+        val t0 = android.os.SystemClock.uptimeMillis()
+        android.os.Trace.beginSection("CivStartup:AppContainer")
+        try { container = AppContainer(this) } finally { android.os.Trace.endSection() }
+        startupMark("AppContainer(설정 · 테마 읽기) ${android.os.SystemClock.uptimeMillis() - t0}ms")
     }
 }
 
@@ -39,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var pendingNote by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        startupMark("MainActivity.onCreate")
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
