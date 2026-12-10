@@ -1,6 +1,6 @@
 package app.civilight.pro.core.brand
 
-import androidx.annotation.DrawableRes
+import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
@@ -33,7 +33,7 @@ internal class Gr(val part: Part, val ox: Float, val oy: Float, val items: List<
  * [bg] = 바탕(원) 색, [drop] = 떨어지는 방울 색, [scale] = 그림 전체를 (54, 54) 기준으로 줄이는 배율(책 아이콘 0.88),
  * [fg] = 런처 아이콘 전경 벡터 리소스.
  */
-internal class Glyph(bg: Long, drop: Long, val scale: Float, @DrawableRes val fg: Int, val items: List<Item>) {
+internal class Glyph(bg: Long, drop: Long, val scale: Float, val fg: DrawableResource, val items: List<Item>) {
     val bg = Color(bg)
     val drop = Color(drop)
 }

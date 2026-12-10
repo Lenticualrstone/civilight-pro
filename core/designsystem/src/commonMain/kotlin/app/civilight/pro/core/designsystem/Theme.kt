@@ -1,6 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -15,7 +14,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -180,12 +178,7 @@ fun isDark(mode: DarkMode): Boolean = when (mode) {
 }
 
 @Composable
-fun rememberSystemReducedMotion(): Boolean {
-    val ctx = LocalContext.current
-    return remember(ctx) {
-        runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
-}
+expect fun rememberSystemReducedMotion(): Boolean
 
 /** 앱 테마. 테마 토큰을 바꾸면 재시작 없이 바로 바뀐다. */
 @Composable

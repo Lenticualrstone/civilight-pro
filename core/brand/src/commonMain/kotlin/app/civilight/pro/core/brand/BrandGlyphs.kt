@@ -2,10 +2,13 @@
 // 원본: artifact 저장소 design/features/gen/icon_more.py(SHORTLIST) · motion.py(스플래시 custom_svg · G 묶음).
 package app.civilight.pro.core.brand
 
+import app.civilight.pro.core.brand.res.Res
+import app.civilight.pro.core.brand.res.*
+
 /** 아이콘별 그림 표(108dp 캔버스 좌표). 묶음 원점 = CSS transform-origin을 캔버스 좌표로 푼 값. */
 internal val BrandGlyphs: Map<String, Glyph> = mapOf(
     "nib-flame-mono" to Glyph(
-        bg = 0xFFF1EEFB, drop = 0xFF4B3AA6, scale = 1f, fg = R.drawable.ic_nib_flame_mono_fg,
+        bg = 0xFFF1EEFB, drop = 0xFF4B3AA6, scale = 1f, fg = Res.drawable.ic_nib_flame_mono_fg,
         items = listOf(
             Gr(Part.FLAME, 54f, 64f, listOf(
                 Sh("M54 86L40.5 63.5C39 56.5 41.5 49.5 46 43.5C47.5 49 50 51.5 52 52.5C50.5 41.5 52 31.5 57 22C62.5 32 69.5 40.5 68.5 53.5C68 57.5 67.5 60.5 67.5 63.5Z", 0xFF4B3AA6, clip = floatArrayOf(0f, 0f, 108f, 64.5f)),
@@ -20,7 +23,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "nib" to Glyph(
-        bg = 0xFF16151F, drop = 0xFF16151F, scale = 1f, fg = R.drawable.ic_nib_fg,
+        bg = 0xFF16151F, drop = 0xFF16151F, scale = 1f, fg = Res.drawable.ic_nib_fg,
         items = listOf(
             Gr(Part.FLAME, 54f, 83f, listOf(
                 Sh("M54 24C60 36 75 46 75 62C75 75 65.5 83 54 83C42.5 83 33 75 33 62C33 52 39 45 43.5 39C44.5 45 46.5 49.5 50 51C49.5 41 50.5 32 54 24Z", 0xFF6A4FE0),
@@ -38,7 +41,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "nib-flame" to Glyph(
-        bg = 0xFFFCFCFC, drop = 0xFF6A4FE0, scale = 1f, fg = R.drawable.ic_nib_flame_fg,
+        bg = 0xFFFCFCFC, drop = 0xFF6A4FE0, scale = 1f, fg = Res.drawable.ic_nib_flame_fg,
         items = listOf(
             Gr(Part.FLAME, 54.33f, 86f, listOf(
                 Sh("M54 86L40.5 63.5C39 56.5 41.5 49.5 46 43.5C47.5 49 50 51.5 52 52.5C50.5 41.5 52 31.5 57 22C62.5 32 69.5 40.5 68.5 53.5C68 57.5 67.5 60.5 67.5 63.5Z", 0xFF6A4FE0),
@@ -58,7 +61,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "book" to Glyph(
-        bg = 0xFFFCFCFC, drop = 0xFF6A4FE0, scale = 0.88f, fg = R.drawable.ic_book_fg,
+        bg = 0xFFFCFCFC, drop = 0xFF6A4FE0, scale = 0.88f, fg = Res.drawable.ic_book_fg,
         items = listOf(
             Gr(Part.PAGE_L, 52f, 70.468f, listOf(
                 Sh("M27 61C36 58.5 46 60.5 52 66V81C46 75.5 36 73.5 27 76Z", 0xFF202020),
@@ -75,7 +78,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "flame2" to Glyph(
-        bg = 0xFFF1EEFB, drop = 0xFF4B3AA6, scale = 1f, fg = R.drawable.ic_flame2_fg,
+        bg = 0xFFF1EEFB, drop = 0xFF4B3AA6, scale = 1f, fg = Res.drawable.ic_flame2_fg,
         items = listOf(
             Gr(Part.FLAME, 54f, 83f, listOf(
                 Sh("M54 24C60 36 75 46 75 62C75 75 65.5 83 54 83C42.5 83 33 75 33 62C33 52 39 45 43.5 39C44.5 45 46.5 49.5 50 51C49.5 41 50.5 32 54 24Z", 0xFF4B3AA6),
@@ -86,7 +89,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "flame-ink" to Glyph(
-        bg = 0xFF202020, drop = 0xFF202020, scale = 1f, fg = R.drawable.ic_flame_ink_fg,
+        bg = 0xFF202020, drop = 0xFF202020, scale = 1f, fg = Res.drawable.ic_flame_ink_fg,
         items = listOf(
             Gr(Part.FLAME, 54f, 83f, listOf(
                 Sh("M54 24C60 36 75 46 75 62C75 75 65.5 83 54 83C42.5 83 33 75 33 62C33 52 39 45 43.5 39C44.5 45 46.5 49.5 50 51C49.5 41 50.5 32 54 24Z", 0xFFC4B8F4),
@@ -97,7 +100,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "nib-ink" to Glyph(
-        bg = 0xFF202020, drop = 0xFF202020, scale = 1f, fg = R.drawable.ic_nib_ink_fg,
+        bg = 0xFF202020, drop = 0xFF202020, scale = 1f, fg = Res.drawable.ic_nib_ink_fg,
         items = listOf(
             Gr(Part.FLAME, 54f, 83f, listOf(
                 Sh("M54 24C60 36 75 46 75 62C75 75 65.5 83 54 83C42.5 83 33 75 33 62C33 52 39 45 43.5 39C44.5 45 46.5 49.5 50 51C49.5 41 50.5 32 54 24Z", 0xFFC4B8F4),
@@ -114,7 +117,7 @@ internal val BrandGlyphs: Map<String, Glyph> = mapOf(
         ),
     ),
     "book-ink" to Glyph(
-        bg = 0xFF202020, drop = 0xFF202020, scale = 0.88f, fg = R.drawable.ic_book_ink_fg,
+        bg = 0xFF202020, drop = 0xFF202020, scale = 0.88f, fg = Res.drawable.ic_book_ink_fg,
         items = listOf(
             Gr(Part.PAGE_L, 52f, 70.468f, listOf(
                 Sh("M27 61C36 58.5 46 60.5 52 66V81C46 75.5 36 73.5 27 76Z", 0xFFE6E3EF),
