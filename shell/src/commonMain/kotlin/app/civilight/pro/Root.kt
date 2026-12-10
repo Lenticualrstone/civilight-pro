@@ -1,9 +1,5 @@
 package app.civilight.pro
 
-import android.net.Uri
-import android.widget.Toast
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,7 +28,7 @@ import app.civilight.pro.feature.home.impl.HiddenScreen
 import app.civilight.pro.feature.home.impl.ProjectFavoritesScreen
 import app.civilight.pro.feature.home.impl.ProjectSettingsScreen
 import kotlinx.coroutines.delay
-import androidx.activity.compose.BackHandler
+import app.civilight.pro.core.ui.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -65,7 +61,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -121,7 +116,6 @@ import app.civilight.pro.feature.wiki.api.WikiKey
 import app.civilight.pro.feature.wiki.impl.PageScreen
 import app.civilight.pro.feature.wiki.impl.WikiScreen
 import kotlinx.coroutines.launch
-import app.civilight.pro.core.data.importCvlt
 
 /** 탐정 테마 id(core:plugin 기본 테마). 액체 은 스플래시는 이 테마일 때만(사용자 결정). */
 private const val DETECTIVE_THEME = "lilac-raven"
@@ -177,7 +171,7 @@ private class StackNavigator(
 fun CivilightRoot(
     container: AppContainer,
     playIntro: Boolean,
-    pendingOpen: Uri?,
+    pendingOpen: ProjectImport?,
     onOpenHandled: () -> Unit,
     pendingNote: String? = null,
     onNoteHandled: () -> Unit = {},
@@ -210,12 +204,12 @@ fun CivilightRoot(
             suspend fun awaitMeltIdle() { snapshotFlow { meltBusy.value }.first { !it } }
 
             // 밖에서 연 .cvlt 파일 → 가져와서 개요로.
-            val ctx = LocalContext.current
+            val toast = rememberToaster()
             LaunchedEffect(pendingOpen) {
-                val uri = pendingOpen ?: return@LaunchedEffect
-                runCatching { container.projects.importCvlt(ctx, uri) }
+                val open = pendingOpen ?: return@LaunchedEffect
+                runCatching { open.run(container.projects) }
                     .onSuccess { awaitMeltIdle(); navigator.toHome(); navigator.go(OverviewKey(it.id)) }
-                    .onFailure { Toast.makeText(ctx, it.message ?: copy.say("파일을 열 수 없어요", "파일을 열 수 없군."), Toast.LENGTH_LONG).show() }
+                    .onFailure { toast(it.message ?: copy.say("파일을 열 수 없어요", "파일을 열 수 없군."), true) }
                 onOpenHandled()
             }
 
@@ -281,16 +275,10 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
     val session = LocalHiddenSession.current
     val settings by app.settings.settings.collectAsState()
     val hiddenProject = projectKey != null && projectKey.projectId in settings.hiddenProjects
-    val ctx = LocalContext.current
+    val toast = rememberToaster()
 
     // 캡처 · 최근 앱 미리보기 막기.
-    val secure = top == HiddenKey || hiddenProject
-    val activity = LocalActivity.current
-    DisposableEffect(secure, activity) {
-        val w = activity?.window
-        if (secure) w?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { }
-    }
+    SecureWindow(top == HiddenKey || hiddenProject)
     // 가린 프로젝트 안인데 잠겼으면(5분 · 자물쇠) 가린 항목으로 돌아가 다시 인증.
     LaunchedEffect(hiddenProject, session.unlocked) {
         if (hiddenProject && !session.unlocked) { navigator.toHome(); navigator.go(HiddenKey) }
@@ -344,7 +332,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
             ) {
                 val close = { scope.launch { drawer.close() }; Unit }
                 if (libraryContext || last.value == null) {
-                    LibraryPanel(navigator, onNavigated = close, onNotice = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
+                    LibraryPanel(navigator, onNavigated = close, onNotice = { toast(it, false) })
                 } else last.value?.let { k -> ProjectPanel(k, navigator, onNavigated = close) }
             }
         },
@@ -352,7 +340,7 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
         if (permanent) {
             Row(Modifier.fillMaxSize()) {
                 if (homePanel) Box(Modifier.width(300.dp).fillMaxHeight()) {
-                    LibraryPanel(navigator, onNavigated = {}, onNotice = { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() })
+                    LibraryPanel(navigator, onNavigated = {}, onNotice = { toast(it, false) })
                 }
                 AnimatedVisibility(
                     visible = projectKey != null,

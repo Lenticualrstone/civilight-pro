@@ -31,3 +31,7 @@ expect fun fullScreenDialogProperties(): DialogProperties
 /** 창(Dialog) 자체의 어둡게를 끈다(안드로이드 창 dim). 웹은 창 dim이 없어 아무것도 하지 않는다. */
 @Composable
 internal expect fun ClearDialogDim()
+
+/** 바닥 시트 닫기 — 웹은 Esc 키로(뒤로 처리기에 올림). 안드로이드는 시트가 뒤로 제스처를 스스로 받으므로 아무것도 하지 않는다. */
+@Composable
+internal expect fun SheetEscape(onDismiss: () -> Unit)

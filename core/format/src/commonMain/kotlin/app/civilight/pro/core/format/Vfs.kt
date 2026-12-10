@@ -39,7 +39,11 @@ interface Vfs {
     fun sub(dir: String): Vfs = if (dir.isEmpty()) this else SubVfs(this, dir)
 
     companion object {
-        fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir/$name"
+        fun join(dir: String, name: String) = when {
+            dir.isEmpty() -> name
+            name.isEmpty() -> dir
+            else -> "$dir/$name"
+        }
     }
 }
 
@@ -60,7 +64,8 @@ class SubVfs(private val base: Vfs, private val prefix: String) : Vfs {
 /** 메모리 파일 층(웹 · 테스트). [onChange]는 바뀔 때마다 불린다(웹에서 브라우저 저장소에 옮겨 적기). */
 class MemoryVfs(
     initial: Map<String, ByteArray> = emptyMap(),
-    var onChange: (() -> Unit)? = null,
+    /** 바뀐 파일 경로와 새 내용(지웠으면 null). */
+    var onChange: ((path: String, bytes: ByteArray?) -> Unit)? = null,
 ) : Vfs {
     private val files = LinkedHashMap<String, ByteArray>(initial)
 
@@ -77,8 +82,9 @@ class MemoryVfs(
     override fun readBytes(path: String): ByteArray = files[path] ?: throw CvltIOException("파일이 없어요: $path")
 
     override fun writeAtomic(path: String, bytes: ByteArray) {
-        files[path] = bytes.copyOf()
-        onChange?.invoke()
+        val copy = bytes.copyOf()
+        files[path] = copy
+        onChange?.invoke(path, copy)
     }
 
     override fun list(dir: String): List<String> {
@@ -91,15 +97,14 @@ class MemoryVfs(
 
     override fun delete(path: String): Boolean {
         val removed = files.remove(path) != null
-        if (removed) onChange?.invoke()
+        if (removed) onChange?.invoke(path, null)
         return removed
     }
 
     override fun deleteRecursively(path: String) {
         val prefix = if (path.isEmpty()) "" else "$path/"
         val keys = files.keys.filter { it == path || it.startsWith(prefix) }
-        keys.forEach { files.remove(it) }
-        if (keys.isNotEmpty()) onChange?.invoke()
+        keys.forEach { files.remove(it); onChange?.invoke(it, null) }
     }
 }
 

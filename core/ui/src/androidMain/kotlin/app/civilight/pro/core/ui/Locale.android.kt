@@ -27,3 +27,6 @@ internal actual fun ClearDialogDim() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
     SideEffect { window.setDimAmount(0f) }
 }
+
+@Composable
+internal actual fun SheetEscape(onDismiss: () -> Unit) = Unit

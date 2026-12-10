@@ -179,6 +179,7 @@ fun CvModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     RegisterOverlay()
+    SheetEscape(onDismissRequest)
     val (_, mode) = overlayMode()
     val panel = panelModifier(containerColor, shape)
     ModalBottomSheet(

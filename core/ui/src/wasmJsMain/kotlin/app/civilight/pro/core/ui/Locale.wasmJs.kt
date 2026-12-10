@@ -22,3 +22,6 @@ actual fun fullScreenDialogProperties(): DialogProperties = DialogProperties(use
 
 @Composable
 internal actual fun ClearDialogDim() = Unit
+
+@Composable
+internal actual fun SheetEscape(onDismiss: () -> Unit) = WebBack.Register(true, onDismiss)
