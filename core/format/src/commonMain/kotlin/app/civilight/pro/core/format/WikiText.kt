@@ -88,13 +88,13 @@ object WikiText {
         val markRanges = pairs.map { (a, b) -> Triple(a.pos + a.mark.token.length, b.pos, a.mark) }
         fun marksAt(pos: Int): Set<Mark> = markRanges.filter { pos >= it.first && pos < it.second }.map { it.third }.toSet()
 
-        val cuts = sortedSetOf(0, text.length)
+        val cuts = mutableSetOf(0, text.length)
         hidden.forEach { cuts += it.first; cuts += it.second }
         atoms.forEach { cuts += it.range.first; cuts += it.range.last + 1 }
         markRanges.forEach { cuts += it.first; cuts += it.second }
 
         val out = mutableListOf<Seg>()
-        val points = cuts.toList()
+        val points = cuts.sorted()
         var k = 0
         while (k < points.size - 1) {
             val s = points[k]
@@ -241,9 +241,9 @@ object WikiText {
         val cuts = (extra.map { it.first to it.last + 1 } + (a2 to b2)).sortedByDescending { it.first }
         var cursor = a2 + inserted.length
         for ((x, y) in cuts) {
-            if (x == a2 && y == b2) sb.replace(x, y, inserted)
+            if (x == a2 && y == b2) sb.setRange(x, y, inserted)
             else {
-                sb.delete(x, y)
+                sb.deleteRange(x, y)
                 if (x < a2) cursor -= (y - x)
             }
         }
@@ -280,7 +280,7 @@ object WikiText {
         for (s in segs.sortedByDescending { it.srcStart }) {
             val title = (s.ref as Ref.ByTitle).title
             val target = resolveTitle(title, pages) ?: continue
-            sb.replace(s.srcStart, s.srcEnd, linkToken(target.id, s.label))
+            sb.setRange(s.srcStart, s.srcEnd, linkToken(target.id, s.label))
         }
         return sb.toString()
     }

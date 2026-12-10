@@ -1,6 +1,5 @@
 package app.civilight.pro.core.format
 
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -14,32 +13,17 @@ import java.util.zip.ZipOutputStream
 /**
  * `.cvlt` 컨테이너 (OCF/OpenRaster 방식).
  * 첫 엔트리 `mimetype`(무압축) → `manifest.json` → 나머지(텍스트는 DEFLATE, 미디어는 STORED).
+ * 안드로이드(디스크 · 스트림) 전용. 공통 부분과 웹용 바이트 묶기 · 풀기는 [CvltFormat].
  */
 object CvltArchive {
-    const val MIME = "application/vnd.civilight.project+zip"
-    /**
-     * 2 = 위키 본문 블록 · id 링크(2026-12-08). 1만 아는 앱은 2를 읽기 전용으로 연다.
-     * 3 = 기본 분류 「사건」 · 사건의 때(`when`) · 같은 해 순서(`order`)(2026-12-09). 2만 아는 앱이 때를 모르고 덮어쓰지 않게 읽기 전용으로.
-     * 4 = 색상 시안지 블록(`swatch` · 블록 `color`) · 문서 대표색(`accent`) · 프로젝트 `showAccent` · 모래시계 색(`hourglass`)(2026-12-09, 0.4.0.0).
-     *     3까지 아는 앱(0.3.0.0)은 4 파일을 **읽기 전용**으로 연다 — 모르는 칸을 버리고 덮어쓰지 않게. 그 앱에서 시안지는 모르는 종류라
-     *     메모(`text`)만 문단으로 보이고 칩 · 색 이름은 안 보인다. 대표색 · 모래시계 색 · 「인물 대표색 보이기」는 보이지 않는다.
-     */
-    const val FORMAT_VERSION = 4
+    const val MIME = CvltFormat.MIME
+    /** 형식 버전 설명은 [CvltFormat.FORMAT_VERSION]. */
+    const val FORMAT_VERSION = CvltFormat.FORMAT_VERSION
 
     /** 풀 때 한 파일 · 전체 크기 상한 (zip 폭탄 방지). */
-    private const val MAX_ENTRY = 64L * 1024 * 1024
-    private const val MAX_TOTAL = 512L * 1024 * 1024
-    private const val MAX_ENTRIES = 20_000
-
-    @Serializable
-    data class Manifest(
-        val formatVersion: Int,
-        val generator: String = "Civilight Pro",
-        val entries: List<Entry> = emptyList(),
-    )
-
-    @Serializable
-    data class Entry(val path: String, val sha256: String, val size: Long)
+    private const val MAX_ENTRY = CvltFormat.MAX_ENTRY
+    private const val MAX_TOTAL = CvltFormat.MAX_TOTAL
+    private const val MAX_ENTRIES = CvltFormat.MAX_ENTRIES
 
     data class Unpacked(val formatVersion: Int) {
         /** 앱보다 새 형식이면 읽기 전용. */
@@ -53,7 +37,7 @@ object CvltArchive {
             .filter { (_, p) -> p != Layout.MIMETYPE && p != Layout.MANIFEST }
             .sortedBy { it.second }
             .toList()
-        val manifest = Manifest(FORMAT_VERSION, generator, files.map { (f, p) -> Entry(p, sha256(f), f.length()) })
+        val manifest = CvltFormat.Manifest(FORMAT_VERSION, generator, files.map { (f, p) -> CvltFormat.Entry(p, sha256(f), f.length()) })
         ZipOutputStream(out).use { zip ->
             val mime = MIME.toByteArray(Charsets.US_ASCII)
             zip.putNextEntry(ZipEntry(Layout.MIMETYPE).apply {
@@ -66,7 +50,7 @@ object CvltArchive {
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry(Layout.MANIFEST))
-            zip.write(CvltJson.encodeToString(Manifest.serializer(), manifest).toByteArray())
+            zip.write(CvltJson.encodeToString(CvltFormat.Manifest.serializer(), manifest).toByteArray())
             zip.closeEntry()
 
             for ((f, p) in files) {
@@ -129,7 +113,7 @@ object CvltArchive {
                         }
                     }
                     if (name == Layout.MANIFEST) {
-                        version = CvltJson.decodeFromString(Manifest.serializer(), out.readText()).formatVersion
+                        version = CvltJson.decodeFromString(CvltFormat.Manifest.serializer(), out.readText()).formatVersion
                     }
                 }
             }
