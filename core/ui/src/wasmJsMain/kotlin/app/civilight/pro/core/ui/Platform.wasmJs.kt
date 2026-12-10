@@ -1,6 +1,11 @@
 package app.civilight.pro.core.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,24 +50,7 @@ actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = WebBack.Register(
 @Composable
 actual fun rememberPhotoPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
     val cb = rememberUpdatedState(onPicked)
-    return remember {
-        {
-            val input = document.createElement("input") as HTMLInputElement
-            input.type = "file"
-            input.accept = "image/*"
-            input.onchange = {
-                val file = input.files?.get(0)
-                if (file == null) cb.value(null)
-                else {
-                    val reader = FileReader()
-                    reader.onload = { cb.value((reader.result as? ArrayBuffer)?.toByteArray()) }
-                    reader.onerror = { cb.value(null) }
-                    reader.readAsArrayBuffer(file)
-                }
-            }
-            input.click()
-        }
-    }
+    return remember { { WebFiles.pick("image/*") { _, bytes -> cb.value(bytes) } } }
 }
 
 /** 브라우저 ArrayBuffer → 바이트. */
@@ -84,3 +72,12 @@ actual fun decodePhoto(bytes: ByteArray, maxEdge: Int): ImageBitmap? = runCatchi
         surface.makeImageSnapshot().toComposeImageBitmap()
     }
 }.getOrNull()
+
+@Composable
+actual fun imeVisible(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+@Composable
+actual fun imeTargetBottom(): Int = WindowInsets.ime.getBottom(LocalDensity.current)
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun plainTextClip(label: String, text: String): ClipEntry = ClipEntry.withPlainText(text)

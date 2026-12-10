@@ -1,6 +1,13 @@
 package app.civilight.pro.core.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import android.content.ClipData
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -35,3 +42,13 @@ actual fun rememberPhotoPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
 
 actual fun decodePhoto(bytes: ByteArray, maxEdge: Int): ImageBitmap? =
     runCatching { PhotoDecode.decodeBytes(bytes, maxEdge)?.asImageBitmap() }.getOrNull()
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+actual fun imeVisible(): Boolean = WindowInsets.isImeVisible
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+actual fun imeTargetBottom(): Int = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current)
+
+actual fun plainTextClip(label: String, text: String): ClipEntry = ClipEntry(ClipData.newPlainText(label, text))
