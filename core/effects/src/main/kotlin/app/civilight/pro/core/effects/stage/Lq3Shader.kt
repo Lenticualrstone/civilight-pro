@@ -34,6 +34,7 @@ uniform float4 uMl; uniform float4 uMs;   // 녹아 다시 굳음: uMl x 녹음 
 uniform float4 uOp; uniform float4 uOq;   // 홈 「열기」 녹음: uOp x 녹음 · y 퍼짐 · z 카메라 내려봄 · w 1이면 씀 / uOq x 밀려 올라가는 끝(무대 dp, 1e4 넘으면 없음) · y 물결 세기 · z 위상 · w 너울
 // Kotlin이 미리 계산한 값
 uniform float2 uCC; uniform float uKK; uniform float uNM; uniform float uNr; uniform float uOffPx;
+uniform float uGlB;      // 유리 몸의 뒤 빛 · 무지개 분산: 1 = 빛 머금음(처음 값) · 0 = 맑게(설정 › 화면 효과 「유리」)
 uniform float4 uCs;      // cos/sin(uCam.x), cos/sin(uCam.y)
 uniform float2 uGr;      // cos/sin(uGl.y)
 uniform float3 uRO; uniform float3 uUU; uniform float3 uVV; uniform float3 uWW;
@@ -66,6 +67,7 @@ float sdRib(float3 q,float4 r,float4 k,float4 s){
   float rr=s.z*.85;
   float3 bb=float3(abs(u-h),abs(dot(c,wd))-(s.x-rr),abs(dot(c,td))-(s.z-rr));
   return length(max(bb,0.))+min(max(bb.y,bb.z),0.)-rr;}
+float GB=1.;   // 지금 칠하는 유리 화소의 뒤 빛 몫(유리 몸 = uGlB, 위 · 아래 판 = 1 — 판의 금속 광택은 그대로)
 float RND=0.,SOL=0.;   // 녹는 동안: 육각 → 둥근 단면 · 속 빈 껍질 → 꽉 찬 덩이
 float hexr0(float2 p){p=abs(p);return max(p.x*.8660254+p.y*.5,p.y);}
 float hexr(float2 p){return RND>0.?mix(hexr0(p),length(p)*.94,RND):hexr0(p);}
@@ -206,8 +208,9 @@ float3 env(float3 r){
   c+=mix(mix(uK2,float3(dot(uK2,float3(.299,.587,.114))),NM)*.22,float3(.42,.24,.08),uGold)*smoothstep(-.1,-.7,r.y);
   c+=float3(.1,.102,.11)*smoothstep(-.1,.95,r.z)*smoothstep(-.7,.8,r.y);
   return c;}
+// 유리를 지나 보이는 빛. 해(16배 점광)는 뺀다 — 굴절 방향이 조금만 흔들려도(실기기 법선 정밀도) 화소마다 해를 맞거나 놓쳐 점무늬가 됨.
 float3 envT(float3 r){float3 bd=normalize(float3(.05,.1,-1.));float g=max(dot(r,bd),0.);
-  return env(r)*.5+mix(float3(.5,.68,1.),float3(.7),uNM)*uCam.w*(.025+.3*pow(g,6.)+pow(g,60.)*2.2);}
+  return (env(r)-16.*smoothstep(.9965,.9995,dot(r,normalize(float3(-.45,.62,.75)))))*.5+mix(float3(.5,.68,1.),float3(.7),uNM)*uCam.w*GB*(.025+.3*pow(g,6.)+pow(g,60.)*2.2);}
 float3 chrome(float3 p,float3 rd,float3 n){
   float3 r=reflect(rd,n);float ct=clamp(dot(n,-rd),0.,1.);
   float3 F0=mix(mix(float3(.74,.76,.8),float3(.76),uNM),float3(1.,.77,.33),uGold);float3 F=F0+(1.-F0)*pow(1.-ct,5.);
@@ -234,6 +237,7 @@ float3 liqE(float3 p,float3 rd,float3 n){
   return o;}
 // 유리: 겉 반사 + 벽 안 굴절(1.5) → 두께만큼 흡수 → 나가며 세 파장 분산 → 안의 액체 · 뒷벽 · 뒤 빛
 float3 glass(float3 p,float3 rd,float3 n){
+  float3 gq=GLQ(PX(OBJ(p)));float pl=smoothstep(uGl.z*.86,uGl.z*.9,abs(gq.y));GB=mix(uGlB,1.,pl);float ds=mix(.25,1.,GB);
   float ct=clamp(dot(n,-rd),0.,1.);float Fr=.04+.96*pow(1.-ct,5.);
   float3 col=env(reflect(rd,n))*Fr;
   float3 ri=refract(rd,n,1./1.5);
@@ -244,7 +248,7 @@ float3 glass(float3 p,float3 rd,float3 n){
   else{ti=(uGl.z*.048/uKK)/max(dot(ri,-n),.35);pe=pi+ri*ti;ne=-n;}
   float3 ab=exp(-float3(1.6,.95,.5)*ti*uKK*.03);
   float3 o=refract(ri,-ne,1.5);float tir=dot(o,o)<.5?1.:0.;if(tir>.5)o=reflect(ri,-ne);
-  float3 oR=refract(ri,-ne,1.47),oB=refract(ri,-ne,1.535);
+  float3 oR=refract(ri,-ne,1.5-.03*ds),oB=refract(ri,-ne,1.5+.035*ds);
   if(dot(oR,oR)<.5)oR=o;if(dot(oB,oB)<.5)oB=o;
   float3 tr;float hitL=0.;
   float3 p2=pe+o*(1./uKK);float2 h=march(p2,o,9.);if(h.x>0.&&h.y<.5)hitL=1.;
@@ -252,12 +256,12 @@ float3 glass(float3 p,float3 rd,float3 n){
     if(h.y<.5)tr=liqE(q,o,n2);else if(h.y>1.5)tr=chrome(q,o,n2);
     else{float c2=clamp(dot(n2,-o),0.,1.);float F2=.04+.96*pow(1.-c2,5.);float3 r3=refract(o,n2,1./1.5);
       if(dot(r3,r3)<.5)r3=o;
-      tr=env(reflect(o,n2))*F2+(1.-F2)*float3(envT(r3+(oR-o)*1.6).r,envT(r3).g,envT(r3+(oB-o)*1.6).b)*mix(float3(.82,.9,1.),float3(.9),uNM);}
+      tr=env(reflect(o,n2))*F2+(1.-F2)*float3(envT(r3+(oR-o)*1.6*ds).r,envT(r3).g,envT(r3+(oB-o)*1.6*ds).b)*mix(float3(.82,.9,1.),float3(.9),uNM);}
   }else tr=float3(envT(oR).r,envT(o).g,envT(oB).b);
   float ci=clamp(dot(ne,ri),0.,1.);float Fi=.04+.96*pow(1.-ci,5.);
   tr=mix(tr,envT(reflect(ri,-ne))*mix(float3(.85,.92,1.),float3(.9),uNM),max(tir,Fi*.7));
-  col+=mix(float3(.55,.74,1.),float3(.74),uNM)*uCam.w*pow(1.-ct,4.)*.3;
-  if(uNM>.5){float3 gq=GLQ(PX(OBJ(p)));float pl=smoothstep(uGl.z*.86,uGl.z*.9,abs(gq.y));   // 판 = 시계 색, 유리 몸 = 유리 색
+  col+=mix(float3(.55,.74,1.),float3(.74),uNM)*uCam.w*GB*pow(1.-ct,4.)*.3;
+  if(uNM>.5){   // 판 = 시계 색, 유리 몸 = 유리 색
     float3 mt=mix(uGt.w>0.?uGt.rgb*(1.+.5*uFoc.y):float3(1.),uMt.rgb*(1.+.7*uFoc.x),pl);
     return col*mt+(1.-Fr)*tr*ab*mix(mt,mix(float3(1.),mt,.6),hitL*(1.-pl));}
   return col+(1.-Fr)*tr*ab;}

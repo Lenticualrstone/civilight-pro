@@ -17,7 +17,7 @@ import app.civilight.pro.core.effects.EffectsDebug
 internal object StageShare {
     /** 자리 잡은 칸(사다리 index). null = 아직 안 잼. 앱을 새로 시작하면 비어 있다. */
     val settled = mutableStateOf<Int?>(null)
-    /** [settled]를 잰 맥락. 같은 맥락이면 재는 무대가 다음에 들어올 때 그 칸에서 시작한다([StageLadder.leadStartStep]). */
+    /** [settled]를 잰 맥락(품질 · 평소 주사율 · 화면 크기). */
     var context: StageContext? = null; private set
 
     /**

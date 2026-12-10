@@ -30,6 +30,8 @@ internal class Lq3Frame {
     val lb = FloatArray(4)
     val hue = floatArrayOf(1f, 1f, 1f, 0f)
     val mt = floatArrayOf(1f, 1f, 1f, 0f)
+    /** 설정 › 화면 효과 「유리」 맑게(무대가 매 프레임 넣음). */
+    var clearGlass = false
     val gt = floatArrayOf(1f, 1f, 1f, 0f)
     val lq = floatArrayOf(1f, 1f, 1f, 0f)
     val foc = FloatArray(4)
@@ -99,6 +101,7 @@ internal class Lq3Frame {
         val kk = ccy / (6.2f * .5f * rh / nr / 2.05f)
         s.setFloatUniform("uCC", ccx, ccy); s.setFloatUniform("uKK", kk); s.setFloatUniform("uNr", nr); s.setFloatUniform("uOffPx", off * scale)
         s.setFloatUniform("uNM", if (mt[3] > 0f) 1f else 0f)
+        s.setFloatUniform("uGlB", if (clearGlass) 0f else 1f)
         val cx = cos(cam[0]); val sx = sin(cam[0]); val cy = cos(cam[1]); val sy = sin(cam[1])
         s.setFloatUniform("uCs", cx, sx, cy, sy)
         s.setFloatUniform("uGr", cos(glass[1]), sin(glass[1]))

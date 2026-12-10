@@ -60,9 +60,11 @@ class UpgradeFrom030Test {
         assertEquals(EffectQuality.High, s.effectQuality)
         assertEquals(60, s.stageFps)
         assertEquals(120, s.transitionFps)
+        assertTrue(s.autoScale)
+        assertEquals(false, s.clearGlass)
         assertTrue(s.tiltFollow)
         assertEquals(HomeLayout.FullScreen, s.homeLayout)
-        assertEquals(HomeView.Hourglass, s.homeView)
+        assertEquals(HomeView.Frame, s.homeView)   // 0.4.0.4부터 처음 값 = 현상 액자
         assertEquals(emptyList(), s.homeOrder)
         assertEquals(ColorPickerMode.Bars, s.colorPickerMode)
     }

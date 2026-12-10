@@ -198,10 +198,15 @@ data class AppSettings(
     val stageFps: Int = FrameRates.STAGE_DEFAULT,
     /** 전환 주사율(fps, [FrameRates.TRANSITION]). 옛 파일(0.4.0.1까지)에는 없어 처음 값. */
     val transitionFps: Int = FrameRates.TRANSITION_DEFAULT,
+    /** 자동 해상도 조절 — 끄면 연출 품질 해상도 그대로(끊겨도 · 뜨거워져도 내리지 않음). 옛 파일(0.4.0.3까지)에는 없어 처음 값. */
+    val autoScale: Boolean = true,
+    /** 유리 맑게 — 유리 몸의 뒤 빛 · 무지개 분산을 뺀다. 거짓 = 빛 머금은 유리(0.4.0.3까지의 모습). */
+    val clearGlass: Boolean = false,
     /** 기울이면 따라 움직임(자이로). */
     val tiltFollow: Boolean = true,
     val homeLayout: HomeLayout = HomeLayout.FullScreen,
-    val homeView: HomeView = HomeView.Hourglass,
+    /** 처음 값 = 현상 액자(0.4.0.4부터, 새로 설치할 때만 — 설정 파일에 이미 적힌 값은 그대로). */
+    val homeView: HomeView = HomeView.Frame,
     /**
      * 홈 순서: 즐겨찾기 프로젝트 id를 사용자가 정한 차례로. 기기마다 다를 수 있어 이 기기 설정에 둔다(`.cvlt`에는 넣지 않음).
      * 여기 없는 즐겨찾기는 뒤에 붙는다([HomeOrder.arrange]). 즐겨찾기 표시 자체는 프로젝트의 `favorite`.

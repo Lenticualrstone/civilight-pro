@@ -155,6 +155,14 @@ internal fun EffectsContent() {
                     current = settings.effectQuality,
                     onSelect = { focus = PreviewFocus.Home; s.setEffectQuality(it) },
                 )
+                SwitchRow("자동 해상도 조절", "끊기거나 뜨거워지면 해상도를 낮춤 · 끄면 연출 품질 그대로", settings.autoScale) { focus = PreviewFocus.Home; s.setAutoScale(it) }
+                SegRow(
+                    title = "유리",
+                    sub = "모래시계 유리 몸 · 위아래 판의 금속 광택은 그대로",
+                    options = listOf(false to "빛 머금음", true to "맑게"),
+                    current = settings.clearGlass,
+                    onSelect = { focus = PreviewFocus.Home; s.setClearGlass(it) },
+                )
                 SegRow(
                     title = "평소 무대 주사율",
                     sub = "모래시계 · 현상 액자 · 금 리본 · 30 = 발열 · 배터리 절약",

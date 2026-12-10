@@ -72,6 +72,24 @@ class FramePacingTest {
         }
     }
 
+    /** 한 구간만 느리고(셰이더 준비 · 스플래시) 다음 구간이 정상이면 내리지 않는다. */
+    @Test
+    fun oneSlowWindowDoesNotDowngrade() {
+        for (hz in rates) {
+            val meter = FrameMeter(cap60, hz, adaptive = true)
+            val v = 1000.0 / hz
+            val k = Math.round(FramePacing.expectedGapMs(hz, cap60) / FramePacing.vsyncMs(hz)).toInt()
+            var n = 0
+            val slowUntil = FramePacing.JUDGE_AFTER_MS + 200
+            while (meter.verdict == FrameMeter.Verdict.Measuring && n < 20_000) {
+                val t = n * v
+                meter.onFrame(floor(50_000.0 + t).toLong())
+                n += if (t < slowUntil) k + 2 else 1
+            }
+            assertEquals(FrameMeter.Verdict.Pass, meter.verdict, "${hz}Hz")
+        }
+    }
+
     @Test
     fun capDrawsAtMostAbout60fps() {
         for (hz in rates) {

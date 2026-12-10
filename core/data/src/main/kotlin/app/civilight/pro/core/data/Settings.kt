@@ -49,6 +49,8 @@ class SettingsRepository internal constructor(context: Context, private val scop
     fun setStageFps(fps: Int) = update { it.copy(stageFps = app.civilight.pro.core.model.FrameRates.stage(fps)) }
     fun setTransitionFps(fps: Int) = update { it.copy(transitionFps = app.civilight.pro.core.model.FrameRates.transition(fps)) }
     fun setTiltFollow(on: Boolean) = update { it.copy(tiltFollow = on) }
+    fun setAutoScale(on: Boolean) = update { it.copy(autoScale = on) }
+    fun setClearGlass(on: Boolean) = update { it.copy(clearGlass = on) }
     fun setHomeLayout(l: app.civilight.pro.core.model.HomeLayout) = update { it.copy(homeLayout = l) }
     fun setHomeView(v: app.civilight.pro.core.model.HomeView) = update { it.copy(homeView = v) }
     /** 홈 정리 모드에서 끌어 바꾼 차례(즐겨찾기 프로젝트 id). */

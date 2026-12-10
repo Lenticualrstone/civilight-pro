@@ -13,11 +13,15 @@ internal object FramePacing {
     const val CAP_FRACTION = .9f
     /** 기대 간격의 몇 배까지 봐줄지. */
     const val SLACK = 1.2f
-    /** 시작 직후(셰이더 준비 · 첫 그리기)는 재지 않는다. */
-    const val WARMUP_MS = 300L
-    /** 시작부터 이만큼 지나면 판단(재는 동안 = [WARMUP_MS] 뒤 1.5초). */
-    const val JUDGE_AFTER_MS = 1800L
+    /** 시작 직후(셰이더 준비 · 첫 그리기 · 스플래시가 사라지는 중)는 재지 않는다. 0.4.0.3까지 300ms — 실기기에서 괜히 내려감. */
+    const val WARMUP_MS = 1000L
+    /** 한 번 재는 길이(ms). */
+    const val WINDOW_MS = 1500L
+    /** 시작부터 이만큼 지나면 첫 판단. */
+    const val JUDGE_AFTER_MS = WARMUP_MS + WINDOW_MS
     const val MIN_SAMPLES = 5
+    /** 내리려면 연달아 넘어야 하는 재기 수(한 번 튄 것으로는 내리지 않음). */
+    const val STRIKES = 2
 
     /** 목표 fps → 상한(ms). 0 이하면 상한 없음(0). */
     fun capMs(fps: Int): Float = if (fps <= 0) 0f else 1000f * CAP_FRACTION / fps
@@ -45,7 +49,7 @@ internal object FramePacing {
 
 /**
  * 한 번 재기(사다리 한 칸 동안). [onFrame]에 프레임 시각을 넣으면 그릴지(상한 통과)를 돌려주고, 그린 프레임 사이 간격을 모은다.
- * [verdict]가 [Verdict.Downgrade]면 한 칸 내리고 새로 잰다. [Verdict.Pass]면 더 재지 않는다.
+ * 연달아 [FramePacing.STRIKES]번 예산을 넘어야 [Verdict.Downgrade] — 그러면 한 칸 내리고 새로 잰다. [Verdict.Pass]면 더 재지 않는다.
  * [refreshHz]는 재기를 시작할 때의 화면 주사율(커버 ↔ 펼친 화면에서 바뀔 수 있어 잴 때마다 새로 읽는다).
  * [capMs]는 [FramePacing.capMs](목표 fps)로 만든 상한(0이면 상한 없음).
  */
@@ -59,19 +63,25 @@ internal class FrameMeter(private val capMs: Float, private val refreshHz: Float
     private var last = 0L
     private var hasLast = false
     private var startMs = -1L
+    /** 지금 재는 구간의 끝을 셀 기준(첫 구간은 시작 시각 — 예열이 따로 빠짐). */
+    private var windowFrom = -1L
+    private var strikes = 0
     private val gaps = ArrayList<Float>(128)
 
     /** 프레임 시각(ms) → 이 프레임을 그릴지. */
     fun onFrame(ms: Long): Boolean {
-        if (startMs < 0) startMs = ms
+        if (startMs < 0) { startMs = ms; windowFrom = ms }
         if (capMs > 0f && hasLast && ms - last < capMs) return false
         val measuring = adaptive && verdict == Verdict.Measuring
         if (measuring && hasLast && ms - startMs > FramePacing.WARMUP_MS) gaps += (ms - last).toFloat()
         last = ms; hasLast = true
-        if (measuring && last - startMs > FramePacing.JUDGE_AFTER_MS && gaps.size >= FramePacing.MIN_SAMPLES) {
+        val judgeAfter = if (windowFrom == startMs) FramePacing.JUDGE_AFTER_MS else FramePacing.WINDOW_MS
+        if (measuring && last - windowFrom > judgeAfter && gaps.size >= FramePacing.MIN_SAMPLES) {
             medianMs = FramePacing.median(gaps)
-            verdict = if (FramePacing.shouldDowngrade(medianMs, refreshHz, capMs)) Verdict.Downgrade else Verdict.Pass
             gaps.clear()
+            if (!FramePacing.shouldDowngrade(medianMs, refreshHz, capMs)) verdict = Verdict.Pass
+            else if (++strikes >= FramePacing.STRIKES) verdict = Verdict.Downgrade
+            else windowFrom = last   // 한 번 넘음 — 한 번 더 잰다
         }
         return true
     }

@@ -37,7 +37,7 @@ data class Fx(
     /** 시스템 동작 줄이기(애니메이터 배율 0 · 앱 관례). 연출에 `reducedMotion`으로 넘긴다. */
     val reduced: Boolean,
     val quality: EffectQuality,
-    /** 평소 무대 · 전환 주사율. 앱 뿌리에서 `LocalEffectsPacing`으로 넣는다. */
+    /** 평소 무대 · 전환 주사율 · 자동 해상도 조절 · 유리. 앱 뿌리에서 `LocalEffectsPacing`으로 넣는다. */
     val pacing: EffectsPacing,
     val link: LinkThickness,
     /** 노드의 쉬는 연결선 굵기 배수(시안 7판 불투명 폭 비율, 보통 = 1). */
@@ -88,7 +88,7 @@ fun AppSettings.toFx(reduced: Boolean, dark: Boolean): Fx = Fx(
     bigEffects = bigEffects,
     reduced = reduced,
     quality = effectQuality.toEffect(),
-    pacing = EffectsPacing(FrameRates.stage(stageFps), FrameRates.transition(transitionFps)),
+    pacing = EffectsPacing(FrameRates.stage(stageFps), FrameRates.transition(transitionFps), autoScale = autoScale, clearGlass = clearGlass),
     link = linkWidth.toEffect(),
     edgeScale = linkWidth.edgeScale,
     backdrop = backdrop.toEffect(),

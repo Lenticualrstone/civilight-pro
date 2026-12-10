@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import app.civilight.pro.core.effects.EffectQuality
+import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.effects.EffectsDebug
 
 /**
@@ -39,6 +40,7 @@ internal fun Lq3Stage(
     val frame = remember { Lq3Frame() }
     val layer = rememberGraphicsLayer()
     val clock = rememberStageClock(running = !reducedMotion, quality = quality, role = role, tag = tag, measure = measure, fps = fps)
+    val clearGlass = LocalEffectsPacing.current.clearGlass
     Box(modifier.requestFrameRate(clock.runFps, clock.go).drawBehind {
         val now = clock.ms.longValue.toDouble()
         val tier = clock.tier
@@ -48,6 +50,7 @@ internal fun Lq3Stage(
         drawShaderLowRes(layer, shader, s, tag, failure) { pw, ph ->
             clock.drawnPx = pw * ph
             build(frame, now, wDp, hDp, q)
+            frame.clearGlass = clearGlass
             frame.apply(shader, pw, ph, s)
         }
     })

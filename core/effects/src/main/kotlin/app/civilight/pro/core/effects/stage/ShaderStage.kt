@@ -91,8 +91,8 @@ internal enum class StageRole {
  *   가운데값이 화면 주사율 · 목표 fps로 정한 기대 간격의 1.2배를 넘으면 한 칸 내리고 다시 잰다.
  *   맨 아래에서도 넘으면 그 칸 그대로 계속 돈다(정지 그림 없음). 자리 잡으면 [StageShare]에 나눠 준다.
  * - 발열: 재는 무대가 도는 동안 10초마다 [ThermalWatch]를 읽어 0.85 이상이면 한 칸, 0.95 이상이면 맨 아래로 내린다.
- * 사용자 설정값은 바꾸지 않고, 올리지도 않는다. 다시 들어오면 같은 맥락에서 자리 잡은 칸부터 재고(내려가기만),
- * 사용자 품질 · 평소 주사율 · 화면 크기가 바뀌었거나 앱을 새로 시작했을 때만 설정 칸에서 다시 올려 본다.
+ * 사용자 설정값은 바꾸지 않는다. 다시 들어오면(홈에 돌아옴 · 화면을 다시 켬) 설정 칸부터 다시 재서 해상도가 되돌아온다.
+ * 설정 › 화면 효과 「자동 해상도 조절」을 끄면 재지도 · 발열로 내리지도 않고 설정 칸 그대로 그린다.
  */
 @Stable
 internal class StageClock(ladder: List<StageTier>, step: Int) {
@@ -113,7 +113,7 @@ internal class StageClock(ladder: List<StageTier>, step: Int) {
     internal var drawnPx = 0
 }
 
-/** 이어받는 칸(재지 않는 연출용). 자동 내리기를 끈 디버그에서는 사용자 설정 칸 그대로. */
+/** 이어받는 칸(재지 않는 연출용). 「자동 해상도 조절」을 끄면 사용자 설정 칸 그대로. */
 @Composable
 internal fun rememberInheritedTier(quality: EffectQuality): StageTier {
     val stageFps = LocalEffectsPacing.current.stageFps
@@ -131,10 +131,10 @@ private fun rememberStageContext(quality: EffectQuality, stageFps: Int): StageCo
 
 @Composable
 private fun startOrInherited(role: StageRole, quality: EffectQuality, size: Int, ctx: StageContext?): Int {
-    val auto = EffectsDebug.autoDowngrade.value
+    val auto = LocalEffectsPacing.current.autoScale && EffectsDebug.autoDowngrade.value
     val step = when {
         !auto -> StageLadder.startStep(quality)
-        role == StageRole.Lead && ctx != null -> StageLadder.leadStartStep(quality, StageShare.settled.value, StageShare.context, ctx, size)
+        // 재는 무대는 들어올 때마다 설정 칸부터 다시 잰다(0.4.0.3까지는 기억한 낮은 칸부터 — 한 번 내려가면 되돌아오지 않았음).
         role == StageRole.Lead -> StageLadder.startStep(quality)
         else -> StageLadder.inheritedStep(StageShare.settled.value, quality, size)
     }
@@ -165,9 +165,9 @@ internal fun rememberStageClock(
     val started by lifecycle.currentStateAsState()
     val view = LocalView.current
     val context = LocalContext.current
-    val auto = EffectsDebug.autoDowngrade.value
+    val auto = LocalEffectsPacing.current.autoScale && EffectsDebug.autoDowngrade.value
     // 시작 칸: 맥락(품질 · 평소 주사율 · 화면 크기) · 디버그 자동 내리기가 바뀌면 다시 정한다 — 재는 무대는 이때만 올려 본다.
-    // 들어올 때는 같은 맥락에서 자리 잡은 칸부터([StageLadder.leadStartStep]). 이어받는 시계는 나눠 쓰는 칸이 바뀔 때마다.
+    // 재는 시계는 들어올 때(맥락이 바뀔 때) 설정 칸부터. 이어받는 시계는 나눠 쓰는 칸이 바뀔 때마다.
     LaunchedEffect(ctx, ladder, auto, if (role == StageRole.Lead) Unit else start) { clock.ladder = ladder; clock.step = start }
     val go = running && started.isAtLeast(Lifecycle.State.STARTED)
     clock.go = go
