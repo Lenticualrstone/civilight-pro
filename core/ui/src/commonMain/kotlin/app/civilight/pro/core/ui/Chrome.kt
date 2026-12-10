@@ -40,6 +40,27 @@ val LocalProjectChrome = staticCompositionLocalOf<ProjectChrome?> { null }
  */
 val LocalWebDesktop = staticCompositionLocalOf { false }
 
+/**
+ * 웹: 휴대폰과 무선 연결(QR)된 상태. 웹은 연결된 동안만 휴대폰 파일을 여는 창이다(안드로이드는 null).
+ * 값은 상태로 읽히므로(바뀌면 다시 그림) 사이드바 아래 연결 칸이 그대로 따라 바뀐다.
+ */
+interface WebLinkInfo {
+    /** 연결된 휴대폰 이름. */
+    val device: String
+    /** 저장 상태 한 줄(「휴대폰에 저장됨」 · 「휴대폰에 보내는 중 2」 등). */
+    val status: String
+    /** 휴대폰이 아직 받았다고 하지 않은 바꿈이 있는지(있으면 끊기를 막는다). */
+    val busy: Boolean
+    /** 같은 와이파이로 직접 이어졌는지(모르면 null). */
+    val lan: Boolean?
+    /** 기밀 서고가 휴대폰에서 웹에도 열려 있는지. */
+    val vaultOpen: Boolean
+    fun disconnect()
+    fun lockVault()
+}
+
+val LocalWebLink = staticCompositionLocalOf<WebLinkInfo?> { null }
+
 /** 사이드바 맨 아래 계정 · 저장 자리. 웹 앱이 채운다(안드로이드는 null). */
 val LocalAccountSlot = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 

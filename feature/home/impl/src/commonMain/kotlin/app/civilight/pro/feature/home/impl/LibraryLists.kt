@@ -300,9 +300,12 @@ internal fun HiddenContent() {
                 ) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp), tint = Cv.colors.accent)
                     Text(
-                        copy.say(
+                        if (deviceAuth.blocksCapture) copy.say(
                             "잠금이 풀려 있어요. 5분 동안 보거나 편집하지 않으면 다시 잠겨요. 이 화면과 ${copy.hiddenProject.eunNeun()} 화면 캡처 · 최근 앱 미리보기에 나오지 않아요.",
                             "봉인이 풀려 있다. 5분간 손대지 않으면 다시 잠긴다. 이 화면과 ${copy.hiddenProject.eunNeun()} 화면 캡처 · 최근 앱 미리보기에 나오지 않는다.",
+                        ) else copy.say(
+                            "휴대폰에서 연 잠금이에요. 5분 동안 쓰지 않거나, 휴대폰에서 잠그거나, 연결이 끊기면 다시 잠겨요. 웹에서는 화면 캡처를 막지 못해요.",
+                            "휴대폰에서 푼 봉인이다. 5분간 손대지 않거나, 휴대폰에서 잠그거나, 연결이 끊기면 다시 잠긴다. 웹에서는 화면 캡처를 막지 못한다.",
                         ),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
                     )

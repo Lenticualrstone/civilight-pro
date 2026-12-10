@@ -46,6 +46,8 @@ sealed interface AuthResult {
 interface DeviceAuth {
     /** 이 기기에 화면 잠금(PIN · 패턴 · 비밀번호)이 있는지. 없으면 가린 항목을 열 방법이 없다. */
     val secure: Boolean
+    /** 가린 항목 화면이 캡처 · 최근 앱 미리보기에서 가려지는지(안드로이드 FLAG_SECURE). 웹은 막지 못한다. */
+    val blocksCapture: Boolean get() = true
     /** 기기 인증 창을 띄운다. */
     fun authenticate(title: String, onResult: (AuthResult) -> Unit)
 }

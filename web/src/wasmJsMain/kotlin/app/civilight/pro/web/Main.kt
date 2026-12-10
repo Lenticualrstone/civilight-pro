@@ -12,12 +12,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.window.ComposeViewport
 import app.civilight.pro.CivilightRoot
-import app.civilight.pro.core.data.AppContainer
-import app.civilight.pro.core.data.AppStorage
 import app.civilight.pro.core.designsystem.AppFonts
-import app.civilight.pro.core.format.MemoryVfs
 import app.civilight.pro.core.ui.WebBack
 import app.civilight.pro.core.ui.LocalWebDesktop
+import app.civilight.pro.core.ui.LocalWebLink
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.key
 import app.civilight.pro.core.ui.ShellCommands
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,12 +50,13 @@ fun main() {
         // 글꼴은 저장소를 여는 동안 함께 받는다. 처음 그리기 전에 글꼴 자리를 채워야 제목 · 본문이 제 글꼴로 나온다.
         val sansBytes = async { fetchBytes(SANS_FONT) }
         val serifBytes = async { fetchBytes(SERIF_FONT) }
+        // 웹은 휴대폰과 연결된 동안만 휴대폰 파일을 여는 창(연결 전용, 2026-12-10 시안 추천안).
+        // 예전 브라우저 서재(저장소의 다른 열쇠들)는 지우지 않고 화면에서만 뺀다 — 되돌릴 수 있게.
         val (store, saved) = WebStore.open()
-        val files = MemoryVfs(saved) { path, bytes -> store.put(path, bytes) }
-        val storage = AppStorage(files) { dir, suffix ->
+        val bundled = { dir: String, suffix: String ->
             Bundled.files.entries.filter { it.key.startsWith("$dir/") && it.key.endsWith(suffix) }.sortedBy { it.key }.map { it.value }
         }
-        val container = AppContainer(storage)
+        val link = PhoneLinkModel(store, saved[PhoneLinkModel.LOCAL_SETTINGS_KEY], bundled)
         // Esc = 뒤로(안드로이드 뒤로 제스처와 같은 처리기).
         // 캡처 단계에서 받는다 — 글 칸에 커서가 있어도(그림 쪽이 키를 먼저 삼켜도) Esc가 뒤로로 간다.
         // ⌘K(윈도 Ctrl+K) = 찾기, ⌘\\ = 사이드바 접기 · 펼치기(Notion · ChatGPT 관례). 브라우저 기본 동작보다 먼저 받는다.
@@ -72,16 +74,38 @@ fun main() {
         sans?.let { AppFonts.sans = it }
         serif?.let { AppFonts.serif = it }
         document.getElementById("loading")?.remove()
+        link.start()
         ComposeViewport(document.body!!) {
             WithFallbackFonts(listOfNotNull(sans, serif)) {
                 // 창이 넓으면(840dp 이상, 머티리얼 Expanded) 웹 서비스식 화면, 좁으면 휴대폰 화면 그대로.
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalWebDesktop provides (maxWidth >= 840.dp)) {
-                        CivilightRoot(container = container, playIntro = true, pendingOpen = null, onOpenHandled = {}, startAtLibrary = true)
+                    val wide = maxWidth >= 840.dp
+                    CompositionLocalProvider(LocalWebDesktop provides wide) {
+                        LinkApp(link, wide)
                     }
                 }
             }
         }
+    }
+}
+
+/** 연결 상태에 따라: 연결 QR · 휴대폰 서재(앱 그대로) · 끊김. */
+@Composable
+private fun LinkApp(link: PhoneLinkModel, wide: Boolean) {
+    when (val phase = link.phase) {
+        is LinkPhase.Connected -> key(link.generation) {
+            val container = link.container ?: return@key
+            CompositionLocalProvider(LocalWebLink provides link) {
+                Column(Modifier.fillMaxSize()) {
+                    if (!wide) ThemeOf(container) { NarrowLinkStrip(link) }
+                    Box(Modifier.weight(1f)) {
+                        CivilightRoot(container = container, playIntro = false, pendingOpen = null, onOpenHandled = {}, startAtLibrary = true)
+                    }
+                }
+            }
+        }
+        is LinkPhase.Lost -> LinkTheme(link) { LostScreen(link, phase, wide) }
+        else -> LinkTheme(link) { ConnectScreen(link, wide) }
     }
 }
 

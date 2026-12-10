@@ -58,6 +58,11 @@ kotlin {
                 implementation(libs.cmp.ui)
                 implementation(libs.cmp.foundation)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.cmp.material3)
+                implementation(project(":core:data"))
+                implementation(project(":core:format"))
+                implementation(project(":core:model"))
             }
         }
     }

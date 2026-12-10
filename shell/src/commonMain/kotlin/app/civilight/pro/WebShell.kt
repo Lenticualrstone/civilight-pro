@@ -27,7 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Toc
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import app.civilight.pro.core.ui.LocalWebLink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -189,12 +191,13 @@ private fun AuxRow(mark: String, title: String, selected: Boolean, subtitle: Str
 internal fun AccountCorner(navigator: Navigator, onNavigated: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val onBand = Cv.colors.onBand
+    val link = LocalWebLink.current
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button, onClickLabel = "계정 메뉴") { menu = true }
+                .clickable(role = Role.Button, onClickLabel = "연결 메뉴") { menu = true }
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -202,28 +205,48 @@ internal fun AccountCorner(navigator: Navigator, onNavigated: () -> Unit) {
             Box(
                 Modifier.size(28.dp).clip(CircleShape).border(1.dp, onBand.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.CloudOff, null, Modifier.size(15.dp), tint = Cv.colors.subtleOnBand) }
+            ) {
+                if (link != null) Box(Modifier.size(8.dp).clip(CircleShape).background(Cv.colors.linkOnBand))
+                else Icon(Icons.Outlined.Storage, null, Modifier.size(15.dp), tint = Cv.colors.subtleOnBand)
+            }
             Column(Modifier.weight(1f)) {
-                Text("로그인하지 않음", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Text("이 브라우저에만 저장", style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtleOnBand, maxLines = 1)
+                Text(link?.device ?: "이 브라우저", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                Text(link?.status ?: "이 브라우저에만 저장", style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtleOnBand, maxLines = 1)
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.width(280.dp)) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.width(300.dp)) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Outlined.Storage, null, Modifier.size(18.dp).padding(top = 2.dp), tint = Cv.colors.subtle)
                     Column {
-                        Text("저장 위치: 이 브라우저", style = MaterialTheme.typography.bodyMedium)
-                        Text("서버로 보내지 않아요. 사이트 데이터를 지우면 함께 지워져요.", style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtle)
+                        if (link != null) {
+                            Text("원본: 휴대폰", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                when (link.lan) { true -> "같은 와이파이로 바로 이어졌어요. "; false -> "공유기를 넘어 바로 이어졌어요. "; null -> "" } +
+                                    "이 브라우저에는 남기지 않아요.",
+                                style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtle,
+                            )
+                        } else {
+                            Text("저장 위치: 이 브라우저", style = MaterialTheme.typography.bodyMedium)
+                            Text("서버로 보내지 않아요. 사이트 데이터를 지우면 함께 지워져요.", style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtle)
+                        }
                     }
                 }
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.CloudOff, null, Modifier.size(18.dp).padding(top = 2.dp), tint = Cv.colors.subtle)
-                    Column {
-                        Text("동기화 꺼짐", style = MaterialTheme.typography.bodyMedium)
-                        Text("Google 드라이브 연결은 준비 중이에요.", style = MaterialTheme.typography.bodySmall, color = Cv.colors.subtle)
-                    }
+            }
+            if (link != null) {
+                if (link.vaultOpen) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("기밀 서고 지금 잠그기") },
+                        leadingIcon = { Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp), tint = Cv.colors.mark) },
+                        onClick = { menu = false; link.lockVault() },
+                    )
                 }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (link.busy) "휴대폰에 보내는 중이라 아직 끊을 수 없어요" else "연결 끊기") },
+                    leadingIcon = { Icon(Icons.Outlined.LinkOff, null, Modifier.size(18.dp)) },
+                    enabled = !link.busy,
+                    onClick = { menu = false; link.disconnect() },
+                )
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             androidx.compose.material3.DropdownMenuItem(
