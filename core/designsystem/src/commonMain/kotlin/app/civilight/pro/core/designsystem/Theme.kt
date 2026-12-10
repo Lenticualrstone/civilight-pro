@@ -143,11 +143,21 @@ private fun ColorRoles.scheme(dark: Boolean): ColorScheme {
     )
 }
 
-/** 제목 = 명조(시스템 Serif, 한글은 Noto Serif CJK), 본문 · UI = 고딕(시스템 Sans). */
-val SerifFamily = FontFamily.Serif
-val SansFamily = FontFamily.SansSerif
+/**
+ * 앱 글꼴 자리. 안드로이드는 시스템 글꼴 그대로(명조 = 시스템 Serif, 한글은 Noto Serif CJK · 고딕 = 시스템 Sans).
+ * 웹은 기기 글꼴을 못 쓰므로, 처음 그리기 전에 내려받은 글꼴을 여기에 넣는다(테마 「조용한 잉크」의 프리텐다드 · 나눔명조).
+ */
+object AppFonts {
+    var serif: FontFamily = FontFamily.Serif
+    var sans: FontFamily = FontFamily.SansSerif
+}
 
-private val CvTypography = Typography().let { t ->
+/** 제목 = 명조, 본문 · UI = 고딕. */
+val SerifFamily: FontFamily get() = AppFonts.serif
+val SansFamily: FontFamily get() = AppFonts.sans
+
+// 처음 쓸 때 만든다 — 웹이 글꼴 자리를 채운 뒤.
+private val CvTypography by lazy { Typography().let { t ->
     t.copy(
         displaySmall = t.displaySmall.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
         headlineLarge = t.headlineLarge.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold),
@@ -161,7 +171,7 @@ private val CvTypography = Typography().let { t ->
         bodySmall = t.bodySmall.copy(fontFamily = SansFamily),
         labelLarge = t.labelLarge.copy(fontFamily = SansFamily, fontWeight = FontWeight.SemiBold),
     )
-}
+} }
 
 /** 원고 본문(대사 · 지침 · 장면) 글자. */
 object ScriptText {

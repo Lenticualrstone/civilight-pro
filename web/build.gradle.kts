@@ -52,6 +52,7 @@ kotlin {
             kotlin.srcDir(generateBundled.map { bundledOut.get() })
             dependencies {
                 implementation(project(":shell"))
+            implementation(project(":core:designsystem"))
                 implementation(project(":core:ui"))
                 implementation(libs.cmp.runtime)
                 implementation(libs.cmp.ui)
