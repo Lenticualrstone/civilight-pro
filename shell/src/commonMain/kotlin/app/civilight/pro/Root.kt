@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.ui.HiddenSession
 import app.civilight.pro.core.ui.LocalHiddenSession
+import app.civilight.pro.core.ui.LocalWebLink
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.ui.OverlayBackdropHost
@@ -230,7 +231,9 @@ fun CivilightRoot(
                 onNoteHandled()
             }
 
-            val session = remember { HiddenSession() }
+            // 웹: 휴대폰에서 기밀 서고를 「웹에서도 열기」 했으면 처음부터 풀린 채로(서재를 다시 띄울 때마다 새로 정한다).
+            val webLink = LocalWebLink.current
+            val session = remember { HiddenSession().also { if (webLink?.vaultOpen == true) it.unlock() } }
             // 주사율 설정(평소 무대 · 전환)은 모든 연출이 LocalEffectsPacing으로 읽는다.
             CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing, LocalLibraryLanding provides startAtLibrary) {
                 Box(
@@ -294,9 +297,13 @@ private fun AppShell(stack: List<NavKey>, navigator: Navigator, liquid: LiquidNa
     LaunchedEffect(hiddenProject, session.unlocked) {
         if (hiddenProject && !session.unlocked) { navigator.toHome(); navigator.go(HiddenKey) }
     }
+    // 웹(휴대폰과 연결): 5분 잠금은 웹 연결 쪽이 센다(탭이 뒤에 있어 화면이 멈춰도 잠그고 휴대폰에 알리도록).
+    // 앱은 지금 기밀 서고 프로젝트 안인지만 알린다 — 잠길 때 그 안이었으면 「잠겼어요」 안내.
+    val webLink = LocalWebLink.current
+    if (webLink != null) LaunchedEffect(hiddenProject) { webLink.viewingVault(hiddenProject) }
     // 5분 동안 쓰지 않으면 다시 잠근다.
     LaunchedEffect(session.unlocked) {
-        while (session.unlocked) {
+        while (session.unlocked && webLink == null) {
             delay(5_000)
             if (session.expired()) session.lock()
         }

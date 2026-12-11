@@ -1,5 +1,8 @@
 package app.civilight.pro.web
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +104,15 @@ private fun LinkApp(link: PhoneLinkModel, wide: Boolean) {
                     Box(Modifier.weight(1f)) {
                         CivilightRoot(container = container, playIntro = false, pendingOpen = null, onOpenHandled = {}, startAtLibrary = true)
                     }
+                }
+                // 기밀 서고 프로젝트를 보던 중에 잠겼으면(시간 · 휴대폰에서 잠금 · 웹에서 잠금) 한 번 알린다(시안 9).
+                if (link.lockedNotice) ThemeOf(container) {
+                    AlertDialog(
+                        onDismissRequest = { link.lockedNotice = false },
+                        title = { Text("잠겼어요") },
+                        text = { Text("기밀 서고가 다시 잠겨서 보던 문서를 닫았어요. 휴대폰에서 다시 열어 주세요.") },
+                        confirmButton = { TextButton(onClick = { link.lockedNotice = false }) { Text("서재로") } },
+                    )
                 }
             }
         }

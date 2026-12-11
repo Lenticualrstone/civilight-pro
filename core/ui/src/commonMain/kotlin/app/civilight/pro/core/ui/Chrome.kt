@@ -57,6 +57,10 @@ interface WebLinkInfo {
     val vaultOpen: Boolean
     fun disconnect()
     fun lockVault()
+    /** 지금 기밀 서고의 프로젝트 안에 있는지. 잠길 때 「잠겼어요」 안내를 띄울지 정한다. */
+    fun viewingVault(on: Boolean) {}
+    /** 기밀 서고가 다시 잠기기까지 남은 시간(ms, 웹에서 5분 안 쓰면 잠김). 닫혀 있으면 0. */
+    val vaultLeftMs: Long get() = 0L
 }
 
 val LocalWebLink = staticCompositionLocalOf<WebLinkInfo?> { null }

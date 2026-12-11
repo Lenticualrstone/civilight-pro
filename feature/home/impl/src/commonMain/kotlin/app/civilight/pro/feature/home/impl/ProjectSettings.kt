@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.LocalWebLink
 import app.civilight.pro.core.ui.CvAlertDialog
 import app.civilight.pro.core.ui.koreanCollator
 import androidx.compose.foundation.background
@@ -166,7 +167,9 @@ internal fun ProjectSettingsContent(key: ProjectSettingsKey) {
                 SettingRow(Icons.Outlined.IosShare, "파일로 내보내기") {
                     exportLauncher.create(ProjectRepository.FILE_MIME, "${safeFileName(m.title)}.${ProjectRepository.FILE_EXTENSION}", m.id)
                 }
-                SettingRow(Icons.Outlined.Lock, copy.hide, "서재와 검색에서 숨기고 잠금") { hiding = true }
+                // 웹(휴대폰과 연결): 가리기는 휴대폰의 설정이라 웹에서 바꿔도 휴대폰에 닿지 않는다 → 휴대폰에서.
+                val webLinked = LocalWebLink.current != null
+                SettingRow(Icons.Outlined.Lock, copy.hide, if (webLinked) "휴대폰에서 해 주세요" else "서재와 검색에서 숨기고 잠금", enabled = !webLinked) { hiding = true }
                 if (!m.archived) SettingRow(Icons.Outlined.Archive, copy.archive, "서재 「${copy.archive}」 책장으로 옮기기", enabled = !readOnly) {
                     scope.launch { app.projects.setArchived(m.id, true); nav.toLibrary() }
                 } else SettingRow(Icons.Outlined.Unarchive, "되돌리기", "${copy.archive}에서 진행 중으로", enabled = !readOnly) {

@@ -67,7 +67,11 @@ internal class PhoneLinkModel(
     private var refused by mutableStateOf<String?>(null)
     private var route by mutableStateOf<Boolean?>(null)
     private var vaultIds by mutableStateOf<List<String>?>(null)
+    /** 기밀 서고 프로젝트 안에 있는지(앱이 알려 줌). 잠길 때 그 안이었으면 [lockedNotice]. */
+    private var viewing = false
     private var lastInput = nowMs()
+    /** 기밀 서고가 잠겼을 때 그 안에 있었으면 true — 「잠겼어요 — 휴대폰에서 다시 열어 주세요」. */
+    var lockedNotice by mutableStateOf(false)
 
     private val files = LinkedHashMap<String, ByteArray>()
     private var localSettings: ByteArray? = savedLocalSettings
@@ -86,11 +90,12 @@ internal class PhoneLinkModel(
     override val busy: Boolean get() = pending > 0
     override val lan: Boolean? get() = route
     override val vaultOpen: Boolean get() = vaultIds != null
+    override val vaultLeftMs: Long get() = if (vaultIds == null) 0L else (VAULT_IDLE_MS - (nowMs() - lastInput)).toLong().coerceAtLeast(0L)
 
+    // 기밀 서고 5분 무사용 잠금: 화면 그리기와 상관없는 보통 타이머로 센다(탭이 뒤에 있어도 잠그고 휴대폰에 알림).
     fun start() {
-        window.addEventListener("pointerdown", { lastInput = nowMs() }, true)
-        window.addEventListener("keydown", { lastInput = nowMs() }, true)
-        window.setInterval({ checkVaultIdle(); null }, 15_000)
+        for (ev in listOf("pointerdown", "pointermove", "keydown", "wheel")) window.addEventListener(ev, { lastInput = nowMs() }, true)
+        window.setInterval({ if (vaultIds != null && vaultLeftMs <= 0L) lockVault(); null }, 1_000)
         jsStart { onEvent(it) }
     }
 
@@ -111,9 +116,12 @@ internal class PhoneLinkModel(
     }
 
     override fun lockVault() {
+        if (vaultIds == null) return
         jsLockVault()
         closeVault()
     }
+
+    override fun viewingVault(on: Boolean) { viewing = on }
 
     private fun onEvent(json: String) {
         val o = Json.parseToJsonElement(json).jsonObject
@@ -146,7 +154,7 @@ internal class PhoneLinkModel(
                 if (o["open"]?.jsonPrimitive?.booleanOrNull == true) {
                     val ids = o["ids"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
                     o["files"]?.jsonObject?.forEach { (p, v) -> files[p] = Base64.decode(v.jsonPrimitive.content) }
-                    vaultIds = ids; WebVaultGate.open = true; lastInput = nowMs()
+                    vaultIds = ids; WebVaultGate.open = true; lockedNotice = false; lastInput = nowMs()
                     remount()
                 } else closeVault()
             }
@@ -164,15 +172,13 @@ internal class PhoneLinkModel(
         val ids = vaultIds ?: return
         files.keys.removeAll { p -> ids.any { p.startsWith("projects/$it/") } }
         vaultIds = null; WebVaultGate.open = false
+        if (viewing) lockedNotice = true
+        viewing = false
         if (phase is LinkPhase.Connected) remount()
     }
 
-    private fun checkVaultIdle() {
-        if (vaultIds != null && nowMs() - lastInput > VAULT_IDLE_MS) lockVault()
-    }
-
     private fun clearPhoneData() {
-        files.clear(); vaultIds = null; WebVaultGate.open = false
+        files.clear(); vaultIds = null; WebVaultGate.open = false; viewing = false; lockedNotice = false
         container = null; pending = 0; route = null
     }
 

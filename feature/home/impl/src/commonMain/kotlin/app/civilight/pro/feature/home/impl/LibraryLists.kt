@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
+import app.civilight.pro.core.ui.LocalWebLink
 import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.effects.liquid.LiquidTransition
 import app.civilight.pro.core.effects.liquid.LiquidTransitionKind
@@ -333,7 +334,8 @@ internal fun HiddenContent() {
                                 CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text("열기") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
                                         onClick = { menu = false; openProject(app, nav, meta.id) })
-                                    DropdownMenuItem(text = { Text(copy.unhide) }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
+                                    // 웹(휴대폰과 연결)에서는 가림 풀기를 휴대폰에서만(웹 설정은 휴대폰에 닿지 않음).
+                                    if (LocalWebLink.current == null) DropdownMenuItem(text = { Text(copy.unhide) }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
                                         onClick = { menu = false; unhiding = meta })
                                     HorizontalDivider()
                                     DropdownMenuItem(

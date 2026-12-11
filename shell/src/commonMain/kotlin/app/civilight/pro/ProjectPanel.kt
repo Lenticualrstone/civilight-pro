@@ -12,6 +12,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -19,6 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.ui.LocalAppContainer
+import app.civilight.pro.core.ui.LocalWebLink
+import app.civilight.pro.core.ui.WebLinkInfo
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.ro
 import app.civilight.pro.feature.home.api.FavoritesKey
@@ -193,6 +203,12 @@ fun ProjectPanel(key: ProjectKey, navigator: Navigator, onNavigated: () -> Unit)
                     }
                 }
             }
+            // 웹: 휴대폰에서 연 기밀 서고의 프로젝트 안이면 남은 시간 · 지금 잠그기(시안 9).
+            val webLink = LocalWebLink.current
+            if (webLink != null && webLink.vaultOpen) {
+                val appSettings by app.settings.settings.collectAsState()
+                if (key.projectId in appSettings.hiddenProjects) WebVaultSection(webLink, emptyList(), key.projectId) {}
+            }
             // 프로젝트 설정과 헷갈리지 않게 「앱 설정」.
             PanelItem(Icons.Outlined.Tune, "앱 설정", selected = false) { nav { navigator.go(SettingsKey) } }
             if (LocalLibraryLanding.current) AccountCorner(navigator, onNavigated)
@@ -236,9 +252,23 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
             PanelItem(Icons.AutoMirrored.Outlined.LibraryBooks, copy.notes, selected = current == NotesKey) {
                 nav { navigator.toHome(); navigator.go(NotesKey) }
             }
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
-            PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
-            Spacer(Modifier.weight(1f))
+            val webLink = LocalWebLink.current
+            if (webLink == null) {
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
+                PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
+                Spacer(Modifier.weight(1f))
+            } else {
+                // 웹(휴대폰과 연결): 기밀 서고는 평소 보이지 않고, 휴대폰에서 「웹에서도 열기」 했을 때만 이 자리에 열린다(시안 9).
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    if (webLink.vaultOpen) {
+                        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
+                        val vault = projects.filter { it.id in hidden }.map { it.id to it.title }
+                        WebVaultSection(webLink, vault, null) { id ->
+                            nav { app.settings.setLastProject(id); navigator.go(OverviewKey(id)) }
+                        }
+                    }
+                }
+            }
             PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
             if (LocalLibraryLanding.current) AccountCorner(navigator, onNavigated)
         }
@@ -360,5 +390,56 @@ private fun PanelDoc(title: String, selected: Boolean, number: String? = null, w
                     .semantics { contentDescription = "쓰는 중" },
             )
         }
+    }
+}
+
+/**
+ * 웹 · 휴대폰에서 연 기밀 서고(시안 9): 금 머리 「기밀 서고 · 열림  4:12」 → 가린 프로젝트들 → 캡처 안내 → 「지금 잠그기」.
+ * 남은 시간은 웹 연결 쪽 5분 잠금([WebLinkInfo.vaultLeftMs]). [projects]가 비면 프로젝트 줄 없이(프로젝트 안).
+ */
+@Composable
+private fun WebVaultSection(link: WebLinkInfo, projects: List<Pair<String, String>>, currentProjectId: String?, onOpen: (String) -> Unit) {
+    val c = Cv.colors
+    var left by remember { mutableLongStateOf(link.vaultLeftMs) }
+    LaunchedEffect(link) { while (true) { left = link.vaultLeftMs; delay(1_000) } }
+    val sec = (left + 999) / 1000
+    val clock = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    val spoken = if (sec >= 60) "${sec / 60}분 ${sec % 60}초" else "${sec}초"
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 6.dp, bottom = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "기밀 서고 열림, $spoken 뒤 잠김" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Outlined.LockOpen, null, Modifier.size(16.dp), tint = c.markOnBand)
+        Text("기밀 서고 · 열림", style = MaterialTheme.typography.labelMedium, color = c.markOnBand, modifier = Modifier.weight(1f))
+        Text(clock, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.markOnBand)
+    }
+    for ((id, title) in projects) {
+        PanelItem(Icons.Outlined.Book, title, selected = id == currentProjectId) { onOpen(id) }
+    }
+    Text(
+        "웹에서는 화면 캡처를 막지 못해요. $spoken 동안 쓰지 않으면 다시 잠겨요.",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.subtleOnBand,
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .fillMaxWidth()
+            .border(1.dp, c.onBand.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, c.onBand.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button) { link.lockVault() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = c.onBand)
+        Text("지금 잠그기", style = MaterialTheme.typography.labelLarge, color = c.onBand)
     }
 }
