@@ -1,16 +1,19 @@
 # core:link — QR 무선 연결(휴대폰 쪽 연결 층)
 
-패키지 `app.civilight.pro.core.link`. 웹이 띄운 QR(`CVL1.<방>.<비밀>`)로 웹과 휴대폰을 잇는다. **앱 자료형을 모른다** — 다른 core 모듈에 기대지 않는다(파일 경로 · 바이트만 다루게 될 예정).
+패키지 `app.civilight.pro.core.link`. 웹이 띄운 QR(`CVL1.<방>.<비밀>`)로 웹과 휴대폰을 잇는다. **앱 자료형을 모른다** — 다른 core 모듈에 기대지 않는다(파일 경로 · 바이트만 다룬다).
 
 - 규약: artifact 저장소 `research/qr-wireless-edit.md` 6절. 웹 쪽 기준 구현은 앱 저장소 브랜치 `claude/qr-wireless-web`의 `web/src/wasmJsMain/resources/link.js`(휴대폰 역할 시험 페이지 `web/tools/phone-sim.html`).
-- 지금 단계: **「연결만 해 보기」**(같은 문서 7절 1번). 파일 주고받기 · 휴대폰 읽기 전용 잠금 · 기밀 서고 · 정식 화면 · 포그라운드 서비스는 아직 없다.
-- **실기기에서 아직 확인하지 않았다.** 단위 테스트는 암호 · MQTT 바이트가 웹과 같다는 것까지만 증명한다.
+- 지금 단계: 7절 1번 **「연결만 해 보기」** + 3번 **「파일 연결」**(서재 보내기 · 웹이 고친 것 저장). 휴대폰 읽기 전용 잠금 · 기밀 서고 · 정식 화면 · 포그라운드 서비스는 아직 없다.
+- **실기기에서 아직 확인하지 않았다.** 단위 테스트는 암호 · MQTT 바이트가 웹과 같다는 것, 경로 규칙 · 저장 폴더 · 나누기/잇기까지만 증명한다.
 
 ## 공개 API
 
 | 이름 | 하는 일 |
 | --- | --- |
-| `PhoneLink(context)` | 휴대폰 쪽 연결. `connect(코드 글, 기기 이름)` · `disconnect()` · `release()` |
+| `PhoneLink(context, files = null)` | 휴대폰 쪽 연결. `connect(코드 글, 기기 이름)` · `disconnect()` · `release()`. `files`가 없으면 연결 시험만 |
+| `LinkFiles` | 앱이 채우는 파일 창구: `list()` · `hiddenIds()` · `write(경로, 바이트?)`(null = 지움, 원자적, 실패하면 던짐) |
+| `FolderLinkFiles(filesDir, hidden)` | 저장 폴더를 그대로 쓰는 구현. `projects/` · `notes/` · `themes/`만, 점으로 시작하는 임시 파일은 뺌, 쓸 때 실제 경로가 폴더 안인지 한 번 더 |
+| `LinkPaths` | 순수 규칙: `isSafe`(`..` · `.` · 절대 경로 · 빈 칸 · `\` · 널 거절) · `phoneOnly`(`settings.json` · `web-link/`) · `inHidden`(`projects/<id>/`) · `sendable` · `refuse`(→ `path` · `locked`) |
 | `PhoneLink.status: StateFlow<LinkStatus>` | 단계(`LinkPhase`) · 붙은 중계 수 · 데이터 채널 열림 · 경로 · ping/pong 왕복 시간 |
 | `PhoneLink.log: StateFlow<List<String>>` | 개발 화면용 기록(비밀 · SDP 원문 · IP 주소는 남기지 않음) |
 | `LinkCode.parse(글)` | QR 글 검사. 방 12바이트 · 비밀 16바이트가 아니면 null |
@@ -23,14 +26,20 @@
 | `Mqtt.kt` | 최소 MQTT 3.1.1(QoS 0) 패킷 + OkHttp 웹소켓(하위 규약 `mqtt`). 20초마다 PINGREQ |
 | `RelayRoom.kt` | 공개 중계 둘(`broker.emqx.io:8084` · `broker.hivemq.com:8884`)에 함께 붙고, 쪽지를 봉해 보내고 연다. 내 것 · 겹친 것 · 2분 넘은 것은 버림 |
 | `WebRtcPeer.kt` | offer → answer(ICE 다 모은 뒤, 최대 2.5초), 웹이 만든 데이터 채널 `civ`를 받음. STUN `stun.l.google.com:19302` |
-| `PhoneLink.kt` | 순서 · 시간 제한 · 생존 확인(4초 ping, 15초 무응답이면 끊김) |
+| `Chunks.kt` | 큰 내용 48,000자 나누기(`chunked`, 마지막만 `more:false` · 작으면 `more` 없음) · 잇기(`Reassembler`, 열쇠 = `t` + `s` 또는 `p`) — 웹 `sendBig` · `wrapChannel`과 같게 |
+| `LinkFiles.kt` | `LinkFiles` · `LinkPaths` · `FolderLinkFiles` |
+| `PhoneLink.kt` | 순서 · 시간 제한 · 생존 확인(4초 ping, 15초 무응답이면 끊김) · 서재 보내기 · put/del 저장 |
 
 ## 흐름
 
 1. 중계 둘에 붙음(8초 제한, 하나만 붙어도 됨) → `{t:"join", peer, device}`를 2초마다(30초까지).
 2. 웹 `{t:"offer", to: peer, sdp}` → `{t:"answer", peer, sdp}`.
 3. 채널 `civ`가 열리면 중계를 끊고 `{t:"hello", device}`. 50초 안에 안 열리면 실패.
-4. 연결 시험이라 웹 `ready`에는 빈 서재(`{t:"snapEnd"}`)로 답하고, `put` · `del`은 `{t:"nak", s, why:"test"}`로 거절한다(저장하지 않음).
+4. 파일이 있으면(`files`):
+   - 웹 `ready` → `{t:"file", p, b}` 여러 개 → `{t:"snapEnd"}`. `settings.json` · `web-link/` · 가린 프로젝트 폴더는 뺀다.
+   - 웹 `{t:"put"|"del", s, p, b?}` → `LinkPaths.refuse` → 저장한 **뒤에** `{t:"ack", s}`, 아니면 `{t:"nak", s, why}`. `why`: `path`(나쁜 경로 · 받지 않는 폴더) · `locked`(휴대폰 전용 · 가린 프로젝트 — 기밀 서고가 아직 없어 늘 잠김) · `data`(내용이 base64가 아님) · `write`(저장 실패).
+   - 쓰기와 서재 보내기는 `Mutex` 하나로 온 순서대로 하나씩(같은 파일 put → del이 뒤바뀌지 않게). 보낼 칸(`bufferedAmount`)이 1MB 넘게 밀리면 20ms씩 쉰다.
+5. 파일이 없으면 연결 시험: `ready`에는 빈 서재, `put` · `del`은 `{t:"nak", s, why:"test"}`.
 
 ## 권한
 
@@ -43,7 +52,7 @@
 
 ## 개발 화면
 
-디버그 빌드의 「연결 시험」(`app/src/debug` `LinkLabActivity`). 런처에는 없고 adb로 연다.
+디버그 빌드의 「연결 시험」(`app/src/debug` `LinkLabActivity`). 런처에는 없고 adb로 연다. `FolderLinkFiles(filesDir) { settings.json의 hiddenProjects }`를 넘겨 이 디버그 앱의 서재를 웹과 잇는다(디버그 앱은 저장 폴더가 정식 앱과 따로). 앱 화면이 떠 있으면 웹이 고친 파일을 바로 다시 읽지는 않는다 — 다시 읽기 알림은 7절 4번.
 
 ```
 adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity --es code 'CVL1.…' --ez auto true
@@ -51,4 +60,4 @@ adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabA
 
 ## 테스트
 
-`./gradlew :core:link:testDebugUnitTest` — 예시 코드의 열쇠 · 봉한 쪽지가 웹(Node 22 Web Crypto로 link.js와 같은 호출)과 바이트까지 같은지, HKDF RFC 5869 예시, MQTT 패킷 · 조각 잇기, SDP 후보 세기.
+`./gradlew :core:link:testDebugUnitTest` — `LinkProtocolTest`: 예시 코드의 열쇠 · 봉한 쪽지가 웹(Node 22 Web Crypto로 link.js와 같은 호출)과 바이트까지 같은지, HKDF RFC 5869 예시, MQTT 패킷 · 조각 잇기, SDP 후보 세기. `LinkFilesTest`: 경로 규칙, 폴더 목록(앱 폴더만 · 임시 파일 뺌) · 원자적 쓰기 · 지우기 · 나쁜 경로와 폴더 밖 링크 거절, 나누기 ↔ 잇기 왕복.

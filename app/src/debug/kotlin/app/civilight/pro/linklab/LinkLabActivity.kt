@@ -38,14 +38,22 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.link.FolderLinkFiles
+import app.civilight.pro.core.link.LinkPaths
 import app.civilight.pro.core.link.LinkPhase
 import app.civilight.pro.core.link.LinkStatus
 import app.civilight.pro.core.link.PhoneLink
+import org.json.JSONObject
+import java.io.File
 
 /**
  * 디버그 빌드 전용 — QR 무선 연결 「연결만 해 보기」(artifact 저장소 research/qr-wireless-edit.md 7절 1번).
  * 웹 QR 글(`CVL1.<방>.<비밀>`)을 붙여 넣고 연결 → 데이터 채널이 열리는지, ping/pong 왕복 시간을 본다.
- * 파일은 주고받지 않는다(웹의 고침은 거절).
+ * 7절 3번 「파일 연결」: 이 앱의 저장 폴더(`projects/` · `notes/` · `themes/`)를 웹에 보내고, 웹이 고친 것을 저장한다.
+ * - 디버그 앱은 applicationId가 `.debug`라 저장 폴더가 정식 앱과 따로다 — 정식 앱 파일은 건드리지 않는다.
+ * - 가린 프로젝트는 앱 설정(`settings.json`의 `hiddenProjects`)에서 읽어 보내지 않고, 쓰기도 거절한다(기밀 서고는 다음 단계).
+ * - 앱 화면(MainActivity)이 떠 있으면 웹이 고친 파일을 **바로 다시 읽지는 않는다**(저장소가 열 때 읽어 둔 것을 씀).
+ *   휴대폰은 읽기만 잠금 · 다시 읽기 알림은 다음 단계(7절 4번). 확인하려면 앱을 완전히 닫았다 연다.
  *
  * 런처에는 안 보이고 adb로 연다:
  * adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity [--es code CVL1.…] [--ez auto true]
@@ -57,7 +65,7 @@ class LinkLabActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // 시험 중 화면이 꺼져 끊기지 않게
-        link = PhoneLink(this)
+        link = PhoneLink(this, FolderLinkFiles(filesDir) { hiddenProjects(File(filesDir, LinkPaths.SETTINGS)) })
         val device = "${Build.MANUFACTURER} ${Build.MODEL}(연결 시험)"
         val start = intent.getStringExtra("code").orEmpty()
         if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) link.connect(start, device)
@@ -75,6 +83,12 @@ class LinkLabActivity : ComponentActivity() {
             }
         }
     }
+
+    /** 앱 설정의 가린 프로젝트 id. core:data에 기대지 않으려고 JSON에서 이 칸만 읽는다. 읽지 못하면 빈 집합. */
+    private fun hiddenProjects(settings: File): Set<String> = runCatching {
+        val arr = JSONObject(settings.readText()).optJSONArray("hiddenProjects") ?: return@runCatching emptySet()
+        (0 until arr.length()).map { arr.getString(it) }.toSet()
+    }.getOrDefault(emptySet())
 
     override fun onDestroy() {
         link.release()
@@ -97,7 +111,7 @@ private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, c
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("연결 시험(개발용)", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Text(
-                "웹의 QR 글을 붙여 넣고 연결해요. 파일은 주고받지 않아요.",
+                "웹의 QR 글을 붙여 넣고 연결해요. 이 디버그 앱의 서재를 웹에 보내고, 웹에서 고친 것을 저장해요.",
                 fontSize = 14.sp, color = Color(0xFFB0B0B0),
             )
             OutlinedTextField(
@@ -148,6 +162,10 @@ private fun StatusCard(s: LinkStatus) {
         Field(
             "왕복 시간",
             if (s.pongs == 0) "—" else "최근 ${s.lastRttMs}ms · 최소 ${s.minRttMs}ms · 최대 ${s.maxRttMs}ms · ${s.pongs}회",
+        )
+        if (s.filesMode) Field(
+            "파일",
+            "서재 " + (s.sentFiles?.let { "${it}개 보냄" } ?: "아직") + " · 저장 ${s.saved} · 거절 ${s.refused}",
         )
         s.message?.let { Text(it, fontSize = 14.sp, color = Color(0xFFE6B566)) }
     }

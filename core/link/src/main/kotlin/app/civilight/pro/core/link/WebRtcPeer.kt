@@ -111,6 +111,9 @@ internal class WebRtcPeer(
         return dc.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8)), false))
     }
 
+    /** 데이터 채널에 쌓여 아직 못 보낸 바이트(bufferedAmount). 채널이 없으면 -1. */
+    fun buffered(): Long = channel?.takeIf { it.state() == DataChannel.State.OPEN }?.bufferedAmount() ?: -1
+
     /** 자기 스레드에서 부른다(콜백 안에서 부르지 않는다). */
     fun close() {
         channel?.let {

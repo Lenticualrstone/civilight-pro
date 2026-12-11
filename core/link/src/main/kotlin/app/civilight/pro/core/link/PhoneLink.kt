@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -15,13 +16,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import org.webrtc.PeerConnection
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -58,6 +62,13 @@ data class LinkStatus(
     val minRttMs: Long? = null,
     val maxRttMs: Long? = null,
     val pongs: Int = 0,
+    /** 파일 연결 쓰는지(아니면 연결 시험만). */
+    val filesMode: Boolean = false,
+    /** 보낸 서재 파일 수(아직 안 보냈으면 null). */
+    val sentFiles: Int? = null,
+    /** 웹이 고친 것을 저장(ack) · 거절(nak)한 수. */
+    val saved: Int = 0,
+    val refused: Int = 0,
     /** 실패 · 끊김 이유(사용자에게 보일 글). */
     val message: String? = null,
 )
@@ -69,12 +80,17 @@ data class LinkStatus(
  * `{t:"answer", peer, sdp}` → 웹이 만든 데이터 채널 `civ`가 열리면 중계를 끊고 `{t:"hello", device}`.
  * 열린 뒤에는 4초마다 `{t:"ping"}`, 15초 동안 아무것도 안 오면 끊김.
  *
- * 지금은 「연결만 해 보기」 단계라 파일은 주고받지 않는다: 웹의 `ready`에는 빈 서재(`snapEnd`)로 답하고,
- * `put` · `del`은 저장하지 않고 `nak`으로 거절한다.
+ * 파일([files], 앱이 채움)이 있으면(7절 3번 「파일 연결」):
+ * - 웹 `ready` → 서재 `{t:"file", p, b}` 여러 개 → `{t:"snapEnd"}`. 설정 파일 · 가린 프로젝트는 뺀다([LinkPaths.sendable]).
+ * - 웹 `{t:"put"|"del", s, p, b?}` → 규칙 검사([LinkPaths.refuse]) → 저장한 **뒤에** `{t:"ack", s}`, 아니면 `{t:"nak", s, why}`.
+ * - 쓰기와 서재 보내기는 온 순서대로 하나씩(같은 파일 put → del이 뒤바뀌지 않게).
+ * - 큰 내용은 48,000자씩 나눠 보내고, 나눠 온 것은 이어 붙인다(웹 link.js와 같게). 보낼 칸이 1MB 넘게 밀리면 쉰다.
+ * - 기밀 서고는 아직 없어 가린 프로젝트 쓰기는 늘 거절(`locked`).
+ * 파일이 없으면 「연결만 해 보기」: `ready`에는 빈 서재로 답하고, `put` · `del`은 저장하지 않고 `nak`(`why: "test"`).
  *
  * 모든 상태는 전용 스레드 하나(`civ-link`)에서만 바꾼다. 다 쓰면 [release].
  */
-class PhoneLink(context: Context) {
+class PhoneLink(context: Context, private val files: LinkFiles? = null) {
     private val appContext = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "civ-link").apply { isDaemon = true } }
     private val dispatcher = executor.asCoroutineDispatcher()
@@ -98,6 +114,9 @@ class PhoneLink(context: Context) {
     private var peer: WebRtcPeer? = null
     private val jobs = mutableListOf<Job>()
     private var lastRx = 0L
+    private val reassembler = Reassembler()
+    /** 쓰기 · 서재 보내기를 온 순서대로 하나씩(Mutex는 먼저 온 차례대로 넘겨준다). */
+    private val fileLock = Mutex()
     private var pingSentAt = 0L
 
     /** 연결 코드(QR 글)로 연결한다. 이미 연결 중이면 끊고 새로. */
@@ -139,7 +158,7 @@ class PhoneLink(context: Context) {
         startedAt = System.currentTimeMillis()
         this.device = device
         _log.value = emptyList()
-        _status.value = LinkStatus(LinkPhase.Relay)
+        _status.value = LinkStatus(LinkPhase.Relay, filesMode = files != null)
         val peerId = randomBytes(8).toHex()
         log("방 ${code.roomHint}… 공개 중계에 붙는 중")
 
@@ -224,6 +243,7 @@ class PhoneLink(context: Context) {
         _status.update { it.copy(phase = LinkPhase.Open, channelOpen = true, openAfterMs = after, relays = 0, message = null) }
         log("데이터 채널 열림(${"%.1f".format(after / 1000.0)}초) · 중계 끊음")
         lastRx = System.currentTimeMillis()
+        reassembler.clear()
         send(obj("t" to "hello", "device" to device))
         session {
             while (isActive) {
@@ -240,7 +260,8 @@ class PhoneLink(context: Context) {
 
     private fun received(text: String) {
         lastRx = System.currentTimeMillis()
-        val m = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        val raw = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        val m = reassembler.accept(raw) ?: return // 나눠 오는 중
         when (val t = m.str("t")) {
             "ping" -> send(obj("t" to "pong"))
             "pong" -> if (pingSentAt > 0) {
@@ -255,20 +276,88 @@ class PhoneLink(context: Context) {
                     )
                 }
             }
-            // 연결 시험: 서재는 비워서 보낸다(웹이 「불러오는 중」에 머물지 않게).
             "ready" -> {
-                send(obj("t" to "snapEnd"))
-                log("웹 ready → 빈 서재로 답함(연결 시험이라 파일은 보내지 않아요)")
+                val f = files
+                if (f != null) session { sendLibrary(f) }
+                else {
+                    // 연결 시험: 서재는 비워서 보낸다(웹이 「불러오는 중」에 머물지 않게).
+                    send(obj("t" to "snapEnd"))
+                    log("웹 ready → 빈 서재로 답함(연결 시험이라 파일은 보내지 않아요)")
+                }
             }
-            // 연결 시험: 저장하지 않고 거절. 나눠 온 것은 마지막 조각에만 답한다.
-            "put", "del" -> if (m["more"]?.let { (it as? JsonPrimitive)?.booleanOrNull } != true) {
+            "put", "del" -> {
                 val s = m["s"] as? JsonPrimitive ?: return
-                send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive("test"))))
-                log("$t ${m.str("p") ?: ""} → 거절(연결 시험 중이라 저장하지 않아요)")
+                val f = files
+                if (f != null) session { write(f, t, s, m) }
+                else {
+                    // 연결 시험: 저장하지 않고 거절.
+                    send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive("test"))))
+                    log("$t ${m.str("p") ?: ""} → 거절(연결 시험 중이라 저장하지 않아요)")
+                }
             }
             "bye" -> lost("웹에서 연결을 끊었어요")
             else -> log("받음: $t")
         }
+    }
+
+    /** 서재 보내기: 보낼 수 있는 파일 → `file` 여러 개 → `snapEnd`. */
+    private suspend fun sendLibrary(f: LinkFiles) = fileLock.withLock {
+        val (all, hidden) = withContext(Dispatchers.IO) { f.list() to f.hiddenIds() }
+        var sent = 0
+        var skipped = 0
+        for ((p, bytes) in all) {
+            if (!LinkPaths.sendable(p, hidden)) { skipped++; continue }
+            if (!sendBig(obj("t" to "file", "p" to p), Base64.getEncoder().encodeToString(bytes))) return@withLock // 채널이 닫힘
+            sent++
+        }
+        send(obj("t" to "snapEnd"))
+        _status.update { it.copy(sentFiles = sent) }
+        log("서재 보냄: 파일 ${sent}개(뺀 것 ${skipped}개 — 설정 · 가린 프로젝트, 가린 프로젝트 ${hidden.size}개)")
+    }
+
+    /** 웹이 고친 파일 하나: 규칙 검사 → 저장한 뒤 ack, 아니면 nak(why). */
+    private suspend fun write(f: LinkFiles, t: String, s: JsonPrimitive, m: JsonObject) = fileLock.withLock {
+        val p = m.str("p").orEmpty()
+        val why: String? = try {
+            val hidden = withContext(Dispatchers.IO) { f.hiddenIds() }
+            LinkPaths.refuse(p, hidden) ?: run {
+                val bytes = if (t == "del") null else m.str("b")?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+                if (t == "put" && bytes == null) "data"
+                else {
+                    withContext(Dispatchers.IO) { f.write(p, bytes) }
+                    null
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            "path"
+        } catch (e: Exception) {
+            "write"
+        }
+        if (why == null) {
+            send(JsonObject(mapOf("t" to JsonPrimitive("ack"), "s" to s)))
+            _status.update { it.copy(saved = it.saved + 1) }
+            log((if (t == "put") "저장" else "지움") + ": $p")
+        } else {
+            send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive(why))))
+            _status.update { it.copy(refused = it.refused + 1) }
+            log("거절($why): $t $p")
+        }
+    }
+
+    /** 큰 내용은 나눠 보낸다. 보낼 칸이 1MB 넘게 밀리면 20ms씩 쉰다. 채널이 없어지면 false. */
+    private suspend fun sendBig(base: JsonObject, b: String?): Boolean {
+        for (part in chunked(base, b)) {
+            while (true) {
+                val buffered = peer?.buffered() ?: -1
+                if (buffered < 0) return false
+                if (buffered <= 1 shl 20) break
+                delay(20)
+            }
+            send(part)
+        }
+        return true
     }
 
     private fun send(o: JsonObject) {
@@ -297,6 +386,7 @@ class PhoneLink(context: Context) {
         peer?.close()
         peer = null
         pingSentAt = 0
+        reassembler.clear()
     }
 
     private fun session(block: suspend CoroutineScope.() -> Unit) {
