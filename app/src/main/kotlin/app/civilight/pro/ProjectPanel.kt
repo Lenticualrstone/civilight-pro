@@ -12,6 +12,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Lock
+import app.civilight.pro.core.ui.LocalWebLinkSlots
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -237,6 +240,12 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
             PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
             Spacer(Modifier.weight(1f))
+            // QR 무선 연결 바로 가기(확정 시안 2026-12-12 결정 1) — 디버그 빌드만 채운다(릴리스는 slots가 null).
+            LocalWebLinkSlots.current?.let { slots ->
+                val link = slots.panel()
+                if (link.connected) PanelItem(Icons.Outlined.Link, "웹과 연결됨", selected = false, sub = link.browser, live = true) { nav { navigator.go(SettingsKey) } }
+                else PanelItem(Icons.Outlined.QrCodeScanner, "웹에 연결", selected = false) { nav { navigator.go(SettingsKey) } }
+            }
             PanelItem(Icons.Outlined.Settings, "설정", selected = current == SettingsKey) { nav { navigator.go(SettingsKey) } }
         }
     }
@@ -269,7 +278,16 @@ private fun PanelSquare(
 }
 
 @Composable
-private fun PanelItem(icon: ImageVector, label: String, selected: Boolean, trail: String? = null, dim: Boolean = false, onClick: () -> Unit) {
+private fun PanelItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    trail: String? = null,
+    dim: Boolean = false,
+    sub: String? = null,
+    live: Boolean = false,
+    onClick: () -> Unit,
+) {
     // 지금 항목 = 왼쪽 3dp 보라 막대 + 띠 위 옅은 면 + 보라 아이콘. 글자는 띠 글자색 그대로.
     val c = Cv.colors
     val bar = c.accentOnBand
@@ -293,13 +311,22 @@ private fun PanelItem(icon: ImageVector, label: String, selected: Boolean, trail
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, null, tint = (if (selected) c.accentOnBand else c.subtleOnBand).copy(alpha = if (dim) 0.55f else 1f), modifier = Modifier.size(22.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
-            color = c.onBand.copy(alpha = if (dim) 0.55f else 1f),
-            modifier = Modifier.weight(1f),
-        )
+        if (live) {
+            // 이어져 있음 = 남보라 점(웹 시안의 연결 칸과 같은 표식).
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(c.link))
+            }
+        } else {
+            Icon(icon, null, tint = (if (selected) c.accentOnBand else c.subtleOnBand).copy(alpha = if (dim) 0.55f else 1f), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f).padding(vertical = if (sub != null) 6.dp else 0.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
+                color = c.onBand.copy(alpha = if (dim) 0.55f else 1f),
+            )
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelMedium, color = c.onBandVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (trail != null) Text(trail, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = c.onBandVariant)
     }
 }

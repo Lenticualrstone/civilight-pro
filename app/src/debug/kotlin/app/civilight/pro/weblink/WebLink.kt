@@ -69,7 +69,12 @@ class WebLink private constructor(app: CivilightApp) {
         }
     }
 
-    fun connect(code: String) = link.connect(code, device)
+    /** 설정 › 웹에 연결: 웹 이름을 받은 뒤 확인([accept] · [decline])을 기다린다. */
+    fun connect(code: String) = link.connect(code, device, confirm = true)
+
+    fun accept() = link.accept()
+
+    fun decline() = link.decline()
 
     fun disconnect() = link.disconnect()
 

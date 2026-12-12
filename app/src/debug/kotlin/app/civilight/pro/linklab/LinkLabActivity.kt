@@ -167,6 +167,7 @@ private fun phaseLabel(s: LinkStatus): String = when (s.phase) {
     LinkPhase.Idle -> "대기"
     LinkPhase.Relay -> "공개 중계에 붙는 중"
     LinkPhase.Knocking -> "웹 응답 기다리는 중"
+    LinkPhase.Confirming -> "휴대폰 확인 기다리는 중"
     LinkPhase.Answering -> "WebRTC 연결 맺는 중"
     LinkPhase.Open -> "연결됨"
     LinkPhase.Lost -> "끊김"

@@ -5,6 +5,8 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +41,11 @@ enum class LinkPhase {
     Relay,
     /** 방에 들어와 2초마다 join을 보내며 웹의 offer를 기다리는 중. */
     Knocking,
+    /**
+     * offer를 받아 웹 이름(`device`)을 알았고, 휴대폰 사용자가 「이 브라우저와 연결할까요?」에 답하기를 기다리는 중
+     * (확정 시안 2026-12-12 결정 2). 그동안 answer(후보 모으기)는 미리 만들어 둔다. [accept] · [decline].
+     */
+    Confirming,
     /** offer를 받아 answer를 보냈고 데이터 채널이 열리기를 기다리는 중. */
     Answering,
     /** 데이터 채널 `civ` 열림 — ping/pong이 도는 중. */
@@ -135,9 +142,19 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
     /** 기밀 서고를 보내는 사이에 잠그라는 말이 왔다(화면 꺼짐 등) — 다 보낸 뒤 바로 닫는다. */
     private var vaultAbort = false
 
-    /** 연결 코드(QR 글)로 연결한다. 이미 연결 중이면 끊고 새로. */
-    fun connect(codeText: String, device: String) {
+    /** 「이 브라우저와 연결할까요?」에 답하기를 기다리는지(offer를 받은 뒤 answer를 보내지 않고 멈춘다). */
+    private var confirmFirst = false
+    /** 확인을 기다리는 동안 미리 만들어 둔 answer. */
+    private var pendingAnswer: Deferred<String?>? = null
+    private var pendingPeerId: String? = null
+
+    /**
+     * 연결 코드(QR 글)로 연결한다. 이미 연결 중이면 끊고 새로.
+     * [confirm]이면 웹 offer가 온 뒤 [LinkPhase.Confirming]에서 멈추고 [accept] · [decline]을 기다린다.
+     */
+    fun connect(codeText: String, device: String, confirm: Boolean = false) {
         scope.launch {
+            confirmFirst = confirm
             teardown()
             val code = LinkCode.parse(codeText)
             if (code == null) {
@@ -145,6 +162,42 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
                 return@launch
             }
             start(code, device)
+        }
+    }
+
+    /** 「연결」: 미리 만들어 둔 answer를 웹에 보낸다. */
+    fun accept() {
+        scope.launch {
+            val a = pendingAnswer ?: return@launch
+            val peerId = pendingPeerId ?: return@launch
+            if (_status.value.phase != LinkPhase.Confirming) return@launch
+            pendingAnswer = null
+            val g = gen
+            _status.update { it.copy(phase = LinkPhase.Answering) }
+            log("연결 확인함")
+            session {
+                val answer = a.await() ?: return@session
+                if (g != gen) return@session
+                relay?.send(obj("t" to "answer", "peer" to peerId, "sdp" to answer))
+                log("answer 보냄 · 내 후보: " + candidateSummary(answer))
+            }
+            // 확인한 뒤 30초 안에 채널이 안 열리면 실패.
+            session {
+                delay(30_000)
+                if (g == gen && !_status.value.channelOpen) fail("연결하지 못했어요. 같은 와이파이에서 다시 시도해 주세요.")
+            }
+        }
+    }
+
+    /** 「취소」: 웹에 `decline`을 보내고 그만둔다(웹은 새 QR을 띄운다). */
+    fun decline() {
+        scope.launch {
+            val peerId = pendingPeerId
+            if (peerId != null) relay?.send(obj("t" to "decline", "peer" to peerId))
+            delay(300)
+            teardown()
+            _status.update { it.copy(phase = LinkPhase.Idle, message = null) }
+            log("연결 취소(휴대폰)")
         }
     }
 
@@ -228,7 +281,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         // 50초가 지나도 채널이 안 열리면 실패(웹은 20초 만에 포기하고 새 코드를 띄운다).
         session {
             delay(50_000)
-            if (!_status.value.channelOpen) fail("연결하지 못했어요. 같은 와이파이에서 다시 시도해 주세요.")
+            if (!_status.value.channelOpen && _status.value.phase != LinkPhase.Confirming && pendingAnswer == null)
+                fail("연결하지 못했어요. 같은 와이파이에서 다시 시도해 주세요.")
         }
     }
 
@@ -238,9 +292,26 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         log("offer 받음 · 웹 후보: " + candidateSummary(sdp))
         networkDiag(appContext).forEach(::log)
         val browser = m.str("device")?.trim()?.take(40)?.takeIf { it.isNotEmpty() }
-        _status.update { it.copy(phase = LinkPhase.Answering, browser = browser) }
         val p = WebRtcPeer(appContext, PeerEvents(g))
         peer = p
+        if (confirmFirst) {
+            // 확인 창을 띄우는 동안 answer(후보 모으기)를 미리 만든다. 보내는 것은 [accept] 뒤.
+            _status.update { it.copy(phase = LinkPhase.Confirming, browser = browser) }
+            pendingPeerId = peerId
+            pendingAnswer = scope.async {
+                try {
+                    p.answer(sdp)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (g == gen) fail(e.message ?: "answer를 만들지 못했어요")
+                    null
+                }
+            }.also { jobs += it }
+            log("확인 기다림 · 웹: ${browser ?: "이름 없음"}")
+            return
+        }
+        _status.update { it.copy(phase = LinkPhase.Answering, browser = browser) }
         session {
             val answer = try {
                 p.answer(sdp)
@@ -467,6 +538,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         reassembler.clear()
         vaultIds = null
         vaultAbort = false
+        pendingAnswer = null
+        pendingPeerId = null
     }
 
     private fun session(block: suspend CoroutineScope.() -> Unit) {
