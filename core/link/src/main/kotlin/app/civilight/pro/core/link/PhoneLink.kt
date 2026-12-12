@@ -1,6 +1,7 @@
 package app.civilight.pro.core.link
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -196,6 +197,7 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         if (m.str("t") != "offer" || m.str("to") != peerId || peer != null) return
         val sdp = m.str("sdp") ?: return
         log("offer 받음 · 웹 후보: " + candidateSummary(sdp))
+        networkDiag(appContext).forEach(::log)
         _status.update { it.copy(phase = LinkPhase.Answering) }
         val p = WebRtcPeer(appContext, PeerEvents(g))
         peer = p
@@ -222,6 +224,7 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
 
         override fun onChannel(open: Boolean) = post { if (open) opened() else lost("데이터 채널이 닫혔어요") }
         override fun onMessage(text: String) = post { received(text) }
+        override fun onDiag(line: String) = post { log(line) }
         override fun onRoute(local: String, remote: String) = post {
             _status.update { it.copy(route = "$local ↔ $remote") }
             log("경로: 내 쪽 $local ↔ 웹 쪽 $remote")
@@ -394,12 +397,14 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
     }
 
     private fun log(line: String) {
+        Log.i(TAG, line) // 진단: adb logcat -s CivLink
         val t = (System.currentTimeMillis() - startedAt) / 1000.0
         _log.update { (listOf("+${"%.2f".format(t)}초  $line") + it).take(200) }
     }
 
     companion object {
         private const val ME = "phone"
+        private const val TAG = "CivLink"
         const val HEARTBEAT_MS = 4_000L
         const val LOST_MS = 15_000L
     }

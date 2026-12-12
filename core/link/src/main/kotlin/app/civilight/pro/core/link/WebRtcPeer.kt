@@ -7,6 +7,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.CandidatePairChangeEvent
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
+import org.webrtc.IceCandidateErrorEvent
+import org.webrtc.Logging
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
@@ -26,6 +28,9 @@ internal object WebRtcEngine {
             PeerConnectionFactory.initialize(
                 PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions(),
             )
+            // 진단(폴드8에서 후보 0개, 2026-12-12): 네이티브 로그를 Logcat으로(태그는 네이티브 쪽 이름 그대로).
+            // 「Machine has no networks」 · 망 목록 · 포트 만들기 실패가 여기 찍힌다.
+            Logging.enableLogToDebugOutput(Logging.Severity.LS_INFO)
             PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
         }
     }
@@ -45,7 +50,12 @@ internal class WebRtcPeer(
         fun onMessage(text: String)
         fun onConnection(state: PeerConnection.PeerConnectionState)
         fun onRoute(local: String, remote: String)
+        /** 진단 한 줄(ICE 모으기 상태 · 후보 · 후보 오류 등). */
+        fun onDiag(line: String)
     }
+
+    private val createdAt = System.currentTimeMillis()
+    private fun since() = "+${System.currentTimeMillis() - createdAt}ms"
 
     private val gathered = CompletableDeferred<Unit>()
     private var channel: DataChannel? = null
@@ -56,6 +66,7 @@ internal class WebRtcPeer(
         },
         object : PeerConnection.Observer {
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+                events.onDiag("ICE 모으기 ${state.name.lowercase()} (${since()})")
                 if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
             }
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) = events.onConnection(newState)
@@ -80,11 +91,17 @@ internal class WebRtcPeer(
                     }
                 })
             }
-            override fun onSignalingChange(state: PeerConnection.SignalingState) {}
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {}
+            override fun onSignalingChange(state: PeerConnection.SignalingState) =
+                events.onDiag("신호 상태 ${state.name.lowercase()} (${since()})")
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) =
+                events.onDiag("ICE 연결 ${state.name.lowercase()} (${since()})")
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceCandidate(candidate: IceCandidate) {}
-            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
+            override fun onIceCandidate(candidate: IceCandidate) =
+                events.onDiag("내 후보 ${candidate.describe()} (${since()})")
+            override fun onIceCandidateError(event: IceCandidateErrorEvent) =
+                events.onDiag("후보 오류 ${event.address}:${event.port} ${event.errorCode} ${event.errorText} url=${event.url} (${since()})")
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) =
+                events.onDiag("후보 빠짐 ${candidates.size}개 (${since()})")
             override fun onAddStream(stream: MediaStream) {}
             override fun onRemoveStream(stream: MediaStream) {}
             override fun onRenegotiationNeeded() {}
@@ -148,6 +165,13 @@ internal class WebRtcPeer(
         const val STUN = "stun:stun.l.google.com:19302"
         const val CHANNEL = "civ"
     }
+}
+
+/** 진단용: `typ 종류 규약 주소:포트 망=…`. 디버그 기록 · Logcat에만 남는다. */
+private fun IceCandidate.describe(): String {
+    val p = sdp.removePrefix("a=").split(' ')
+    return "typ ${candidateType()} ${p.getOrNull(2) ?: "?"} ${p.getOrNull(4) ?: "?"}:${p.getOrNull(5) ?: "?"} 망=${adapterType?.name?.lowercase() ?: "?"}" +
+        (serverUrl?.takeIf { it.isNotEmpty() }?.let { " 서버=$it" } ?: "")
 }
 
 /** SDP 후보 줄 `candidate:… typ host …`에서 종류(host · srflx · relay …)만. */

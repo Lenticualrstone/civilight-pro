@@ -15,7 +15,7 @@
 | `FolderLinkFiles(filesDir, hidden)` | 저장 폴더를 그대로 쓰는 구현. `projects/` · `notes/` · `themes/`만, 점으로 시작하는 임시 파일은 뺌, 쓸 때 실제 경로가 폴더 안인지 한 번 더 |
 | `LinkPaths` | 순수 규칙: `isSafe`(`..` · `.` · 절대 경로 · 빈 칸 · `\` · 널 거절) · `phoneOnly`(`settings.json` · `web-link/`) · `inHidden`(`projects/<id>/`) · `sendable` · `refuse`(→ `path` · `locked`) |
 | `PhoneLink.status: StateFlow<LinkStatus>` | 단계(`LinkPhase`) · 붙은 중계 수 · 데이터 채널 열림 · 경로 · ping/pong 왕복 시간 |
-| `PhoneLink.log: StateFlow<List<String>>` | 개발 화면용 기록(비밀 · SDP 원문 · IP 주소는 남기지 않음) |
+| `PhoneLink.log: StateFlow<List<String>>` | 개발 화면용 기록. Logcat 태그 `CivLink`에도 같은 줄. 비밀 · SDP 원문은 남기지 않는다. 진단 줄(내 후보 · 후보 오류 · 이 기기 망 목록)에는 주소가 들어간다 — 디버그 빌드 전용 |
 | `LinkCode.parse(글)` | QR 글 검사. 방 12바이트 · 비밀 16바이트가 아니면 null |
 
 ## 안쪽(internal)
@@ -57,6 +57,13 @@
 ```
 adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity --es code 'CVL1.…' --ez auto true
 ```
+
+## 진단(2026-12-12, 폴드8에서 ICE 후보 0개)
+
+- WebRTC 네이티브 로그를 Logcat으로(`Logging.enableLogToDebugOutput(LS_INFO)`, 팩토리를 만들 때).
+- ICE 모으기 상태 · 신호 상태 · ICE 연결 상태 · 내 후보(`onIceCandidate`) · 후보 오류(`onIceCandidateError`: 주소 · 포트 · 코드 · 글 · url) · 후보 빠짐을 기록 · Logcat(`CivLink`)에. 시간은 PeerConnection을 만든 때부터.
+- offer를 받을 때 Java 쪽이 보는 망(`NetworkInterface` · ConnectivityManager LinkProperties)을 한 줄씩 — 둘 다 망이 보이는데 후보가 0개면 시점 문제, Java도 비면 OS가 망 찾기를 막는 쪽.
+- 보기: `adb logcat -s CivLink` · 네이티브 줄은 `adb logcat | grep -iE 'network|port|candidate|ifaddrs'`.
 
 ## 테스트
 
