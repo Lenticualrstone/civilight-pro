@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그(개발용) 빌드만: 홈 화면에서 정식 앱 「Civilight Pro」와 헷갈리지 않게 이름을 따로 둔다(사용자 요청 2026-12-12). -->
+<resources>
+    <string name="app_name">Civilight 시험</string>
+</resources>

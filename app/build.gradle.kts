@@ -42,6 +42,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // WebRTC 네이티브 라이브러리는 ABI마다 7–16MB — 정식은 64비트 ARM만(폴드8 등 요즘 휴대폰). 디버그는 에뮬레이터용으로 다 둔다.
+            ndk { abiFilters += "arm64-v8a" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
@@ -62,6 +64,12 @@ dependencies {
     implementation(project(":core:brand"))
     // 화면 전환 · 스플래시 · 뒤 배경(앱 껍데기)과 연출 확인 화면(app/src/debug)이 쓴다.
     implementation(project(":core:effects"))
+    // QR 무선 연결(설정 › 웹에 연결 · 앱 패널 바로 가기). 0.5.0.0부터 정식 빌드에도(사용자 지시 2026-12-12 「프리릴리즈」).
+    // core:link 매니페스트가 인터넷 권한을 더한다.
+    implementation(project(":core:link"))
+    // QR 찍기: 구글 코드 스캐너(카메라 권한 없음). 오픈소스가 아니고(ML Kit 약관) 사용 지표를 구글로 보낸다 —
+    // 다른 입구가 없어 정식에도 넣는다(2026-12-12, 릴리스 노트에 밝힘). 조사: artifact research/qr-scanner-and-link-service.md
+    implementation(libs.play.services.code.scanner)
     listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
         implementation(project(":feature:$it:impl"))
     }

@@ -1,0 +1,58 @@
+# 웹 시험판(QR 무선 연결)을 GitHub Pages로 배포한다. 손으로만 실행(Actions › 웹 배포 › Run workflow).
+# 주소: https://lenticualrstone.github.io/civilight-pro/
+# 웹 코드는 main이 아니라 브랜치 claude/qr-wireless-web에 있다(웹 이식은 main에서 되돌렸고, 웹은 QR 연결 전용으로만 잇는다).
+# Pages 배포는 main에서만 허용되므로 이 파일은 main에 두고, 빌드할 때 그 브랜치를 받아 온다.
+# 공식 안내(사용자 워크플로로 Pages 배포): https://docs.github.com/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
+name: 웹 배포 (Pages)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 웹 코드 브랜치
+        default: claude/qr-wireless-web
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포는 한 번에 하나만. 돌고 있는 배포는 끊지 않는다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: 웹 빌드(배포용)
+        run: ./gradlew :web:wasmJsBrowserDistribution
+      - name: 스크립트 꼬리표를 커밋 번호로(브라우저 캐시 무력화)
+        run: |
+          v=$(git rev-parse --short HEAD)
+          sed -i "s/?v=dev/?v=$v/g" web/build/dist/wasmJs/productionExecutable/index.html
+          grep -n "?v=" web/build/dist/wasmJs/productionExecutable/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/build/dist/wasmJs/productionExecutable
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

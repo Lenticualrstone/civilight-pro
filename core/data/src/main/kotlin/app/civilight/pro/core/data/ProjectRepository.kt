@@ -23,6 +23,8 @@ import java.io.IOException
 class ProjectRepository internal constructor(
     private val context: Context,
     private val scope: CoroutineScope,
+    /** QR 무선 연결: 웹에서 고치는 동안 휴대폰은 읽기만. */
+    internal val webEdit: WebEditLock = WebEditLock(),
 ) {
     private val root = File(context.filesDir, "projects").apply { mkdirs() }
     private val _projects = MutableStateFlow<List<ProjectMeta>>(emptyList())
@@ -60,6 +62,18 @@ class ProjectRepository internal constructor(
         _loaded.value = true
     }
 
+    /**
+     * 웹이 고친 파일을 다시 읽는다(QR 무선 연결, [WebEditLock]): 서재 목록과 이미 연 저장소 모두.
+     * 디스크 쓰기와 같은 줄([Io])에서 차례로 하므로 그 전에 맡긴 저장이 먼저 끝난다.
+     */
+    internal fun reread() {
+        scope.launch(Io) { reload() }
+        val open = synchronized(stores) { stores.values.toList() }
+        open.forEach { it.reread() }
+    }
+
+    private fun checkUnlocked() { if (webEdit.locked) throw WebEditLockedException() }
+
     internal fun onMetaChanged(meta: ProjectMeta) {
         // 조사 노트 저장소는 프로젝트가 아니다 — 서재 목록에 넣지 않는다.
         if (meta.id == NOTES_ID) return
@@ -67,8 +81,9 @@ class ProjectRepository internal constructor(
             .sortedByDescending { maxOf(it.openedAt, it.updatedAt) }
     }
 
-    /** 새 프로젝트: 빈 1장을 하나 넣어 바로 쓸 수 있게 한다. */
+    /** 새 프로젝트: 빈 1장을 하나 넣어 바로 쓸 수 있게 한다. 웹에서 고치는 중이면 [WebEditLockedException]. */
     suspend fun create(title: String, logline: String = ""): ProjectMeta = withContext(Io) {
+        checkUnlocked()
         val now = System.currentTimeMillis()
         val id = Ids.project()
         val folder = ProjectFolder(File(root, id))
@@ -129,16 +144,18 @@ class ProjectRepository internal constructor(
         open(projectId).updateMeta { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline?.trim() ?: it.logline) }
     }
 
-    /** 영구 삭제. 화면에서는 보관을 먼저 권한다. */
+    /** 영구 삭제. 화면에서는 보관을 먼저 권한다. 웹에서 고치는 중이면 [WebEditLockedException]. */
     suspend fun delete(projectId: String) = withContext(Io) {
         require(Ids.isSafe(projectId))
+        checkUnlocked()
         synchronized(stores) { stores.remove(projectId) }
         File(root, projectId).deleteRecursively()
         _projects.value = _projects.value.filter { it.id != projectId }
     }
 
-    /** `.cvlt` 파일 가져오기. 같은 id가 이미 있으면 새 id로 복사본을 만든다. */
+    /** `.cvlt` 파일 가져오기. 같은 id가 이미 있으면 새 id로 복사본을 만든다. 웹에서 고치는 중이면 [WebEditLockedException]. */
     suspend fun importCvlt(uri: Uri): ProjectMeta = withContext(Io) {
+        checkUnlocked()
         val tmp = File(context.cacheDir, "import_${System.nanoTime()}")
         val input = context.contentResolver.openInputStream(uri) ?: throw IOException("파일을 열 수 없어요")
         val unpacked = input.use { CvltArchive.unpack(it, tmp) }
@@ -176,7 +193,7 @@ class ProjectRepository internal constructor(
      * 돌려주는 것: 새 문서 id(보내지 못하면 null).
      */
     suspend fun sendNote(noteId: String, projectId: String, kind: String): String? = withContext(Io) {
-        if (projectId == NOTES_ID || isReadOnly(projectId)) return@withContext null
+        if (projectId == NOTES_ID || isReadOnly(projectId) || webEdit.locked) return@withContext null
         val notes = open(NOTES_ID)
         notes.awaitLoaded()
         val memo = notes.page(noteId) ?: return@withContext null

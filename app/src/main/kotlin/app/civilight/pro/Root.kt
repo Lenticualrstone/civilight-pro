@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.ui.HiddenSession
 import app.civilight.pro.core.ui.LocalHiddenSession
+import app.civilight.pro.core.ui.LocalWebLinkSlots
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.ui.OverlayBackdropHost
@@ -59,6 +60,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
@@ -230,7 +233,7 @@ fun CivilightRoot(
 
             val session = remember { HiddenSession() }
             // 주사율 설정(평소 무대 · 전환)은 모든 연출이 LocalEffectsPacing으로 읽는다.
-            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing) {
+            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing, LocalWebLinkSlots provides WebLinkHooks.slots) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -248,7 +251,17 @@ fun CivilightRoot(
                     // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
                     val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
                     var fading by rememberSaveable { mutableStateOf(false) }
-                    if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy.value = it }) { AppShell(stack, navigator, liquid) } }
+                    // QR 무선 연결: 웹에서 고치는 동안 휴대폰은 읽기만. 잠금이 걸리거나 풀릴 때 화면을 한 번 내렸다(쓰던 글 마저 저장)
+                    // 잠금을 옮기고([WebEditLock.settle]) 새로 그린다 — 화면들이 읽기 전용 여부를 처음 그릴 때 읽으므로.
+                    val webWanted by container.webEdit.wanted.collectAsState()
+                    val webActive by container.webEdit.active.collectAsState()
+                    val webSettled = webWanted == webActive
+                    if (!webSettled) LaunchedEffect(webWanted) { withFrameNanos { }; container.webEdit.settle() }
+                    if ((introDone || fading) && webSettled) key(webActive != null) {
+                        OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy.value = it }) { AppShell(stack, navigator, liquid) } }
+                    }
+                    // 「웹에서 고치는 중」 안내(디버그 빌드만, 릴리스는 빈 함수).
+                    if (introDone && webSettled) WebLinkHooks.Notice()
                     if (!introDone) {
                         if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
                         else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())

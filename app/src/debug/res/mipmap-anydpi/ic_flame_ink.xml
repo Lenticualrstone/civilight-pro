@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 개발용 빌드만: 정식 아이콘과 헷갈리지 않게 회색 설계도(사용자 요청 2026-12-12). 정식은 core:brand 같은 이름. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_debug_blueprint_bg" />
+    <foreground android:drawable="@drawable/ic_flame_ink_debug_fg" />
+    <monochrome android:drawable="@drawable/ic_flame_ink_mono" />
+</adaptive-icon>
