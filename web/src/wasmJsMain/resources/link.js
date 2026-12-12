@@ -172,6 +172,20 @@
     return ch;
   }
 
+  /** 휴대폰 확인 창에 보일 이 브라우저 이름 — 브라우저 · OS만(예: 「Chrome · macOS」). 사용자 정보는 넣지 않는다. */
+  function browserName() {
+    const ua = navigator.userAgent || '';
+    const brands = (navigator.userAgentData && navigator.userAgentData.brands || []).map((b) => b.brand);
+    const b = /Edg\//.test(ua) ? 'Edge' : brands.includes('Whale') || /Whale\//.test(ua) ? 'Whale'
+      : /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Firefox\//.test(ua) ? 'Firefox'
+      : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '웹 브라우저';
+    const p = (navigator.userAgentData && navigator.userAgentData.platform) || '';
+    const os = /mac/i.test(p) || /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /win/i.test(p) || /Windows/.test(ua) ? 'Windows'
+      : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /cros/i.test(p) || /CrOS/.test(ua) ? 'ChromeOS'
+      : /linux/i.test(p) || /Linux/.test(ua) ? 'Linux' : '';
+    return os ? b + ' · ' + os : b;
+  }
+
   // ───────── 웹(QR을 띄우는 쪽) ─────────
   function host(events) {
     let stopped = false, rotate, relay, pc;
@@ -189,16 +203,23 @@
           pc = new RTCPeerConnection({ iceServers: ICE });
           const dc = pc.createDataChannel('civ', { ordered: true });
           const mine = pc;
-          // 20초 안에 채널이 안 열리거나 연결이 실패하면 새 코드로(다른 망에서 STUN만으로 안 붙는 경우 등).
-          const giveUp = setTimeout(() => { if (pc === mine && dc.readyState !== 'open') { events.state('connect-failed'); start(); } }, 20000);
+          // 휴대폰은 offer의 device(이 브라우저 이름)를 보고 「이 브라우저와 연결할까요?」를 물은 뒤 answer를 보낸다
+          // (확정 시안 2026-12-12 결정 2). 그래서 answer는 60초까지 기다리고, answer가 온 뒤 20초 안에 채널이 안 열리거나
+          // 연결이 실패하면 새 코드로(다른 망에서 STUN만으로 안 붙는 경우 등).
+          let giveUp = setTimeout(() => { if (pc === mine && !pc.currentRemoteDescription) { events.state('connect-failed'); start(); } }, 60000);
+          mine.armGiveUp = () => {
+            clearTimeout(giveUp);
+            giveUp = setTimeout(() => { if (pc === mine && dc.readyState !== 'open') { events.state('connect-failed'); start(); } }, 20000);
+          };
           pc.addEventListener('connectionstatechange', () => {
             if (pc === mine && pc.connectionState === 'failed' && dc.readyState !== 'open') { clearTimeout(giveUp); events.state('connect-failed'); start(); }
           });
           dc.onopen = () => { clearTimeout(giveUp); relay.close(); events.open(pc, dc, m.device || '휴대폰'); };
           await pc.setLocalDescription(await pc.createOffer());
           await gathered(pc);
-          relay.send({ t: 'offer', to: joined, sdp: pc.localDescription.sdp });
+          relay.send({ t: 'offer', to: joined, sdp: pc.localDescription.sdp, device: browserName() });
         } else if (m.t === 'answer' && joined && m.peer === joined && pc && !pc.currentRemoteDescription) {
+          if (pc.armGiveUp) pc.armGiveUp();
           await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
         } else if (m.t === 'decline' && m.peer === joined) {
           events.state('declined'); start();
