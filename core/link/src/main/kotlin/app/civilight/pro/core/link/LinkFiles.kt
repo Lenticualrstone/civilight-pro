@@ -11,7 +11,7 @@ interface LinkFiles {
     /** 웹에 보낼 수 있는 후보 전부(경로 → 내용). 거르기는 [LinkPaths.sendable]로 PhoneLink가 한 번 더 한다. */
     fun list(): Map<String, ByteArray>
 
-    /** 가린 프로젝트 id(기밀 서고). 이 프로젝트 폴더는 보내지 않고, 쓰기는 거절한다. */
+    /** 가린 프로젝트 id(기밀 서고). 이 프로젝트 폴더는 보내지 않고, 쓰기는 거절한다 — 휴대폰에서 「웹에서도 열기」 한 동안만 빼고. */
     fun hiddenIds(): Set<String>
 
     /**
@@ -39,10 +39,17 @@ object LinkPaths {
 
     fun sendable(path: String, hidden: Set<String>): Boolean = isSafe(path) && !phoneOnly(path) && !inHidden(path, hidden)
 
-    /** 웹의 put · del을 거절할 이유(`nak`의 `why`). null이면 받아도 된다. 기밀 서고는 아직 없어 가린 프로젝트는 늘 잠김. */
-    fun refuse(path: String, hidden: Set<String>): String? = when {
+    /** 기밀 서고를 열 때 보낼 파일(`{t:"file", p, b, v:1}`): 가린 프로젝트 폴더 아래만. */
+    fun vaultSendable(path: String, hidden: Set<String>): Boolean = isSafe(path) && !phoneOnly(path) && inHidden(path, hidden)
+
+    /**
+     * 웹의 put · del을 거절할 이유(`nak`의 `why`). null이면 받아도 된다.
+     * 가린 프로젝트는 기밀 서고가 열려 있을 때([vaultOpen])만 받는다. `settings.json`은 늘 거절.
+     */
+    fun refuse(path: String, hidden: Set<String>, vaultOpen: Boolean = false): String? = when {
         !isSafe(path) -> "path"
-        phoneOnly(path) || inHidden(path, hidden) -> "locked"
+        phoneOnly(path) -> "locked"
+        inHidden(path, hidden) && !vaultOpen -> "locked"
         else -> null
     }
 }

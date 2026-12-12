@@ -10,10 +10,10 @@
 
 | 이름 | 하는 일 |
 | --- | --- |
-| `PhoneLink(context, files = null)` | 휴대폰 쪽 연결. `connect(코드 글, 기기 이름)` · `disconnect()` · `release()`. `files`가 없으면 연결 시험만 |
+| `PhoneLink(context, files = null)` | 휴대폰 쪽 연결. `connect(코드 글, 기기 이름)` · `disconnect()` · `release()` · `openVault()` · `closeVault(이유)`(기밀 서고, 7절 5번). `files`가 없으면 연결 시험만 |
 | `LinkFiles` | 앱이 채우는 파일 창구: `list()` · `hiddenIds()` · `write(경로, 바이트?)`(null = 지움, 원자적, 실패하면 던짐) |
 | `FolderLinkFiles(filesDir, hidden)` | 저장 폴더를 그대로 쓰는 구현. `projects/` · `notes/` · `themes/`만, 점으로 시작하는 임시 파일은 뺌, 쓸 때 실제 경로가 폴더 안인지 한 번 더 |
-| `LinkPaths` | 순수 규칙: `isSafe`(`..` · `.` · 절대 경로 · 빈 칸 · `\` · 널 거절) · `phoneOnly`(`settings.json` · `web-link/`) · `inHidden`(`projects/<id>/`) · `sendable` · `refuse`(→ `path` · `locked`) |
+| `LinkPaths` | 순수 규칙: `isSafe`(`..` · `.` · 절대 경로 · 빈 칸 · `\` · 널 거절) · `phoneOnly`(`settings.json` · `web-link/`) · `inHidden`(`projects/<id>/`) · `sendable` · `vaultSendable`(가린 프로젝트 폴더만) · `refuse(경로, 가린 id, vaultOpen)`(→ `path` · `locked`) |
 | `PhoneLink.status: StateFlow<LinkStatus>` | 단계(`LinkPhase`) · 붙은 중계 수 · 데이터 채널 열림 · 경로 · ping/pong 왕복 시간 |
 | `PhoneLink.log: StateFlow<List<String>>` | 개발 화면용 기록. Logcat 태그 `CivLink`에도 같은 줄. 비밀 · SDP 원문은 남기지 않는다. 진단 줄(내 후보 · 후보 오류 · 이 기기 망 목록)에는 주소가 들어간다 — 디버그 빌드 전용 |
 | `LinkCode.parse(글)` | QR 글 검사. 방 12바이트 · 비밀 16바이트가 아니면 null |
@@ -37,8 +37,9 @@
 3. 채널 `civ`가 열리면 중계를 끊고 `{t:"hello", device}`. 50초 안에 안 열리면 실패.
 4. 파일이 있으면(`files`):
    - 웹 `ready` → `{t:"file", p, b}` 여러 개 → `{t:"snapEnd"}`. `settings.json` · `web-link/` · 가린 프로젝트 폴더는 뺀다.
-   - 웹 `{t:"put"|"del", s, p, b?}` → `LinkPaths.refuse` → 저장한 **뒤에** `{t:"ack", s}`, 아니면 `{t:"nak", s, why}`. `why`: `path`(나쁜 경로 · 받지 않는 폴더) · `locked`(휴대폰 전용 · 가린 프로젝트 — 기밀 서고가 아직 없어 늘 잠김) · `data`(내용이 base64가 아님) · `write`(저장 실패).
+   - 웹 `{t:"put"|"del", s, p, b?}` → `LinkPaths.refuse` → 저장한 **뒤에** `{t:"ack", s}`, 아니면 `{t:"nak", s, why}`. `why`: `path`(나쁜 경로 · 받지 않는 폴더) · `locked`(휴대폰 전용 · 기밀 서고가 잠긴 동안의 가린 프로젝트) · `data`(내용이 base64가 아님) · `write`(저장 실패).
    - 쓰기와 서재 보내기는 `Mutex` 하나로 온 순서대로 하나씩(같은 파일 put → del이 뒤바뀌지 않게). 보낼 칸(`bufferedAmount`)이 1MB 넘게 밀리면 20ms씩 쉰다.
+   - 기밀 서고(7절 5번, 웹 link.js · phone-sim과 같게): 휴대폰에서 인증 → `openVault()` → `{t:"vaultOpen", ids}` → 가린 프로젝트 파일 `{t:"file", p, b, v:1}` … → `{t:"vaultEnd"}`. 다 보낸 뒤부터 가린 프로젝트의 put · del을 받는다. 다시 잠그기 = `{t:"vaultClose"}`: 휴대폰의 `closeVault`(화면 꺼짐 · 「잠그기」), 웹의 `{t:"vaultLock"}`(웹이 5분 입력이 없으면 스스로 보냄), 끊김(보내지 않고 잠김). 보내는 중에 잠그라는 말이 오면 다 보낸 뒤 바로 닫는다.
 5. 파일이 없으면 연결 시험: `ready`에는 빈 서재, `put` · `del`은 `{t:"nak", s, why:"test"}`.
 
 ## 권한

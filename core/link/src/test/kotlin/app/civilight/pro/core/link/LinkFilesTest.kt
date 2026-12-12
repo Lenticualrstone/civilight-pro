@@ -51,6 +51,19 @@ class LinkFilesTest {
         assertNull(LinkPaths.refuse("projects/p1/pages/p.json", hidden))
     }
 
+    /** 기밀 서고(7절 5번): 휴대폰에서 연 동안만 가린 프로젝트를 보내고 받는다. 설정 파일은 늘 거절. */
+    @Test fun vaultOpensOnlyHiddenProjects() {
+        val hidden = setOf("abc")
+        assertTrue(LinkPaths.vaultSendable("projects/abc/pages/p.json", hidden))
+        assertFalse(LinkPaths.vaultSendable("projects/abcd/pages/p.json", hidden), "앞부분만 같은 id는 서고가 아니다")
+        assertFalse(LinkPaths.vaultSendable("notes/pages/note/n.json", hidden))
+        assertFalse(LinkPaths.vaultSendable("settings.json", hidden))
+        assertNull(LinkPaths.refuse("projects/abc/pages/p.json", hidden, vaultOpen = true))
+        assertEquals("locked", LinkPaths.refuse("projects/abc/pages/p.json", hidden, vaultOpen = false))
+        assertEquals("locked", LinkPaths.refuse("settings.json", hidden, vaultOpen = true))
+        assertEquals("path", LinkPaths.refuse("projects/abc/../x", hidden, vaultOpen = true))
+    }
+
     @Test fun listsOnlyAppFoldersWithoutTempFiles() {
         val root = tmp.root
         fun put(p: String, s: String) = File(root, p).apply { parentFile.mkdirs(); writeText(s) }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -77,6 +78,10 @@ data class LinkStatus(
      * 보내게 되면 확인 · 연결됨 화면에 그대로 쓴다(§6에 아직 없는 칸, 질문으로 남김).
      */
     val browser: String? = null,
+    /** 기밀 서고를 웹에도 열어 두었는지(`vaultOpen` … `vaultEnd`를 다 보낸 뒤 true, `vaultClose` · 끊김에 false). */
+    val vaultOpen: Boolean = false,
+    /** 기밀 서고를 여는 중(파일을 보내는 중). */
+    val vaultSending: Boolean = false,
 )
 
 /**
@@ -125,6 +130,10 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
     /** 쓰기 · 서재 보내기를 온 순서대로 하나씩(Mutex는 먼저 온 차례대로 넘겨준다). */
     private val fileLock = Mutex()
     private var pingSentAt = 0L
+    /** 웹에 열어 둔 기밀 서고(가린 프로젝트 id). null = 잠김. civ-link 스레드에서만 바꾼다. */
+    private var vaultIds: Set<String>? = null
+    /** 기밀 서고를 보내는 사이에 잠그라는 말이 왔다(화면 꺼짐 등) — 다 보낸 뒤 바로 닫는다. */
+    private var vaultAbort = false
 
     /** 연결 코드(QR 글)로 연결한다. 이미 연결 중이면 끊고 새로. */
     fun connect(codeText: String, device: String) {
@@ -147,9 +156,31 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
                 delay(100)
             }
             teardown()
-            _status.update { it.copy(phase = LinkPhase.Idle, channelOpen = false, message = "끊었어요") }
+            _status.update { it.copy(phase = LinkPhase.Idle, channelOpen = false, vaultOpen = false, vaultSending = false, message = "끊었어요") }
             log("연결 끊음(휴대폰)")
         }
+    }
+
+    /**
+     * 기밀 서고를 웹에도 연다(휴대폰에서 인증한 뒤 부른다). `{t:"vaultOpen", ids}` → 가린 프로젝트 파일 `{t:"file", p, b, v:1}` …
+     * → `{t:"vaultEnd"}`. 그 뒤로 가린 프로젝트의 put · del을 받는다. 채널이 없거나 파일 연결이 아니면 아무것도 하지 않는다.
+     */
+    fun openVault() {
+        scope.launch {
+            val f = files ?: return@launch
+            if (!_status.value.channelOpen || vaultIds != null || _status.value.vaultSending) return@launch
+            vaultAbort = false
+            _status.update { it.copy(vaultSending = true) }
+            session { sendVault(f) }
+        }
+    }
+
+    /**
+     * 기밀 서고를 다시 잠근다: `{t:"vaultClose"}`를 보내고 가린 프로젝트 쓰기를 거절한다. 열려 있지 않으면 아무것도 하지 않는다.
+     * [why]는 기록용(「휴대폰 화면 잠금」 · 「웹에서 잠금」 등).
+     */
+    fun closeVault(why: String) {
+        scope.launch { lockVault(why) }
     }
 
     /** 화면을 닫을 때. 이 뒤로는 쓰지 않는다. */
@@ -309,6 +340,7 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
                     log("$t ${m.str("p") ?: ""} → 거절(연결 시험 중이라 저장하지 않아요)")
                 }
             }
+            "vaultLock" -> lockVault("웹에서 잠금")
             "bye" -> lost("웹에서 연결을 끊었어요")
             else -> log("받음: $t")
         }
@@ -329,12 +361,42 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         log("서재 보냄: 파일 ${sent}개(뺀 것 ${skipped}개 — 설정 · 가린 프로젝트, 가린 프로젝트 ${hidden.size}개)")
     }
 
+    /** 기밀 서고 열기: `vaultOpen`(ids) → 가린 프로젝트 파일(v:1) → `vaultEnd`. 다 보낸 뒤에야 쓰기를 받는다. */
+    private suspend fun sendVault(f: LinkFiles) = fileLock.withLock {
+        val (all, hidden) = withContext(Dispatchers.IO) { f.list() to f.hiddenIds() }
+        send(JsonObject(mapOf("t" to JsonPrimitive("vaultOpen"), "ids" to JsonArray(hidden.sorted().map(::JsonPrimitive)))))
+        var sent = 0
+        for ((p, bytes) in all) {
+            if (!LinkPaths.vaultSendable(p, hidden)) continue
+            val base = JsonObject(mapOf("t" to JsonPrimitive("file"), "p" to JsonPrimitive(p), "v" to JsonPrimitive(1)))
+            if (!sendBig(base, Base64.getEncoder().encodeToString(bytes))) { // 채널이 닫힘
+                _status.update { it.copy(vaultSending = false) }
+                return@withLock
+            }
+            sent++
+        }
+        send(obj("t" to "vaultEnd"))
+        vaultIds = hidden
+        _status.update { it.copy(vaultOpen = true, vaultSending = false) }
+        log("기밀 서고 열어 보냄: 가린 프로젝트 ${hidden.size}개 · 파일 ${sent}개")
+        if (vaultAbort) { vaultAbort = false; lockVault("여는 중에 잠그라고 함") }
+    }
+
+    private fun lockVault(why: String) {
+        if (_status.value.vaultSending) { vaultAbort = true; return }
+        if (vaultIds == null) return
+        vaultIds = null
+        send(obj("t" to "vaultClose"))
+        _status.update { it.copy(vaultOpen = false) }
+        log("기밀 서고 잠금($why)")
+    }
+
     /** 웹이 고친 파일 하나: 규칙 검사 → 저장한 뒤 ack, 아니면 nak(why). */
     private suspend fun write(f: LinkFiles, t: String, s: JsonPrimitive, m: JsonObject) = fileLock.withLock {
         val p = m.str("p").orEmpty()
         val why: String? = try {
             val hidden = withContext(Dispatchers.IO) { f.hiddenIds() }
-            LinkPaths.refuse(p, hidden) ?: run {
+            LinkPaths.refuse(p, hidden, vaultOpen = vaultIds != null) ?: run {
                 val bytes = if (t == "del") null else m.str("b")?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
                 if (t == "put" && bytes == null) "data"
                 else {
@@ -380,13 +442,13 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
 
     private fun lost(why: String) {
         teardown()
-        _status.update { it.copy(phase = LinkPhase.Lost, channelOpen = false, message = why) }
+        _status.update { it.copy(phase = LinkPhase.Lost, channelOpen = false, vaultOpen = false, vaultSending = false, message = why) }
         log("끊김: $why")
     }
 
     private fun fail(why: String) {
         teardown()
-        _status.update { it.copy(phase = LinkPhase.Failed, channelOpen = false, message = why) }
+        _status.update { it.copy(phase = LinkPhase.Failed, channelOpen = false, vaultOpen = false, vaultSending = false, message = why) }
         log("실패: $why")
     }
 
@@ -403,6 +465,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         warm = null
         pingSentAt = 0
         reassembler.clear()
+        vaultIds = null
+        vaultAbort = false
     }
 
     private fun session(block: suspend CoroutineScope.() -> Unit) {

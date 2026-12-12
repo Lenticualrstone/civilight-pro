@@ -1,6 +1,9 @@
 package app.civilight.pro.weblink
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import app.civilight.pro.CivilightApp
 import app.civilight.pro.core.data.WebEditor
@@ -21,7 +24,8 @@ import kotlinx.coroutines.launch
  * 디버그 빌드 전용 — 앱에 하나인 웹 연결(QR 무선 연결). 연결 시험 화면 · 앱 화면이 같은 연결을 쓴다.
  * - 데이터 채널이 열리면 휴대폰을 읽기만으로 잠그고([app.civilight.pro.core.data.WebEditLock]), 끊기면 푼다(7절 4번).
  * - 웹이 고친 것을 저장하면 잠시(0.8초) 뒤 열린 화면이 다시 읽는다.
- * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 거른다(웹에 안 보냄 · 쓰기 거절).
+ * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 거른다(웹에 안 보냄 · 쓰기 거절). 휴대폰에서 인증해 「웹에서도 열기」 하면
+ *   그동안만 보내고 받는다(7절 5번). 휴대폰 화면이 꺼지면 다시 잠근다.
  */
 class WebLink private constructor(app: CivilightApp) {
     private val container = app.container
@@ -48,6 +52,15 @@ class WebLink private constructor(app: CivilightApp) {
                 }
             }
         }
+        // 휴대폰 화면이 꺼지면(화면 잠금) 웹에 열어 둔 기밀 서고를 다시 잠근다.
+        val screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_OFF) link.closeVault("휴대폰 화면 꺼짐")
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(screenOff, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(screenOff, filter)
         scope.launch {
             @OptIn(FlowPreview::class)
             link.status.map { it.saved }.distinctUntilChanged().drop(1).debounce(800).collect { container.webEdit.reread() }
@@ -59,6 +72,12 @@ class WebLink private constructor(app: CivilightApp) {
     fun disconnect() = link.disconnect()
 
     fun browse() { _browsing.value = true }
+
+    /** 기밀 서고를 웹에도 연다(인증한 뒤). */
+    fun openVault() = link.openVault()
+
+    /** 기밀 서고를 다시 잠근다(`vaultClose`). */
+    fun closeVault(why: String) = link.closeVault(why)
 
     companion object {
         /** 웹이 이름을 보내지 않을 때 쓰는 말. */
