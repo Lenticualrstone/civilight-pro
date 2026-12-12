@@ -6,8 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * QR 무선 연결이 다른 화면에 끼우는 조각(artifact research/qr-wireless-edit.md 7절 6번).
- * 연결 코드(core:link)와 연결 화면은 디버그 빌드에만 들어가므로 앱(디버그)이 채우고, 릴리스 빌드는 null —
- * 설정 · 앱 패널에 아무것도 보이지 않는다.
+ * 연결 코드(core:link)와 연결 화면은 앱 모듈에 있으므로 앱이 채운다. null이면 설정 · 앱 패널에 아무것도 보이지 않는다.
  */
 @Stable
 interface WebLinkSlots {

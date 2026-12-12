@@ -62,8 +62,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
-/** 디버그 빌드가 채우는 QR 무선 연결 조각([app.civilight.pro.core.ui.LocalWebLinkSlots]). */
-object DebugWebLinkSlots : WebLinkSlots {
+/** 앱이 채우는 QR 무선 연결 조각([app.civilight.pro.core.ui.LocalWebLinkSlots]). */
+object AppWebLinkSlots : WebLinkSlots {
     @Composable
     override fun SettingsSection() = WebLinkSettingsSection()
 
@@ -89,7 +89,7 @@ private fun Context.granted(permission: String) =
 fun Context.needsLocalNetwork(): Boolean = Build.VERSION.SDK_INT >= 37 && !granted(ACCESS_LOCAL_NETWORK)
 
 /**
- * 설정 › 「연결」(확정 시안 `design/qr-wireless/` PhoneSettings · PhoneConfirm 2026-12-10, 결정 대기 판 2026-12-12 확정). 디버그 빌드만.
+ * 설정 › 「연결」(확정 시안 `design/qr-wireless/` PhoneSettings · PhoneConfirm 2026-12-10, 결정 대기 판 2026-12-12 확정).
  * - 「웹에 연결」 → 구글 코드 스캐너(카메라 권한 없음)로 QR 찍기 → Civilight 연결 QR이면 바로 찾기 시작.
  * - 웹이 offer에 이름(「Chrome · macOS」)을 붙여 보내면 그때 「이 브라우저와 연결할까요?」(결정 2). 그동안 answer는 미리 만든다.
  * - 「연결」 → 근거리 네트워크 · 알림 권한이 없으면 묻고(결정 3: 확인 창 안 한 줄로 미리 알림), 답을 받은 뒤 answer를 보낸다.

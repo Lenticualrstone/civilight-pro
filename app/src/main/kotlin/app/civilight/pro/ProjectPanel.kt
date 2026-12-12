@@ -240,7 +240,7 @@ fun LibraryPanel(navigator: Navigator, onNavigated: () -> Unit, onNotice: (Strin
             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = onBand.copy(alpha = 0.12f))
             PanelItem(Icons.Outlined.Lock, copy.hidden, selected = current == HiddenKey) { nav { navigator.toHome(); navigator.go(HiddenKey) } }
             Spacer(Modifier.weight(1f))
-            // QR 무선 연결 바로 가기(확정 시안 2026-12-12 결정 1) — 디버그 빌드만 채운다(릴리스는 slots가 null).
+            // QR 무선 연결 바로 가기(확정 시안 2026-12-12 결정 1). 0.5.0.0부터 정식 빌드에도.
             LocalWebLinkSlots.current?.let { slots ->
                 val link = slots.panel()
                 if (link.connected) PanelItem(Icons.Outlined.Link, "웹과 연결됨", selected = false, sub = link.browser, live = true) { nav { navigator.go(SettingsKey) } }

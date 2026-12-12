@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * 「웹과 연결됨 · 끊기」 알림(확정 시안 `design/qr-wireless/` 알림 줄). 7절 7번. 디버그 빌드만.
+ * 「웹과 연결됨 · 끊기」 알림(확정 시안 `design/qr-wireless/` 알림 줄). 7절 7번.
  * 포그라운드 서비스(타입 connectedDevice)로 앱을 닫아도 연결([WebLink])이 이어지게 한다.
  * - 데이터 채널이 열리면 [WebLink]가 시작하고(앱이 앞에 있을 때 — Android 12+는 백그라운드에서 시작 못 함),
  *   끊기면 스스로 멈춘다. 알림의 「끊기」 = 연결 끊기, 알림을 누르면 앱.

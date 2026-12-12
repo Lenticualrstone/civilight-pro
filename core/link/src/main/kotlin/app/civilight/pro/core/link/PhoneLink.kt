@@ -309,6 +309,13 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
                 }
             }.also { jobs += it }
             log("확인 기다림 · 웹: ${browser ?: "이름 없음"}")
+            // 웹은 offer를 보낸 뒤 60초 안에 answer가 없으면 새 QR을 띄운다(link.js). 그보다 조금 일찍 확인 창을 닫는다 —
+            // 늦게 「연결」을 눌러 이미 떠난 웹에 answer를 보내고 30초를 더 기다리지 않게.
+            session {
+                delay(CONFIRM_TIMEOUT_MS)
+                if (g == gen && _status.value.phase == LinkPhase.Confirming)
+                    fail("확인이 늦어 웹이 새 QR을 띄웠어요. 다시 찍어 주세요.")
+            }
             return
         }
         _status.update { it.copy(phase = LinkPhase.Answering, browser = browser) }
@@ -557,6 +564,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         private const val TAG = "CivLink"
         const val HEARTBEAT_MS = 4_000L
         const val LOST_MS = 15_000L
+        /** 확인 창 최대 시간 — 웹(link.js)이 offer 뒤 answer를 기다리는 60초보다 조금 짧게. */
+        const val CONFIRM_TIMEOUT_MS = 55_000L
     }
 }
 

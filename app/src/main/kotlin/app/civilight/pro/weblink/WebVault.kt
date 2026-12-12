@@ -49,7 +49,7 @@ import app.civilight.pro.core.ui.eulReul
 import app.civilight.pro.core.ui.iGa
 
 /**
- * 「웹에 보이는 것」 카드(확정 시안 `design/qr-wireless/` PhoneHidden, 2026-12-10). 디버그 빌드만. 7절 5번.
+ * 「웹에 보이는 것」 카드(확정 시안 `design/qr-wireless/` PhoneHidden, 2026-12-10). 7절 5번.
  * - 서재 · 즐겨찾기 · 조사 노트는 늘 웹에 보이고, 기밀 서고(가린 프로젝트)는 잠겨 있다.
  * - 「웹에서도 열기」 → 「웹에서도 기밀 서고를 열까요?」 시트와 함께 기기 인증 창(가린 항목과 같은 authenticateDevice) →
  *   성공하면 휴대폰의 가린 항목도 풀고(HiddenSession) 웹에 `vaultOpen` … `vaultEnd`를 보낸다.

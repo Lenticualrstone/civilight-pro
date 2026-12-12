@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- QR 무선 연결: 공개 중계(MQTT over WSS) · WebRTC 데이터 채널. 앱의 첫 인터넷 권한이다.
-     지금은 이 모듈을 디버그 빌드만 쓰므로(app debugImplementation) 릴리스 매니페스트에는 들어가지 않는다. -->
+<!-- QR 무선 연결: 공개 중계(MQTT over WSS) · WebRTC 데이터 채널. 앱의 첫 인터넷 권한이다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- WebRTC가 와이파이 ↔ 휴대폰 데이터 바뀜을 알아채는 데 쓴다(NetworkMonitor). -->

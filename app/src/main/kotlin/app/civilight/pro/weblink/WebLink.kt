@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * 디버그 빌드 전용 — 앱에 하나인 웹 연결(QR 무선 연결). 연결 시험 화면 · 앱 화면이 같은 연결을 쓴다.
+ * 앱에 하나인 웹 연결(QR 무선 연결). 앱 화면과 연결 시험 화면(디버그 빌드)이 같은 연결을 쓴다.
  * - 데이터 채널이 열리면 휴대폰을 읽기만으로 잠그고([app.civilight.pro.core.data.WebEditLock]), 끊기면 푼다(7절 4번).
  * - 웹이 고친 것을 저장하면 잠시(0.8초) 뒤 열린 화면이 다시 읽는다.
  * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 거른다(웹에 안 보냄 · 쓰기 거절). 휴대폰에서 인증해 「웹에서도 열기」 하면
@@ -71,6 +71,9 @@ class WebLink private constructor(app: CivilightApp) {
 
     /** 설정 › 웹에 연결: 웹 이름을 받은 뒤 확인([accept] · [decline])을 기다린다. */
     fun connect(code: String) = link.connect(code, device, confirm = true)
+
+    /** 연결 시험 화면(디버그 빌드): 확인 없이 바로 잇는다. */
+    fun connectNow(code: String) = link.connect(code, device)
 
     fun accept() = link.accept()
 

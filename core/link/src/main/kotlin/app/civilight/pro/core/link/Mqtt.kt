@@ -134,7 +134,11 @@ internal class MqttRelay(
                 }
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ended() }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // 주소 · 내용은 남기지 않고 실패 종류만(진단용).
+                android.util.Log.w("CivLink", "중계 웹소켓 실패 ${url.substringAfter("//").substringBefore(':')}: ${t.javaClass.name} ${t.message.orEmpty().take(120)} · 응답 ${response?.code}")
+                ended()
+            }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ended() }
         })
         val ok = withTimeoutOrNull(timeoutMs) { ready.await() } == true

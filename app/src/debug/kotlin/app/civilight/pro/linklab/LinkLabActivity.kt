@@ -62,7 +62,7 @@ class LinkLabActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // 시험 중 화면이 꺼져 끊기지 않게
         val start = intent.getStringExtra("code").orEmpty()
-        if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) web.connect(start)
+        if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) web.connectNow(start)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 LinkLab(
@@ -72,7 +72,7 @@ class LinkLabActivity : ComponentActivity() {
                         getSystemService(ClipboardManager::class.java)?.primaryClip
                             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
                     },
-                    connect = { web.connect(it) },
+                    connect = { web.connectNow(it) },
                 )
             }
         }

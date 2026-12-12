@@ -38,7 +38,7 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.ui.LocalAppContainer
 
 /**
- * 「웹에서 고치는 중」(확정 시안 `design/qr-wireless/` PhoneConnected, 2026-12-10). 디버그 빌드만.
+ * 「웹에서 고치는 중」(확정 시안 `design/qr-wireless/` PhoneConnected, 2026-12-10).
  * 웹과 이어져 휴대폰이 읽기만일 때 앱 화면을 덮는다. 「읽기 전용으로 둘러보기」(또는 뒤로)로 닫으면 잠긴 채 앱을 볼 수 있고,
  * 「연결 끊기」로 끊으면 잠금이 풀린다. 아래에 「웹에 보이는 것」 카드(기밀 서고 「웹에서도 열기」, [WebVaultCard]).
  * - 이름 아래 경로: 이어진 경로가 host면 「같은 와이파이」, 아니면 「인터넷으로 연결」(확정 시안 2026-12-12 결정 2).

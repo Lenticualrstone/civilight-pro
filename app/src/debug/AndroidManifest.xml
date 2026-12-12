@@ -3,21 +3,7 @@
      연출 확인(core:effects): adb shell am start -n app.civilight.pro.debug/app.civilight.pro.effectslab.EffectsLabActivity
      연결 시험(core:link):   adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- QR 무선 연결 7절 7번: 앱을 닫아도 연결을 잇는 포그라운드 서비스(connectedDevice). 디버그 빌드만.
-         connectedDevice의 실행 전 조건으로 CHANGE_NETWORK_STATE(일반 권한)를 선언한다(공식 문서 「Foreground service types」).
-         알림 권한은 「연결」을 누를 때 한 번 묻는다(없어도 서비스는 돈다). 조사: artifact research/qr-scanner-and-link-service.md -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Android 17(targetSdk 37)부터 같은 와이파이 기기로 보내는 통신은 이 권한이 있어야 한다(폴드8 2026-12-12: 없으면
-         앱 uid에서 LAN이 막혀 같은 와이파이 직접 연결이 안 됨). https://developer.android.com/privacy-and-security/local-network-permission -->
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <application>
-        <!-- QR 찍기(구글 코드 스캐너): Play 스토어로 설치할 때 스캐너 모듈을 미리 받아 둔다(아니면 처음 찍을 때 받음). -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="barcode_ui" />
         <activity
             android:name="app.civilight.pro.effectslab.EffectsLabActivity"
             android:exported="true"
@@ -31,9 +17,5 @@
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden" />
-        <service
-            android:name="app.civilight.pro.weblink.WebLinkService"
-            android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

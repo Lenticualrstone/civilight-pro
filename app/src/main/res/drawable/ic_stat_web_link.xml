@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 알림 막대 「웹과 연결됨」 아이콘(디버그 빌드만). Material Icons 「link」 모양(Apache-2.0, 앱이 이미 쓰는 아이콘 묶음과 같음). -->
+<!-- 알림 막대 「웹과 연결됨」 아이콘. Material Icons 「link」 모양(Apache-2.0, 앱이 이미 쓰는 아이콘 묶음과 같음). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
