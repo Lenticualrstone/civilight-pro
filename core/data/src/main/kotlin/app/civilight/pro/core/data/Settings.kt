@@ -70,7 +70,7 @@ class SettingsRepository internal constructor(context: Context, private val scop
  * 테마 목록: 앱에 넣은 테마(assets/themes) + 사용자가 불러온 테마(files/themes).
  * 테마는 데이터(JSON)만 받는다 — 실행 코드 없음.
  */
-class ThemeRepository internal constructor(private val context: Context) {
+class ThemeRepository internal constructor(private val context: Context, private val webEdit: WebEditLock = WebEditLock()) {
     private val userDir = File(context.filesDir, "themes").apply { mkdirs() }
     private val _themes = MutableStateFlow(loadAll())
     val themes: StateFlow<List<ThemeTokens>> = _themes.asStateFlow()
@@ -91,8 +91,12 @@ class ThemeRepository internal constructor(private val context: Context) {
         return builtin.sortedByDescending { it.isDefault } + user.sortedBy { it.nameKo }
     }
 
-    /** 파일에서 테마 불러오기. 실패하면 이유를 담은 예외. */
+    /** 웹이 고친 테마 파일을 다시 읽는다(QR 무선 연결, [WebEditLock]). */
+    internal fun reread() { _themes.value = loadAll() }
+
+    /** 파일에서 테마 불러오기. 실패하면 이유를 담은 예외. 웹에서 고치는 중이면 [WebEditLockedException]. */
     suspend fun import(uri: Uri): ThemeTokens = withContext(Io) {
+        if (webEdit.locked) throw WebEditLockedException()
         val text = context.contentResolver.openInputStream(uri)?.use { s ->
             val bytes = s.readNBytes(ThemeParser.MAX_BYTES + 1)
             if (bytes.size > ThemeParser.MAX_BYTES) throw ThemeParser.InvalidTheme("파일이 너무 커요")
@@ -109,6 +113,7 @@ class ThemeRepository internal constructor(private val context: Context) {
     suspend fun remove(id: String) = withContext(Io) {
         val t = _themes.value.firstOrNull { it.id == id } ?: return@withContext
         if (t.builtin) return@withContext
+        if (webEdit.locked) throw WebEditLockedException()
         File(userDir, "$id.theme.json").delete()
         _themes.value = loadAll()
     }
@@ -119,6 +124,16 @@ class AppContainer(context: Context) {
     private val app = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     val settings = SettingsRepository(app, scope)
-    val themes = ThemeRepository(app)
-    val projects = ProjectRepository(app, scope)
+
+    /** QR 무선 연결: 웹에서 고치는 동안 휴대폰은 읽기만([WebEditLock]). */
+    val webEdit = WebEditLock()
+    val themes = ThemeRepository(app, webEdit)
+    val projects = ProjectRepository(app, scope, webEdit)
+
+    init {
+        webEdit.onReread = {
+            projects.reread()
+            scope.launch(Io) { themes.reread() }
+        }
+    }
 }

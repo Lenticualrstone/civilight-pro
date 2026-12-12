@@ -59,6 +59,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
@@ -248,7 +250,17 @@ fun CivilightRoot(
                     // 둘 다 강제 재생(누르면 건너뛰기 · 일찍 끊기 없음), 동작 줄이기면 장면 없이 첫 화면.
                     val silver = remember { settings.themeId == DETECTIVE_THEME && fx.live }
                     var fading by rememberSaveable { mutableStateOf(false) }
-                    if (introDone || fading) OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy.value = it }) { AppShell(stack, navigator, liquid) } }
+                    // QR 무선 연결: 웹에서 고치는 동안 휴대폰은 읽기만. 잠금이 걸리거나 풀릴 때 화면을 한 번 내렸다(쓰던 글 마저 저장)
+                    // 잠금을 옮기고([WebEditLock.settle]) 새로 그린다 — 화면들이 읽기 전용 여부를 처음 그릴 때 읽으므로.
+                    val webWanted by container.webEdit.wanted.collectAsState()
+                    val webActive by container.webEdit.active.collectAsState()
+                    val webSettled = webWanted == webActive
+                    if (!webSettled) LaunchedEffect(webWanted) { withFrameNanos { }; container.webEdit.settle() }
+                    if ((introDone || fading) && webSettled) key(webActive != null) {
+                        OverlayBackdropHost(fx, Modifier.fillMaxSize()) { HomeOpenHost(onBusyChange = { meltBusy.value = it }) { AppShell(stack, navigator, liquid) } }
+                    }
+                    // 「웹에서 고치는 중」 안내(디버그 빌드만, 릴리스는 빈 함수).
+                    if (introDone && webSettled) WebLinkHooks.Notice()
                     if (!introDone) {
                         if (silver) SilverSplash(fx, onFade = { fading = true }, onFinished = { introDone = true; fading = false }, modifier = Modifier.fillMaxSize())
                         else InkDropSplash(settings.appIcon, onFinished = { introDone = true }, modifier = Modifier.fillMaxSize())

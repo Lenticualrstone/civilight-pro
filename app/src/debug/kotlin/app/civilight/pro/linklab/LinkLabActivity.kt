@@ -1,7 +1,6 @@
 package app.civilight.pro.linklab
 
 import android.content.ClipboardManager
-import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -38,62 +37,47 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.civilight.pro.core.link.FolderLinkFiles
-import app.civilight.pro.core.link.LinkPaths
 import app.civilight.pro.core.link.LinkPhase
 import app.civilight.pro.core.link.LinkStatus
 import app.civilight.pro.core.link.PhoneLink
-import org.json.JSONObject
-import java.io.File
+import app.civilight.pro.weblink.WebLink
 
 /**
  * 디버그 빌드 전용 — QR 무선 연결 「연결만 해 보기」(artifact 저장소 research/qr-wireless-edit.md 7절 1번).
  * 웹 QR 글(`CVL1.<방>.<비밀>`)을 붙여 넣고 연결 → 데이터 채널이 열리는지, ping/pong 왕복 시간을 본다.
  * 7절 3번 「파일 연결」: 이 앱의 저장 폴더(`projects/` · `notes/` · `themes/`)를 웹에 보내고, 웹이 고친 것을 저장한다.
  * - 디버그 앱은 applicationId가 `.debug`라 저장 폴더가 정식 앱과 따로다 — 정식 앱 파일은 건드리지 않는다.
- * - 가린 프로젝트는 앱 설정(`settings.json`의 `hiddenProjects`)에서 읽어 보내지 않고, 쓰기도 거절한다(기밀 서고는 다음 단계).
- * - 앱 화면(MainActivity)이 떠 있으면 웹이 고친 파일을 **바로 다시 읽지는 않는다**(저장소가 열 때 읽어 둔 것을 씀).
- *   휴대폰은 읽기만 잠금 · 다시 읽기 알림은 다음 단계(7절 4번). 확인하려면 앱을 완전히 닫았다 연다.
+ * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 걸러 보내지 않고, 쓰기도 거절한다(기밀 서고는 다음 단계).
+ * - 연결은 앱에 하나([WebLink])라 이 화면을 닫아도 이어진다. 이어진 동안 앱 화면은 읽기만이고(7절 4번),
+ *   웹이 고친 것은 열린 화면이 바로 다시 읽는다.
  *
  * 런처에는 안 보이고 adb로 연다:
  * adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity [--es code CVL1.…] [--ez auto true]
  */
 class LinkLabActivity : ComponentActivity() {
-    private lateinit var link: PhoneLink
+    private val web by lazy { WebLink.of(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // 시험 중 화면이 꺼져 끊기지 않게
-        link = PhoneLink(this, FolderLinkFiles(filesDir) { hiddenProjects(File(filesDir, LinkPaths.SETTINGS)) })
-        val device = "${Build.MANUFACTURER} ${Build.MODEL}(연결 시험)"
         val start = intent.getStringExtra("code").orEmpty()
-        if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) link.connect(start, device)
+        if (start.isNotBlank() && intent.getBooleanExtra("auto", false)) web.connect(start)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 LinkLab(
-                    link = link,
+                    link = web.link,
                     initialCode = start,
                     paste = {
                         getSystemService(ClipboardManager::class.java)?.primaryClip
                             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
                     },
-                    connect = { link.connect(it, device) },
+                    connect = { web.connect(it) },
                 )
             }
         }
     }
 
-    /** 앱 설정의 가린 프로젝트 id. core:data에 기대지 않으려고 JSON에서 이 칸만 읽는다. 읽지 못하면 빈 집합. */
-    private fun hiddenProjects(settings: File): Set<String> = runCatching {
-        val arr = JSONObject(settings.readText()).optJSONArray("hiddenProjects") ?: return@runCatching emptySet()
-        (0 until arr.length()).map { arr.getString(it) }.toSet()
-    }.getOrDefault(emptySet())
-
-    override fun onDestroy() {
-        link.release()
-        super.onDestroy()
-    }
 }
 
 @Composable

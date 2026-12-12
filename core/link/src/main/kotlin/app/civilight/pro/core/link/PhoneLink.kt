@@ -72,6 +72,11 @@ data class LinkStatus(
     val refused: Int = 0,
     /** 실패 · 끊김 이유(사용자에게 보일 글). */
     val message: String? = null,
+    /**
+     * 웹이 offer에 붙여 보낸 자기 이름(예: 「Chrome · macOS」). 지금 웹(link.js)은 보내지 않아 늘 null —
+     * 보내게 되면 확인 · 연결됨 화면에 그대로 쓴다(§6에 아직 없는 칸, 질문으로 남김).
+     */
+    val browser: String? = null,
 )
 
 /**
@@ -201,7 +206,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         val sdp = m.str("sdp") ?: return
         log("offer 받음 · 웹 후보: " + candidateSummary(sdp))
         networkDiag(appContext).forEach(::log)
-        _status.update { it.copy(phase = LinkPhase.Answering) }
+        val browser = m.str("device")?.trim()?.take(40)?.takeIf { it.isNotEmpty() }
+        _status.update { it.copy(phase = LinkPhase.Answering, browser = browser) }
         val p = WebRtcPeer(appContext, PeerEvents(g))
         peer = p
         session {

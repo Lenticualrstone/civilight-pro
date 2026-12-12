@@ -52,7 +52,10 @@
 
 ## 개발 화면
 
-디버그 빌드의 「연결 시험」(`app/src/debug` `LinkLabActivity`). 런처에는 없고 adb로 연다. `FolderLinkFiles(filesDir) { settings.json의 hiddenProjects }`를 넘겨 이 디버그 앱의 서재를 웹과 잇는다(디버그 앱은 저장 폴더가 정식 앱과 따로). 앱 화면이 떠 있으면 웹이 고친 파일을 바로 다시 읽지는 않는다 — 다시 읽기 알림은 7절 4번.
+디버그 빌드의 「연결 시험」(`app/src/debug` `LinkLabActivity`). 런처에는 없고 adb로 연다. 연결은 앱에 하나인 `WebLink`(`app/src/debug/.../weblink/`)가 갖고 있어 이 화면을 닫아도 이어진다. `FolderLinkFiles(filesDir) { 앱 설정의 hiddenProjects }`로 이 디버그 앱의 서재를 웹과 잇는다(디버그 앱은 저장 폴더가 정식 앱과 따로).
+
+7절 4번(읽기만 잠금): 데이터 채널이 열리면 `WebLink`가 `core:data`의 `WebEditLock.begin()`을, 끊기면 `end()`를 부른다. 앱 화면(Root)이 화면을 한 번 내렸다(쓰던 글 저장) 잠금을 옮기고 다시 그리며, 디버그 빌드는 그 위에 「웹에서 고치는 중」 안내를 띄운다. 웹이 저장하면 0.8초 뒤 열린 화면이 디스크에서 다시 읽는다. 릴리스 빌드는 같은 이름의 빈 연결 고리(`app/src/release/.../WebLinkHooks.kt`)라 잠금이 걸릴 일이 없다.
+`LinkStatus.browser`: 웹이 `offer`에 `device`(예: 「Chrome · macOS」)를 붙이면 그대로 쓴다. 지금 웹은 보내지 않아 「웹 브라우저」로 보인다.
 
 ```
 adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity --es code 'CVL1.…' --ez auto true

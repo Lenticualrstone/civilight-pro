@@ -60,7 +60,8 @@ class ProjectStore internal constructor(
      */
     val saves: StateFlow<Int> = _saves.asStateFlow()
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
-    val readOnly: Boolean get() = repo.isReadOnly(projectId)
+    /** 앱보다 새 형식에서 가져온 프로젝트이거나, 웹에서 고치는 중(QR 무선 연결, [WebEditLock])이면 true. */
+    val readOnly: Boolean get() = repo.webEdit.locked || repo.isReadOnly(projectId)
 
     init {
         scope.launch(Io) {
@@ -77,6 +78,26 @@ class ProjectStore internal constructor(
                 _maps.update { cur -> named + cur }
             }
             _loaded.value = true
+        }
+    }
+
+    /**
+     * 디스크에서 다시 읽어 화면 값을 바꾼다(QR 무선 연결: 웹이 고친 파일, [WebEditLock]).
+     * 잠긴 동안에만 부르므로 휴대폰에서 바꾼 값과 합치지 않고 그대로 덮는다. 이미 읽은 장의 블록도 다시 읽는다.
+     */
+    internal fun reread() {
+        scope.launch(Io) {
+            runCatching {
+                if (!folder.exists()) return@runCatching
+                _meta.value = folder.readProject()
+                _pages.value = folder.readPages()
+                val chapters = folder.readChapters().sortedBy { it.index }
+                _chapters.value = chapters
+                _map.value = folder.readMap()
+                _maps.value = folder.listMapIds().filter { it != app.civilight.pro.core.format.Layout.MAIN_MAP }.associateWith { folder.readMap(it) }
+                val flows = synchronized(blockFlows) { blockFlows.toMap() }
+                flows.forEach { (id, flow) -> chapters.firstOrNull { it.id == id }?.let { c -> flow.value = folder.readBlocks(c) } }
+            }
         }
     }
 

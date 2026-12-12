@@ -1,0 +1,73 @@
+package app.civilight.pro.weblink
+
+import android.content.Context
+import android.os.Build
+import app.civilight.pro.CivilightApp
+import app.civilight.pro.core.data.WebEditor
+import app.civilight.pro.core.link.FolderLinkFiles
+import app.civilight.pro.core.link.PhoneLink
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * 디버그 빌드 전용 — 앱에 하나인 웹 연결(QR 무선 연결). 연결 시험 화면 · 앱 화면이 같은 연결을 쓴다.
+ * - 데이터 채널이 열리면 휴대폰을 읽기만으로 잠그고([app.civilight.pro.core.data.WebEditLock]), 끊기면 푼다(7절 4번).
+ * - 웹이 고친 것을 저장하면 잠시(0.8초) 뒤 열린 화면이 다시 읽는다.
+ * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 거른다(웹에 안 보냄 · 쓰기 거절).
+ */
+class WebLink private constructor(app: CivilightApp) {
+    private val container = app.container
+    private val scope = MainScope()
+
+    val link = PhoneLink(app, FolderLinkFiles(app.filesDir) { container.settings.settings.value.hiddenProjects.toSet() })
+
+    /** 이 휴대폰 이름(웹에 보이는 것). */
+    val device: String = "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    private val _browsing = MutableStateFlow(false)
+
+    /** 「읽기 전용으로 둘러보기」를 눌러 안내를 닫았는지. 새로 이어질 때마다 false. */
+    val browsing: StateFlow<Boolean> = _browsing.asStateFlow()
+
+    init {
+        scope.launch {
+            link.status.map { it.channelOpen to it.browser }.distinctUntilChanged().collect { (open, browser) ->
+                if (open) {
+                    _browsing.value = false
+                    container.webEdit.begin(WebEditor(browser ?: DEFAULT_BROWSER))
+                } else {
+                    container.webEdit.end()
+                }
+            }
+        }
+        scope.launch {
+            @OptIn(FlowPreview::class)
+            link.status.map { it.saved }.distinctUntilChanged().drop(1).debounce(800).collect { container.webEdit.reread() }
+        }
+    }
+
+    fun connect(code: String) = link.connect(code, device)
+
+    fun disconnect() = link.disconnect()
+
+    fun browse() { _browsing.value = true }
+
+    companion object {
+        /** 웹이 이름을 보내지 않을 때 쓰는 말. */
+        const val DEFAULT_BROWSER = "웹 브라우저"
+
+        @Volatile private var instance: WebLink? = null
+
+        fun of(context: Context): WebLink = instance ?: synchronized(this) {
+            instance ?: WebLink(context.applicationContext as CivilightApp).also { instance = it }
+        }
+    }
+}

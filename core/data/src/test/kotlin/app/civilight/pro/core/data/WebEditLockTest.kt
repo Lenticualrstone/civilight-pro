@@ -1,0 +1,54 @@
+package app.civilight.pro.core.data
+
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** QR 무선 연결: 웹에서 고치는 동안 휴대폰은 읽기만(7절 4번). */
+class WebEditLockTest {
+    private val chrome = WebEditor("Chrome · macOS")
+
+    @Test fun beginOnlyAsksUntilSettled() {
+        val lock = WebEditLock()
+        lock.begin(chrome)
+        assertEquals(chrome, lock.wanted.value)
+        assertFalse(lock.locked, "화면이 내려가기 전(쓰던 글 저장 전)에는 잠그지 않는다")
+        lock.settle()
+        assertTrue(lock.locked)
+        assertEquals(chrome, lock.active.value)
+    }
+
+    @Test fun endUnlocksAfterSettle() {
+        val lock = WebEditLock()
+        lock.begin(chrome); lock.settle()
+        lock.end()
+        assertTrue(lock.locked, "끊겨도 화면이 다시 그려질 때까지는 잠긴 채")
+        lock.settle()
+        assertFalse(lock.locked)
+        assertNull(lock.active.value)
+    }
+
+    @Test fun rereadsWhenLockChangesAndOnWebSaves() {
+        val lock = WebEditLock()
+        var reads = 0
+        lock.onReread = { reads++ }
+        lock.reread()
+        assertEquals(0, reads, "잠기지 않았으면 웹 저장으로 다시 읽지 않는다")
+        lock.begin(chrome); lock.settle()
+        assertEquals(1, reads, "잠글 때 한 번")
+        lock.reread()
+        assertEquals(2, reads, "잠긴 동안 웹이 저장하면 다시 읽는다")
+        lock.settle()
+        assertEquals(2, reads, "바뀐 것이 없으면 그대로")
+        lock.begin(WebEditor("Safari · iPadOS")); lock.settle()
+        assertEquals(2, reads, "브라우저 이름만 바뀌면 다시 읽지 않는다")
+        lock.end(); lock.settle()
+        assertEquals(3, reads, "풀 때 한 번(웹이 마지막으로 고친 것까지)")
+    }
+
+    @Test fun lockedExceptionExplains() {
+        assertTrue(WebEditLockedException().message!!.contains("웹에서 고치는 중"))
+    }
+}
