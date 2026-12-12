@@ -8,8 +8,9 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0b0c; }
     #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #b4b7be; font: 14px/1.4 sans-serif; }
   </style>
-  <script src="link.js"></script>
-  <script type="application/javascript" src="civilight.js"></script>
+  <!-- ?v=dev는 Pages 배포 때 커밋 번호로 바뀐다(.github/workflows/web-pages.yml) — 브라우저가 옛 스크립트를 쓰지 않게. -->
+  <script src="link.js?v=dev"></script>
+  <script type="application/javascript" src="civilight.js?v=dev"></script>
 </head>
 <body>
   <div id="loading">불러오는 중…</div>
