@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import app.civilight.pro.core.effects.LocalEffectsPacing
 import app.civilight.pro.core.ui.HiddenSession
 import app.civilight.pro.core.ui.LocalHiddenSession
+import app.civilight.pro.core.ui.LocalWebLinkSlots
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberFx
 import app.civilight.pro.core.ui.OverlayBackdropHost
@@ -232,7 +233,7 @@ fun CivilightRoot(
 
             val session = remember { HiddenSession() }
             // 주사율 설정(평소 무대 · 전환)은 모든 연출이 LocalEffectsPacing으로 읽는다.
-            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing) {
+            CompositionLocalProvider(LocalNavigator provides navigator, LocalHiddenSession provides session, LocalEffectsPacing provides fx.pacing, LocalWebLinkSlots provides WebLinkHooks.slots) {
                 Box(
                     Modifier
                         .fillMaxSize()

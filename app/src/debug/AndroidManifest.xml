@@ -4,6 +4,10 @@
      연결 시험(core:link):   adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- QR 찍기(구글 코드 스캐너): Play 스토어로 설치할 때 스캐너 모듈을 미리 받아 둔다(아니면 처음 찍을 때 받음). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
         <activity
             android:name="app.civilight.pro.effectslab.EffectsLabActivity"
             android:exported="true"

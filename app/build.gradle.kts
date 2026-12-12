@@ -65,6 +65,9 @@ dependencies {
     // QR 무선 연결 「연결만 해 보기」 화면(app/src/debug)만 쓴다. 정식 화면이 생기기 전까지 릴리스에는 넣지 않는다
     // (그래서 인터넷 권한도 디버그 빌드에만 들어간다 — core:link 매니페스트).
     debugImplementation(project(":core:link"))
+    // 설정 › 「웹에 연결」의 QR 찍기(구글 코드 스캐너, 카메라 권한 없음). 디버그 빌드만 —
+    // 오픈소스가 아니고(ML Kit 약관) 사용 지표를 구글로 보내므로 정식에 넣을지는 따로 정한다(artifact research/qr-scanner-and-link-service.md).
+    debugImplementation(libs.play.services.code.scanner)
     listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
         implementation(project(":feature:$it:impl"))
     }

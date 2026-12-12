@@ -65,6 +65,7 @@ import app.civilight.pro.core.model.ThemeTokens
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalWebLinkSlots
 import app.civilight.pro.core.ui.WidthAware
 import app.civilight.pro.feature.settings.api.AppIconKey
 import app.civilight.pro.feature.settings.api.EffectsKey
@@ -132,6 +133,9 @@ internal fun SettingsContent() {
                         .widthIn(max = 640.dp)
                         .padding(bottom = 24.dp),
                 ) {
+                    // ── 연결(QR 무선 연결, 디버그 빌드만 — 릴리스는 null이라 아무것도 없음) ──
+                    LocalWebLinkSlots.current?.SettingsSection()
+
                     // ── 밝기 ──
                     SectionLabel("밝기")
                     DarkModeSelector(settings.darkMode) { app.settings.setDarkMode(it) }
