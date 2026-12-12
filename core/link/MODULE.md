@@ -64,6 +64,11 @@ adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabA
 - ICE 모으기 상태 · 신호 상태 · ICE 연결 상태 · 내 후보(`onIceCandidate`) · 후보 오류(`onIceCandidateError`: 주소 · 포트 · 코드 · 글 · url) · 후보 빠짐을 기록 · Logcat(`CivLink`)에. 시간은 PeerConnection을 만든 때부터.
 - offer를 받을 때 Java 쪽이 보는 망(`NetworkInterface` · ConnectivityManager LinkProperties)을 한 줄씩 — 둘 다 망이 보이는데 후보가 0개면 시점 문제, Java도 비면 OS가 망 찾기를 막는 쪽.
 - 보기: `adb logcat -s CivLink` · 네이티브 줄은 `adb logcat | grep -iE 'network|port|candidate|ifaddrs'`.
+- 대응(추정 원인 — 안드로이드가 WebRTC에 망 목록을 늦게 넘겨 첫 모으기가 「망 없음」으로 바로 끝남. 확인 전):
+  - `GATHER_CONTINUALLY`: 늦게 온 망에서도 후보를 모은다.
+  - 미리 데우기(`WarmUp`): 연결을 시작하자마자 버릴 PeerConnection으로 모으기를 한 번 돌려 망 관리자(팩토리 공용)를 깨워 둔다. 진짜 피어가 열리거나 시도를 접으면 닫는다.
+  - answer 전에 바로 온 「다 모음」을 믿지 않고 srflx가 오거나 · 「다 모음」+후보 있음 · 첫 후보 뒤 2.5초까지 기다린다(최대 6초). 기록에 「answer에 담는 후보 n개」.
+  - 기록에서 「미리 데우기 후보」가 나오는데 진짜 피어 후보도 생기면 시점 문제가 맞다. 「Java 인터페이스」 · 「ConnectivityManager 망」이 비어 있거나 미리 데우기도 후보 0개면 OS가 망 찾기를 막는 쪽이라 다른 길(망 찾기 끄고 기본 경로만 쓰기 등)이 필요하다.
 
 ## 테스트
 

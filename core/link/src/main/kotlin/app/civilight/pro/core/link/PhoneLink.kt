@@ -113,6 +113,7 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
     private var device = ""
     private var relay: RelayRoom? = null
     private var peer: WebRtcPeer? = null
+    private var warm: WarmUp? = null
     private val jobs = mutableListOf<Job>()
     private var lastRx = 0L
     private val reassembler = Reassembler()
@@ -162,6 +163,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         _status.value = LinkStatus(LinkPhase.Relay, filesMode = files != null)
         val peerId = randomBytes(8).toHex()
         log("방 ${code.roomHint}… 공개 중계에 붙는 중")
+        // 중계에 붙는 동안 WebRTC 망 목록을 미리 받아 둔다(폴드8 후보 0개 대응, WebRtcPeer.awaitCandidates 참고).
+        warm = WarmUp(appContext) { line -> scope.launch { if (g == gen) log(line) } }
 
         val room = RelayRoom(code, ME, http, scope) { m -> if (g == gen) onNote(g, m, peerId) }
         relay = room
@@ -242,6 +245,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         if (_status.value.channelOpen) return
         relay?.close() // 채널이 열리면 중계는 끊는다(규약)
         relay = null
+        warm?.close()
+        warm = null
         val after = System.currentTimeMillis() - startedAt
         _status.update { it.copy(phase = LinkPhase.Open, channelOpen = true, openAfterMs = after, relays = 0, message = null) }
         log("데이터 채널 열림(${"%.1f".format(after / 1000.0)}초) · 중계 끊음")
@@ -388,6 +393,8 @@ class PhoneLink(context: Context, private val files: LinkFiles? = null) {
         relay = null
         peer?.close()
         peer = null
+        warm?.close()
+        warm = null
         pingSentAt = 0
         reassembler.clear()
     }

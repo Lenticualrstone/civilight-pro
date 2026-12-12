@@ -2,6 +2,9 @@ package app.civilight.pro.core.link
 
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.webrtc.CandidatePairChangeEvent
@@ -58,12 +61,12 @@ internal class WebRtcPeer(
     private fun since() = "+${System.currentTimeMillis() - createdAt}ms"
 
     private val gathered = CompletableDeferred<Unit>()
+    /** 지금까지 모은 내 후보 종류(host · srflx …). */
+    private val candidateTypes = MutableStateFlow<List<String>>(emptyList())
     private var channel: DataChannel? = null
 
     private val pc: PeerConnection = WebRtcEngine.factory(context).createPeerConnection(
-        PeerConnection.RTCConfiguration(listOf(PeerConnection.IceServer.builder(STUN).createIceServer())).apply {
-            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-        },
+        rtcConfig(),
         object : PeerConnection.Observer {
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
                 events.onDiag("ICE 모으기 ${state.name.lowercase()} (${since()})")
@@ -96,8 +99,10 @@ internal class WebRtcPeer(
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) =
                 events.onDiag("ICE 연결 ${state.name.lowercase()} (${since()})")
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceCandidate(candidate: IceCandidate) =
+            override fun onIceCandidate(candidate: IceCandidate) {
+                candidateTypes.update { it + candidate.candidateType() }
                 events.onDiag("내 후보 ${candidate.describe()} (${since()})")
+            }
             override fun onIceCandidateError(event: IceCandidateErrorEvent) =
                 events.onDiag("후보 오류 ${event.address}:${event.port} ${event.errorCode} ${event.errorText} url=${event.url} (${since()})")
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) =
@@ -118,8 +123,29 @@ internal class WebRtcPeer(
             }, MediaConstraints())
         }
         pc.awaitSet(answer, remote = false)
-        withTimeoutOrNull(2_500) { gathered.await() }
+        awaitCandidates()
         return pc.localDescription?.description ?: answer.description
+    }
+
+    /**
+     * 후보를 기다린다(우리 규약은 후보를 따로 보내지 않고 answer에 한 번에 담는다).
+     * 폴드8(2026-12-12)에서 30ms 만에 「다 모음」 · 후보 0개가 나왔다 — 안드로이드가 망 목록을 늦게 넘기면
+     * 처음 한 번은 망이 없는 채로 끝난다고 알려져 있다. 그래서 곧바로 온 「다 모음」을 믿지 않고:
+     * STUN 후보(srflx)가 오거나 · 「다 모음」인데 후보가 있거나 · 첫 후보 뒤 2.5초가 지나면 멈춘다. 다 해서 최대 6초.
+     */
+    private suspend fun awaitCandidates() {
+        val start = System.currentTimeMillis()
+        var firstAt = 0L
+        while (System.currentTimeMillis() - start < 6_000) {
+            val types = candidateTypes.value
+            val now = System.currentTimeMillis()
+            if (types.isNotEmpty() && firstAt == 0L) firstAt = now
+            if ("srflx" in types || (gathered.isCompleted && types.isNotEmpty())) break
+            if (firstAt > 0 && now - firstAt > 2_500) break
+            delay(50)
+        }
+        val types = candidateTypes.value
+        events.onDiag("answer에 담는 후보 ${types.size}개 ${types.groupingBy { it }.eachCount()} (${since()})")
     }
 
     fun send(text: String): Boolean {
@@ -164,6 +190,67 @@ internal class WebRtcPeer(
         /** 웹과 같은 STUN(Google). 공유기 바깥 주소를 알아내는 데만 쓴다. */
         const val STUN = "stun:stun.l.google.com:19302"
         const val CHANNEL = "civ"
+
+        /** 늦게 온 망에서도 후보를 모으도록 계속 모으기(GATHER_CONTINUALLY). 모바일 WebRTC SDK들이 흔히 쓰는 값. */
+        fun rtcConfig() = PeerConnection.RTCConfiguration(listOf(PeerConnection.IceServer.builder(STUN).createIceServer())).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+    }
+}
+
+/**
+ * 미리 데우기: 연결을 시작하자마자(중계에 붙는 1–2초 동안) 버릴 PeerConnection 하나로 후보 모으기를 한 번 돌린다.
+ * 같은 팩토리의 PeerConnection들은 망 관리자를 함께 쓰므로, 웹 offer가 올 때쯤엔 안드로이드 망 목록이 들어와 있게 된다.
+ * 진짜 피어가 열리거나 시도를 접으면 닫는다. 콜백 안에서 닫지 않는다.
+ */
+internal class WarmUp(context: Context, private val onDiag: (String) -> Unit) {
+    private val createdAt = System.currentTimeMillis()
+    private var count = 0
+    private val pc: PeerConnection? = WebRtcEngine.factory(context).createPeerConnection(
+        WebRtcPeer.rtcConfig(),
+        object : PeerConnection.Observer {
+            override fun onIceCandidate(candidate: IceCandidate) {
+                count++
+                if (count == 1 || candidate.candidateType() != "host") {
+                    onDiag("미리 데우기 후보 ${candidate.candidateType()} ${count}번째 (+${System.currentTimeMillis() - createdAt}ms)")
+                }
+            }
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) =
+                onDiag("미리 데우기 모으기 ${state.name.lowercase()} (+${System.currentTimeMillis() - createdAt}ms)")
+            override fun onSignalingChange(state: PeerConnection.SignalingState) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {}
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
+            override fun onAddStream(stream: MediaStream) {}
+            override fun onRemoveStream(stream: MediaStream) {}
+            override fun onDataChannel(dc: DataChannel) {}
+            override fun onRenegotiationNeeded() {}
+        },
+    )
+    private val dc: DataChannel? = pc?.createDataChannel("warm", DataChannel.Init())
+
+    init {
+        // offer를 만들어 자기 설명으로 두면 후보 모으기가 시작된다(보내지는 않는다).
+        pc?.createOffer(object : SdpObserver {
+            override fun onCreateSuccess(desc: SessionDescription) {
+                pc.setLocalDescription(object : SdpObserver {
+                    override fun onCreateSuccess(d: SessionDescription) {}
+                    override fun onSetSuccess() {}
+                    override fun onCreateFailure(e: String?) {}
+                    override fun onSetFailure(e: String?) { onDiag("미리 데우기 실패: $e") }
+                }, desc)
+            }
+            override fun onSetSuccess() {}
+            override fun onCreateFailure(error: String?) { onDiag("미리 데우기 실패: $error") }
+            override fun onSetFailure(error: String?) {}
+        }, MediaConstraints())
+    }
+
+    fun close() {
+        dc?.let { it.close(); it.dispose() }
+        pc?.close()
+        pc?.dispose()
     }
 }
 
