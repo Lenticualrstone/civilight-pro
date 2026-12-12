@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 개발용 빌드 아이콘 배경: 회색 설계도 모눈. 생성: app/src/debug/gen_debug_icons.py (사용자 요청 2026-12-12) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF5E646C" android:pathData="M0 0H108V108H0Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M-0.40 0H0.40V108H-0.40Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M0 -0.40H108V0.40H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M8.75 0H9.25V108H8.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 8.75H108V9.25H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M17.75 0H18.25V108H17.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 17.75H108V18.25H0Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M26.60 0H27.40V108H26.60Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M0 26.60H108V27.40H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M35.75 0H36.25V108H35.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 35.75H108V36.25H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M44.75 0H45.25V108H44.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 44.75H108V45.25H0Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M53.60 0H54.40V108H53.60Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M0 53.60H108V54.40H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M62.75 0H63.25V108H62.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 62.75H108V63.25H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M71.75 0H72.25V108H71.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 71.75H108V72.25H0Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M80.60 0H81.40V108H80.60Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M0 80.60H108V81.40H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M89.75 0H90.25V108H89.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 89.75H108V90.25H0Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M98.75 0H99.25V108H98.75Z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M0 98.75H108V99.25H0Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M107.60 0H108.40V108H107.60Z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M0 107.60H108V108.40H0Z" />
+</vector>
