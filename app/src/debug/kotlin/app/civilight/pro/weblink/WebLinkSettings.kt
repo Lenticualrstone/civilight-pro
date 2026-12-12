@@ -73,8 +73,15 @@ fun WebLinkSettingsSection() {
     val web = WebLink.of(ctx)
     val status by web.link.status.collectAsState()
     var scanned by remember { mutableStateOf<String?>(null) }
-    // 알림 막대 「웹과 연결됨 · 끊기」(7번)용 알림 권한(13+). 거절해도 연결은 되고 알림 막대에만 안 보인다.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // 「연결」을 누를 때 한 번 묻는 권한 — 답을 받은 뒤 잇는다(거절해도 연결은 시도한다).
+    // - 근거리 네트워크(Android 17+, ACCESS_LOCAL_NETWORK): 없으면 같은 와이파이 직접 연결이 막혀 휴대폰 데이터로 돌아간다
+    //   (폴드8 2026-12-12 확인).
+    // - 알림(13+): 알림 막대 「웹과 연결됨 · 끊기」(7번). 거절하면 알림 막대에만 안 보인다.
+    var pendingCode by remember { mutableStateOf<String?>(null) }
+    val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        pendingCode?.let(web::connect)
+        pendingCode = null
+    }
     val connecting = status.phase in setOf(LinkPhase.Relay, LinkPhase.Knocking, LinkPhase.Answering)
 
     fun scan() {
@@ -118,10 +125,15 @@ fun WebLinkSettingsSection() {
             onCancel = { scanned = null },
             onConnect = {
                 scanned = null
-                web.connect(code)
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                val missing = buildList {
+                    if (Build.VERSION.SDK_INT >= 37) add(ACCESS_LOCAL_NETWORK)
+                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                }.filter { ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED }
+                if (missing.isEmpty()) web.connect(code)
+                else {
+                    pendingCode = code
+                    askPermissions.launch(missing.toTypedArray())
+                }
             },
         )
     }
@@ -163,3 +175,6 @@ private fun ConfirmSheet(onCancel: () -> Unit, onConnect: () -> Unit) {
         }
     }
 }
+
+/** Android 17(API 37) 근거리 네트워크 권한. compileSdk 상수 대신 글자로(디버그 매니페스트에 선언). */
+private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"

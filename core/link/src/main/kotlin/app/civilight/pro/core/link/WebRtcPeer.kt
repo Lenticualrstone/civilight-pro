@@ -131,16 +131,21 @@ internal class WebRtcPeer(
      * 후보를 기다린다(우리 규약은 후보를 따로 보내지 않고 answer에 한 번에 담는다).
      * 폴드8(2026-12-12)에서 30ms 만에 「다 모음」 · 후보 0개가 나왔다 — 안드로이드가 망 목록을 늦게 넘기면
      * 처음 한 번은 망이 없는 채로 끝난다고 알려져 있다. 그래서 곧바로 온 「다 모음」을 믿지 않고:
-     * STUN 후보(srflx)가 오거나 · 「다 모음」인데 후보가 있거나 · 첫 후보 뒤 2.5초가 지나면 멈춘다. 다 해서 최대 6초.
+     * 첫 STUN 후보(srflx) 뒤 0.5초(다른 망 — 와이파이 · 휴대폰 데이터 — 의 srflx도 담으려고) · 「다 모음」인데 후보가 있거나 ·
+     * 첫 후보 뒤 2.5초가 지나면 멈춘다. 다 해서 최대 6초.
+     * 0.5초를 두는 까닭(폴드8 2026-12-12): 와이파이 srflx만 담고 바로 보냈더니 공유기가 헤어핀을 못 해 같은 와이파이에서
+     * 실패했다. 휴대폰 데이터 srflx는 그 30ms 뒤에 왔다 — 함께 담으면 근거리 권한이 없을 때도 데이터로라도 붙는다.
      */
     private suspend fun awaitCandidates() {
         val start = System.currentTimeMillis()
         var firstAt = 0L
+        var srflxAt = 0L
         while (System.currentTimeMillis() - start < 6_000) {
             val types = candidateTypes.value
             val now = System.currentTimeMillis()
             if (types.isNotEmpty() && firstAt == 0L) firstAt = now
-            if ("srflx" in types || (gathered.isCompleted && types.isNotEmpty())) break
+            if ("srflx" in types && srflxAt == 0L) srflxAt = now
+            if ((srflxAt > 0 && now - srflxAt >= 500) || (gathered.isCompleted && types.isNotEmpty())) break
             if (firstAt > 0 && now - firstAt > 2_500) break
             delay(50)
         }

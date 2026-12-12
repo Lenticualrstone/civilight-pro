@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 17(targetSdk 37)부터 같은 와이파이 기기로 보내는 통신은 이 권한이 있어야 한다(폴드8 2026-12-12: 없으면
+         앱 uid에서 LAN이 막혀 같은 와이파이 직접 연결이 안 됨). https://developer.android.com/privacy-and-security/local-network-permission -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <application>
         <!-- QR 찍기(구글 코드 스캐너): Play 스토어로 설치할 때 스캐너 모듈을 미리 받아 둔다(아니면 처음 찍을 때 받음). -->
         <meta-data
