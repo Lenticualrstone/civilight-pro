@@ -1,6 +1,12 @@
 package app.civilight.pro.weblink
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +73,8 @@ fun WebLinkSettingsSection() {
     val web = WebLink.of(ctx)
     val status by web.link.status.collectAsState()
     var scanned by remember { mutableStateOf<String?>(null) }
+    // 알림 막대 「웹과 연결됨 · 끊기」(7번)용 알림 권한(13+). 거절해도 연결은 되고 알림 막대에만 안 보인다.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val connecting = status.phase in setOf(LinkPhase.Relay, LinkPhase.Knocking, LinkPhase.Answering)
 
     fun scan() {
@@ -111,6 +119,9 @@ fun WebLinkSettingsSection() {
             onConnect = {
                 scanned = null
                 web.connect(code)
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             },
         )
     }

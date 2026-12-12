@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
  * - 웹이 고친 것을 저장하면 잠시(0.8초) 뒤 열린 화면이 다시 읽는다.
  * - 가린 프로젝트는 앱 설정의 `hiddenProjects`로 거른다(웹에 안 보냄 · 쓰기 거절). 휴대폰에서 인증해 「웹에서도 열기」 하면
  *   그동안만 보내고 받는다(7절 5번). 휴대폰 화면이 꺼지면 다시 잠근다.
+ * - 이어진 동안 포그라운드 서비스([WebLinkService])가 알림 막대에 「웹과 연결됨 · 끊기」를 두고 프로세스를 살려 둔다(7절 7번).
  */
 class WebLink private constructor(app: CivilightApp) {
     private val container = app.container
@@ -47,6 +48,7 @@ class WebLink private constructor(app: CivilightApp) {
                 if (open) {
                     _browsing.value = false
                     container.webEdit.begin(WebEditor(browser ?: DEFAULT_BROWSER))
+                    WebLinkService.start(app) // 알림 막대 「웹과 연결됨 · 끊기」, 앱을 닫아도 이어지게(7절 7번)
                 } else {
                     container.webEdit.end()
                 }

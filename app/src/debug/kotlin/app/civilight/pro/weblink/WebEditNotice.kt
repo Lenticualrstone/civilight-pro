@@ -41,8 +41,7 @@ import app.civilight.pro.core.ui.LocalAppContainer
  * 「웹에서 고치는 중」(확정 시안 `design/qr-wireless/` PhoneConnected, 2026-12-10). 디버그 빌드만.
  * 웹과 이어져 휴대폰이 읽기만일 때 앱 화면을 덮는다. 「읽기 전용으로 둘러보기」(또는 뒤로)로 닫으면 잠긴 채 앱을 볼 수 있고,
  * 「연결 끊기」로 끊으면 잠금이 풀린다. 아래에 「웹에 보이는 것」 카드(기밀 서고 「웹에서도 열기」, [WebVaultCard]).
- * - 시안의 「· 같은 와이파이」(경로)와 둘째 문장(「앱을 닫아도 알림 막대에서 연결이 이어져요.」)은 아직 뺐다 —
- *   경로는 휴대폰이 확실히 알 수 없고(질문으로 남김), 알림 막대 연결은 7번(포그라운드 서비스)에서 붙인다.
+ * - 시안의 「· 같은 와이파이」(경로)는 뺐다 — 휴대폰이 확실히 알 수 없다(질문으로 남김).
  */
 @Composable
 fun WebEditNotice() {
@@ -73,7 +72,7 @@ fun WebEditNotice() {
                 Text(by.browser, fontSize = 13.sp, color = Cv.colors.meta)
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    "연결하는 동안 휴대폰에서는 읽기만 돼요.",
+                    "연결하는 동안 휴대폰에서는 읽기만 돼요. 앱을 닫아도 알림 막대에서 연결이 이어져요.",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
