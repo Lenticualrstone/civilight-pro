@@ -6,11 +6,61 @@
   <title>Civilight Pro</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0b0c; }
-    #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #b4b7be; font: 14px/1.4 sans-serif; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #b4b7be; font: 14px/1.6 sans-serif; padding: 24px; box-sizing: border-box; }
+    #loading .note { max-width: 30em; }
+    #loading .title { color: #e6e7ea; font-size: 16px; margin: 0 0 8px; }
+    #loading p { margin: 0 0 8px; }
+    #loading code { display: block; margin-top: 12px; color: #8a8e96; font: 12px/1.5 ui-monospace, monospace; word-break: break-all; }
   </style>
   <!-- ?v=dev는 Pages 배포 때 커밋 번호로 바뀐다(.github/workflows/web-pages.yml) — 브라우저가 옛 스크립트를 쓰지 않게. -->
   <script src="link.js?v=dev"></script>
-  <script type="application/javascript" src="civilight.js?v=dev"></script>
+  <script>
+    // 웹 앱(Kotlin/Compose wasm)은 WasmGC가 있는 브라우저에서만 돈다:
+    // Chrome · Edge 119+, Firefox 120+, Safari 18.2+(아이패드 · 아이폰은 iPadOS · iOS 18.2+, 그 위의 Chrome 등도 같은 엔진).
+    // 안 되는 브라우저에서는 「불러오는 중…」에 멈추지 않고 이유와 할 일을 보여 준다.
+    (function () {
+      // 구조체 타입 하나뿐인 아주 작은 wasm — WasmGC가 없는 엔진은 이 타입(0x5f)을 모른다.
+      var gc = false;
+      try { gc = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 3, 1, 95, 0])); } catch (e) {}
+      var apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // 데스크톱 모드 아이패드
+
+      function show(html) {
+        var run = function () {
+          var box = document.getElementById('loading');
+          if (box) box.innerHTML = '<div class="note">' + html + '</div>';
+        };
+        if (document.getElementById('loading')) run(); else document.addEventListener('DOMContentLoaded', run);
+      }
+      function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+      if (!gc) {
+        show('<p class="title">이 브라우저에서는 웹 버전을 열 수 없어요.</p>' +
+          (apple
+            ? '<p>아이패드 · 아이폰은 iPadOS · iOS 18.2 이상이 필요해요. 설정 › 일반 › 소프트웨어 업데이트에서 올린 뒤 다시 열어 주세요.</p>'
+            : '<p>최신 Chrome · Edge · Firefox · Safari로 열어 주세요.</p>'));
+        window.civilightUnsupported = true;
+        return;
+      }
+
+      // 여는 중에 난 오류는 화면에 남긴다 — 새로 고침으로도 안 되면 이 문구로 원인을 찾는다.
+      var failed = false;
+      function fail(err) {
+        // 이미 화면이 떴으면(「불러오는 중…」이 치워졌으면) 앱이 알아서 다룬다. 페이지를 아직 읽는 중이면 다 읽은 뒤에 보여 준다.
+        if (failed || (document.readyState !== 'loading' && !document.getElementById('loading'))) return;
+        failed = true;
+        var msg = err && (err.message || err.reason && err.reason.message || err.reason) || err;
+        show('<p class="title">웹 버전을 여는 중에 문제가 생겼어요.</p>' +
+          '<p>새로 고침해 보고, 그래도 안 되면 아래 문구를 알려 주세요.</p>' +
+          '<code>' + esc(msg || '알 수 없는 오류') + ' · ' + esc(navigator.userAgent) + '</code>');
+      }
+      window.addEventListener('error', fail);
+      window.addEventListener('unhandledrejection', fail);
+    })();
+  </script>
+  <script>
+    if (!window.civilightUnsupported) document.write('<script type="application/javascript" src="civilight.js?v=dev"><\/script>');
+  </script>
 </head>
 <body>
   <div id="loading">불러오는 중…</div>
