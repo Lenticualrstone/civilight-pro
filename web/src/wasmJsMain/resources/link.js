@@ -21,6 +21,43 @@
   const HEARTBEAT_MS = 4000;
   const LOST_MS = 15000;
 
+  // ───────── 진단(주소에 ?diag 가 있을 때만) ─────────
+  // 다른 기기(아이패드 등)에서만 생기는 문제를 그 기기 화면에서 보려고: 연결 단계 · 받은 양 · 오류를 화면 아래에 글로 남긴다.
+  // 연결 코드 · 파일 내용은 적지 않는다. 최신 줄이 맨 위(사진 한 장에 마지막 상황이 담기게).
+  const DIAG = /[?&]diag\b/.test(location.search);
+  const T0 = Date.now();
+  const diagLines = [];
+  let diagBox = null, diagStat = null;
+  function diag(s) {
+    if (!DIAG) return;
+    diagLines.push(((Date.now() - T0) / 1000).toFixed(1) + 's ' + s);
+    if (diagLines.length > 60) diagLines.shift();
+    if (diagBox) diagBox.textContent = diagLines.slice().reverse().join('\n');
+  }
+  const rx = { msgs: 0, chars: 0, files: 0 };
+  if (DIAG) {
+    const mount = () => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;z-index:2147483647;' +
+        'background:rgba(0,0,0,.82);color:#e6e7ea;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;white-space:pre-wrap;word-break:break-all;pointer-events:auto';
+      diagStat = document.createElement('div'); diagStat.style.cssText = 'color:#9fe0a8;margin-bottom:4px';
+      diagBox = document.createElement('div');
+      wrap.appendChild(diagStat); wrap.appendChild(diagBox);
+      document.documentElement.appendChild(wrap);
+      diagBox.textContent = diagLines.slice().reverse().join('\n');
+    };
+    if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+    setInterval(() => {
+      if (!diagStat) return;
+      const m = performance && performance.memory ? ' · JS ' + Math.round(performance.memory.usedJSHeapSize / 1048576) + 'MB' : '';
+      diagStat.textContent = '받음: 쪽지 ' + rx.msgs + ' · ' + (rx.chars / 1048576).toFixed(1) + 'M자 · 파일 ' + rx.files + m;
+    }, 500);
+    diag(navigator.userAgent);
+    diag('화면 ' + innerWidth + '×' + innerHeight + ' @' + devicePixelRatio + ' · WebRTC ' + (typeof RTCPeerConnection));
+    window.addEventListener('error', (e) => diag('오류: ' + (e.message || e) + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : '')));
+    window.addEventListener('unhandledrejection', (e) => { const r = e.reason; diag('처리 안 된 거부: ' + (r && (r.message || r)) ); });
+  }
+
   // ───────── 작은 도구 ─────────
   const enc = new TextEncoder(), dec = new TextDecoder();
   const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
@@ -126,9 +163,10 @@
   function wrapChannel(pc, dc, onMsg, onLost) {
     let lastRx = Date.now(), lost = false;
     const parts = {};
-    const fireLost = (why) => { if (lost) return; lost = true; clearInterval(hb); try { dc.close(); pc.close(); } catch (e) {} onLost(why); };
+    const fireLost = (why) => { diag('끊김: ' + why); if (lost) return; lost = true; clearInterval(hb); try { dc.close(); pc.close(); } catch (e) {} onLost(why); };
     dc.onmessage = (ev) => {
       lastRx = Date.now();
+      if (DIAG) { rx.msgs++; rx.chars += typeof ev.data === 'string' ? ev.data.length : (ev.data && (ev.data.byteLength || ev.data.size)) || 0; if (typeof ev.data !== 'string') diag('글이 아닌 쪽지: ' + Object.prototype.toString.call(ev.data)); }
       const m = JSON.parse(ev.data);
       if (m.t === 'ping') { ch.send({ t: 'pong' }); return; }
       if (m.t === 'pong') return;
@@ -140,7 +178,8 @@
       }
       onMsg(m);
     };
-    dc.onclose = () => fireLost('closed');
+    dc.onclose = () => { diag('데이터 채널 닫힘'); fireLost('closed'); };
+    dc.onerror = (e) => diag('데이터 채널 오류: ' + ((e && e.error && e.error.message) || e));
     pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') fireLost(pc.connectionState); });
     const hb = setInterval(() => {
       if (Date.now() - lastRx > LOST_MS) fireLost('timeout'); else ch.send({ t: 'ping' });
@@ -197,6 +236,7 @@
       let joined = null;
       relay = await relayRoom(room, secret, 'web', async (m) => {
         if (m.t === 'join' && !joined) {
+          diag('휴대폰이 찍음: ' + (m.device || '?'));
           joined = m.peer;
           clearTimeout(rotate);
           events.state('connecting', m.device || '휴대폰');
@@ -211,21 +251,29 @@
             clearTimeout(giveUp);
             giveUp = setTimeout(() => { if (pc === mine && dc.readyState !== 'open') { events.state('connect-failed'); start(); } }, 20000);
           };
+          if (DIAG) {
+            mine.addEventListener('iceconnectionstatechange', () => diag('ICE ' + mine.iceConnectionState));
+            mine.addEventListener('connectionstatechange', () => diag('연결 ' + mine.connectionState));
+            mine.addEventListener('icecandidate', (e) => { if (e.candidate) diag('내 후보 ' + (e.candidate.type || '') + ' ' + (e.candidate.protocol || '') + (e.candidate.address && /\.local$/.test(e.candidate.address) ? ' (mDNS)' : '')); });
+          }
           pc.addEventListener('connectionstatechange', () => {
             if (pc === mine && pc.connectionState === 'failed' && dc.readyState !== 'open') { clearTimeout(giveUp); events.state('connect-failed'); start(); }
           });
-          dc.onopen = () => { clearTimeout(giveUp); relay.close(); events.open(pc, dc, m.device || '휴대폰'); };
+          dc.onopen = () => { diag('데이터 채널 열림'); clearTimeout(giveUp); relay.close(); events.open(pc, dc, m.device || '휴대폰'); };
           await pc.setLocalDescription(await pc.createOffer());
           await gathered(pc);
           relay.send({ t: 'offer', to: joined, sdp: pc.localDescription.sdp, device: browserName() });
+          diag('offer 보냄 · 내 후보 ' + ((pc.localDescription.sdp.match(/a=candidate:[^\r\n]*typ (\w+)/g) || []).map((c) => c.split('typ ')[1]).join(',') || '없음'));
         } else if (m.t === 'answer' && joined && m.peer === joined && pc && !pc.currentRemoteDescription) {
+          diag('휴대폰이 수락(answer) · 후보 ' + ((m.sdp.match(/a=candidate:[^\r\n]*typ (\w+)/g) || []).map((c) => c.split('typ ')[1]).join(',') || '없음'));
           if (pc.armGiveUp) pc.armGiveUp();
           await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
         } else if (m.t === 'decline' && m.peer === joined) {
           events.state('declined'); start();
         }
       });
-      if (!relay.ok) { events.state('relay-failed'); return; }
+      if (!relay.ok) { diag('중계 서버 연결 실패'); events.state('relay-failed'); return; }
+      diag('QR 준비 · 중계 ' + relay.relays + '곳');
       events.qr(text, Date.now() + QR_TTL_MS, relay.relays);
       if (CivLink.debug.on) CivLink.debug.lastQr = text;
       rotate = setTimeout(start, QR_TTL_MS); // 5분 지나면 새 코드(찍지 않은 코드는 버린다)
@@ -260,16 +308,26 @@
 
   // ───────── 웹 앱(Kotlin)에서 쓰는 창구: 사건은 JSON 글로 보낸다 ─────────
   const web = { cb: null, hostCtl: null, ch: null, seq: 0, pending: new Map(), files: {}, vault: null, device: null };
-  const emit = (o) => { if (web.cb) web.cb(JSON.stringify(o)); };
+  const emit = (o) => {
+    if (DIAG) diag('→ 앱: ' + o.e + (o.s ? ' ' + o.s : '') + (o.files ? ' (파일 ' + Object.keys(o.files).length + '개)' : '') + (o.why ? ' ' + o.why : ''));
+    if (!web.cb) return;
+    const t = Date.now();
+    let j;
+    try { j = JSON.stringify(o); } catch (e) { diag('JSON 만들기 실패: ' + e.message); throw e; }
+    try { web.cb(j); } catch (e) { diag('앱이 처리하다 오류(' + o.e + '): ' + (e && (e.message || e))); throw e; }
+    if (DIAG && Date.now() - t > 100) diag('  앱 처리 ' + (Date.now() - t) + 'ms · 글 ' + (j.length / 1048576).toFixed(1) + 'M자');
+  };
 
   function webOpen(pc, dc, device) {
     web.device = device; web.files = {}; web.vault = null;
     const ch = wrapChannel(pc, dc, (m) => {
       switch (m.t) {
         case 'file':
+          if (DIAG) rx.files++;
           if (m.v) web.vault.files[m.p] = m.b; else web.files[m.p] = m.b;
           break;
         case 'snapEnd':
+          diag('서재 다 받음: 파일 ' + Object.keys(web.files).length + '개');
           emit({ e: 'snapshot', device, files: web.files, kind: ch.kind }); web.files = {};
           break;
         case 'ack': case 'nak':
@@ -292,6 +350,7 @@
       // 끊기기 전에 휴대폰이 받았다고 하지 않은 것부터 다시 보내고, 다 보낸 뒤 서재를 달라고 한다.
       for (const [s, p] of web.pending) await ch.sendBig({ t: p.b == null ? 'del' : 'put', s, p: p.p }, p.b);
       ch.send({ t: 'ready' });
+      diag('서재 요청 보냄(ready)');
       emit({ e: 'state', s: 'loading', device });
     })();
   }
