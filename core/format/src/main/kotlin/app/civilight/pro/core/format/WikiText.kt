@@ -253,12 +253,16 @@ object WikiText {
     // ── 읽기 ────────────────────────────────────────────
 
     /** 기호를 뺀 글(찾기 · 미리보기). [titleOf]는 id 링크가 보일 제목. */
-    fun plain(text: String, titleOf: (String) -> String? = { null }): String = buildString {
-        for (s in parse(text)) when (s) {
-            is Seg.Plain -> append(s.text)
-            is Seg.Hidden -> Unit
-            is Seg.Link -> append(s.label ?: when (val r = s.ref) { is Ref.ById -> titleOf(r.id) ?: ""; is Ref.ByTitle -> r.title })
-            is Seg.Note -> Unit
+    fun plain(text: String, titleOf: (String) -> String? = { null }): String {
+        // 대부분의 글에는 기호가 없다 — 큰 작품을 찾거나 셀 때 조각내지 않고 지나간다.
+        if (text.none { it == '[' || it == '*' || it == '~' || it == '|' }) return text
+        return buildString {
+            for (s in parse(text)) when (s) {
+                is Seg.Plain -> append(s.text)
+                is Seg.Hidden -> Unit
+                is Seg.Link -> append(s.label ?: when (val r = s.ref) { is Ref.ById -> titleOf(r.id) ?: ""; is Ref.ByTitle -> r.title })
+                is Seg.Note -> Unit
+            }
         }
     }
 

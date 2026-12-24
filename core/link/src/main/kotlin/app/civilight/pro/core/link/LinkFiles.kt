@@ -1,7 +1,10 @@
 package app.civilight.pro.core.link
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * 연결된 웹이 보고 고치는 휴대폰 파일(앱이 채운다). 경로는 저장 폴더 기준 상대 경로, 구분자 `/`.
@@ -93,14 +96,13 @@ class FolderLinkFiles(
         }
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, ".${target.name}.tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            // 일부 파일 시스템은 덮어쓰기 rename을 거부한다(core:format ProjectFolder.atomicWrite와 같은 처리).
-            target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("저장하지 못했어요: $path")
-            }
+        try {
+            // 웹에는 이것이 끝난 뒤에야 받았다(ack)고 한다 → 전원이 꺼져도 남게 디스크까지 내린다.
+            FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            tmp.delete() // 옛 파일은 그대로 둔다
+            throw IOException("저장하지 못했어요: $path", e)
         }
     }
 

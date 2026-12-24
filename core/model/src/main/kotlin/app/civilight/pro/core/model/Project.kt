@@ -33,6 +33,8 @@ data class ProjectMeta(
      * 원고 프로필 테 · 입력란 화자 원 · 화자 목록 · 노드 점에 쓴다.
      */
     val showAccent: Boolean = false,
+    /** 「인물 색」(프로젝트 설정): 원고 · 사이드 보기 · 관계도에서 인물을 색으로 가른다. 끄면 모두 회색. */
+    val personColor: Boolean = true,
     /** 홈 모래시계 색(프로젝트 설정 › 표지 › 모래시계 색). null = 처음 값(프리셋 ① · 네 칸 모두 자동). */
     val hourglass: HourglassColors? = null,
 )

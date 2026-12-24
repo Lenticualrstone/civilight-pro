@@ -51,4 +51,31 @@ class WebEditLockTest {
     @Test fun lockedExceptionExplains() {
         assertTrue(WebEditLockedException().message!!.contains("웹에서 고치는 중"))
     }
+
+    /** 풀기는 다 읽은 뒤에. 그 사이 다시 이어지면 풀지 않고, 늦게 온 앞의 풀기는 듣지 않는다. */
+    @Test fun unlocksOnlyAfterRereadingAndNotIfReconnected() {
+        val lock = WebEditLock()
+        val waiting = mutableListOf<() -> Unit>()
+        var reads = 0
+        lock.onReread = { reads++ }
+        lock.beforeUnlock = { waiting += it }
+        lock.begin(chrome); lock.settle()
+        lock.end(); lock.settle()
+        assertTrue(lock.locked, "아직 읽는 중")
+        assertEquals(1, reads)
+        // 읽는 사이에 다른 브라우저와 이어졌다.
+        val safari = WebEditor("Safari · iPadOS")
+        lock.begin(safari); waiting.removeAt(0)()
+        assertEquals(chrome, lock.active.value)
+        lock.settle()
+        assertEquals(safari, lock.active.value)
+        // 끊기고 이어지기를 거듭하면 마지막 풀기만.
+        lock.end(); lock.settle(); lock.begin(chrome); lock.settle(); lock.end(); lock.settle()
+        waiting.removeAt(0)()
+        assertTrue(lock.locked, "앞의 풀기는 앞의 연결 것이다")
+        waiting.removeAt(0)()
+        assertFalse(lock.locked)
+        assertEquals(2, reads)
+        assertTrue(waiting.isEmpty())
+    }
 }

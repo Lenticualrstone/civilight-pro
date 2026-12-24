@@ -167,24 +167,44 @@ enum class ColorPickerMode {
     @kotlinx.serialization.SerialName("board") Board,
 }
 
+/** 원고 글꼴(설정 › 원고 글꼴). 기본 = 테마의 본문 글꼴. */
+@kotlinx.serialization.Serializable
+enum class ScriptFont {
+    @kotlinx.serialization.SerialName("default") Default,
+    @kotlinx.serialization.SerialName("serif") Serif,
+    @kotlinx.serialization.SerialName("gothic") Gothic,
+}
+
+/** 배경 빛의 색: 책의 색 / 일곱 색 / 끄기. */
+@kotlinx.serialization.Serializable
+enum class LightColor {
+    @kotlinx.serialization.SerialName("book") Book,
+    @kotlinx.serialization.SerialName("spectrum") Spectrum,
+    @kotlinx.serialization.SerialName("off") Off,
+}
+
 /**
  * 앱 설정. 앱 내부 `settings.json`.
  * 새 칸은 모두 기본값이 있어 옛 settings.json(0.3.0.0까지)이 그대로 읽힌다 — 없는 칸은 처음 값.
+ * 파일에서 읽는 일(칸마다 따로 · 한 번 옮김)은 core:format `SettingsText`. 새 설치의 처음 값은 [fresh].
+ * 옛 칸(홈 보기 · 연출 · 말투 등)은 화면에서 사라져도 지우지 않는다.
  */
 @kotlinx.serialization.Serializable
 data class AppSettings(
     val themeId: String = "lilac-raven",
     val darkMode: DarkMode = DarkMode.System,
-    /** 앱 아이콘 id (core:brand AppIcons). */
-    val appIcon: String = "nib-flame-mono",
+    /** 앱 아이콘 id (core:brand AppIcons). 처음 값 = 열리는 책(0.6부터). */
+    val appIcon: String = "book",
     val lastProjectId: String? = null,
     /**
      * 가린 프로젝트 id. 이 기기의 앱 설정에만 둔다(프로젝트 파일 · 내보낸 파일에는 들어가지 않음).
      * 서재 · 즐겨찾기에서 빠지고, 서재 패널 「가린 항목」에서 기기 잠금(지문 · PIN)으로만 열린다. 암호화는 아니다.
      */
     val hiddenProjects: List<String> = emptyList(),
-    /** 용어 묶음. 처음 값 = 탐정(사용자 결정 2026-12-09, 시안 18). */
-    val terminology: Terminology = Terminology.Detective,
+    /** 설정 파일을 잃어 있던 프로젝트를 모두 [hiddenProjects]에 넣은 뒤, 아직 하나도 다시 보이게 하지 않았다. */
+    val hiddenLost: Boolean = false,
+    /** 용어 묶음. 처음 값 = 누구나 아는 앱 말(0.6부터). 옛 설정은 [design]으로 한 번 옮긴다. */
+    val terminology: Terminology = Terminology.Standard,
     val voiceTone: VoiceTone = VoiceTone.Assistant,
 
     // ── 화면 효과(0.4.0.0) ──
@@ -214,7 +234,31 @@ data class AppSettings(
     val homeOrder: List<String> = emptyList(),
     /** 색 고르기의 마지막 직접 고르기 방식(앱 전체 하나). */
     val colorPickerMode: ColorPickerMode = ColorPickerMode.Bars,
-)
+
+    // ── 새 디자인(0.6) ──
+    /**
+     * 이 설정이 어느 디자인까지 옮겨졌는지. 0 = 옛 파일(0.5.0.0까지는 이 칸이 없음).
+     * [DESIGN]보다 작으면 읽을 때 한 번 옮기고 [DESIGN]으로 적는다. 여기 처음 값은 0이어야 한다(없는 칸 = 아직 안 옮김).
+     */
+    val design: Int = 0,
+    val scriptFont: ScriptFont = ScriptFont.Default,
+    /** 배경 빛. */
+    val light: LightColor = LightColor.Book,
+    /** 웹 버전 주소 안내를 본 적이 있는지. */
+    val webAddressSeen: Boolean = false,
+    /** 사이드바에서 원고를 펼쳐 두었는지. */
+    val sideChapters: Boolean = true,
+    /** 사이드바에서 위키를 펼쳐 두었는지. */
+    val sideWiki: Boolean = false,
+) {
+    companion object {
+        /** 지금 디자인 번호([design]). */
+        const val DESIGN = 6
+
+        /** 새 설치의 처음 값(옮길 것이 없음). */
+        fun fresh() = AppSettings(design = DESIGN)
+    }
+}
 
 /** 홈 순서 정하기(순수 함수 — 화면 · 테스트 공용). */
 object HomeOrder {

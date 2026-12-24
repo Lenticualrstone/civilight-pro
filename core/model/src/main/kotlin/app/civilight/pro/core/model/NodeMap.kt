@@ -69,7 +69,8 @@ object NodeRole {
     const val Note = "note"
 }
 
-/** 노드 맵 한 개 = 캔버스 + 사이드카. 프로젝트는 맵 하나(`main`), 조사 노트는 노드 노트마다 하나. */
+/** 노드 맵 한 개 = 캔버스 + 사이드카. 프로젝트는 맵 하나(`main`), 조사 노트는 노드 노트마다 하나. 한 덩어리로 적는 곳은 휴지통뿐이다. */
+@Serializable
 data class NodeMap(
     val id: String,
     val canvas: CanvasDoc,

@@ -28,19 +28,19 @@ object ThemeParser {
     )
 
     fun parse(text: String, builtin: Boolean = true): ThemeTokens {
-        if (text.length > MAX_BYTES) throw InvalidTheme("파일이 너무 커요")
-        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw InvalidTheme("JSON 형식이 아니에요") }
-        val plugin = root.obj("plugin") ?: throw InvalidTheme("plugin 정보가 없어요")
-        if (plugin.str("type") != "theme") throw InvalidTheme("테마 파일이 아니에요")
-        val pluginId = plugin.str("id") ?: throw InvalidTheme("id가 없어요")
+        if (text.length > MAX_BYTES) throw InvalidTheme("파일이 너무 큼")
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw InvalidTheme("테마 파일이 아님") }
+        val plugin = root.obj("plugin") ?: throw InvalidTheme("테마 파일이 아님")
+        if (plugin.str("type") != "theme") throw InvalidTheme("테마 파일이 아님")
+        val pluginId = plugin.str("id") ?: throw InvalidTheme("빠진 값이 있음(id)")
         val id = pluginId.substringAfterLast('.').lowercase().filter { it.isLetterOrDigit() || it == '-' }
-        if (id.isEmpty()) throw InvalidTheme("id가 없어요")
+        if (id.isEmpty()) throw InvalidTheme("빠진 값이 있음(id)")
         val name = plugin["name"]
         val nameKo = (name as? JsonObject)?.str("ko") ?: (name as? JsonPrimitive)?.contentOrNull ?: id
         val nameEn = (name as? JsonObject)?.str("en") ?: nameKo
-        val schemes = root.obj("schemes") ?: throw InvalidTheme("색 스킴이 없어요")
-        val light = schemes.obj("light") ?: throw InvalidTheme("라이트 스킴이 없어요")
-        val dark = schemes.obj("dark") ?: throw InvalidTheme("다크 스킴이 없어요")
+        val schemes = root.obj("schemes") ?: throw InvalidTheme("빠진 값이 있음(색)")
+        val light = schemes.obj("light") ?: throw InvalidTheme("빠진 값이 있음(밝은 색)")
+        val dark = schemes.obj("dark") ?: throw InvalidTheme("빠진 값이 있음(어두운 색)")
         val shape = root.obj("shape")
         val surface = root.obj("surfaceMap")
         return ThemeTokens(
@@ -49,8 +49,8 @@ object ThemeParser {
             nameEn = nameEn,
             description = plugin.str("description") ?: "",
             isDefault = (plugin["default"] as? JsonPrimitive)?.booleanOrNull ?: false,
-            light = roles(light, "라이트"),
-            dark = roles(dark, "다크"),
+            light = roles(light, "밝은 색"),
+            dark = roles(dark, "어두운 색"),
             shape = ShapeTokens(
                 small = shape.dp("cornerSmall", 8f),
                 medium = shape.dp("cornerMedium", 16f),
@@ -65,9 +65,9 @@ object ThemeParser {
     }
 
     private fun roles(o: JsonObject, label: String): ColorRoles {
-        for (r in requiredRoles) if (o.color(r) == null) throw InvalidTheme("$label 스킴에 $r 색이 없어요")
+        for (r in requiredRoles) if (o.color(r) == null) throw InvalidTheme("빠진 값이 있음($label $r)")
         fun c(name: String, fallback: String? = null): Long =
-            o.color(name) ?: fallback?.let { o.color(it) } ?: throw InvalidTheme("$label 스킴에 $name 색이 없어요")
+            o.color(name) ?: fallback?.let { o.color(it) } ?: throw InvalidTheme("빠진 값이 있음($label $name)")
         return ColorRoles(
             primary = c("primary"),
             onPrimary = c("onPrimary"),

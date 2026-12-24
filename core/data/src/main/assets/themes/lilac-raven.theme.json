@@ -534,7 +534,7 @@
       },
       "outline": {
         "$type": "color",
-        "$value": "#bbbbbb"
+        "$value": "#838383"
       },
       "outlineVariant": {
         "$type": "color",
@@ -683,7 +683,7 @@
       },
       "outline": {
         "$type": "color",
-        "$value": "#606060"
+        "$value": "#7b7b7b"
       },
       "outlineVariant": {
         "$type": "color",
