@@ -190,75 +190,84 @@ object WikiText {
     // ── 편집 다듬기 ─────────────────────────────────────
 
     /**
+     * [old]의 [start, end)가 바뀌어 [new]가 되었다고 볼 수 있는 길들. 이웃 링크는 `[[page:`로 똑같이 시작하므로 글만 견주면
+     * 어디가 바뀌었는지 하나로 정해지지 않는다 → 고른 데([from]–[to]) · 바꾼 뒤의 커서([cursor]) 앞 · 앞뒤의 같은 글 차례로 본다. 모르면 -1.
+     */
+    private fun ways(old: String, new: String, from: Int, to: Int, cursor: Int): List<IntRange> {
+        val most = minOf(old.length, new.length)
+        fun head(q: Int): Int { var a = 0; while (a < most - q && old[a] == new[a]) a++; return a }
+        val out = ArrayList<IntRange>(3)
+        if (from in 0 until to && to <= old.length) {
+            val q = old.length - to
+            if (from + q <= new.length && old.regionMatches(0, new, 0, from) && old.regionMatches(to, new, new.length - q, q)) out += from until to
+        }
+        if (cursor in 0..new.length) {
+            val q = new.length - cursor
+            if (q <= most && old.regionMatches(old.length - q, new, cursor, q)) out += head(q) until old.length - q
+        }
+        val a = head(0)
+        var q = 0
+        while (q < most - a && old[old.length - 1 - q] == new[new.length - 1 - q]) q++
+        out += a until old.length - q
+        return out
+    }
+
+    /** 바뀐 자리: [old]의 앞에서 그대로 남은 길이와 뒤에서 그대로 남은 길이. 인자는 [normalizeEdit]와 같다. */
+    fun changed(old: String, new: String, from: Int = -1, to: Int = -1, cursor: Int = -1): Pair<Int, Int> =
+        ways(old, new, from, to, cursor).first().let { it.first to old.length - it.last - 1 }
+
+    /**
      * 글쇠판으로 바꾼 글([old] → [new])이 링크 · 각주 덩어리나 서식 기호를 반만 지웠으면 다듬는다.
      * - 덩어리를 반만 지웠으면 덩어리 전체를 지운다(`]]` 하나만 지워져 기호가 드러나지 않게).
-     * - 서식 짝 중 하나만 지웠으면 다른 하나도 지운다.
+     * - 서식 짝 중 하나만 지웠거나 짝 사이의 글이 모두 지워졌으면 남은 기호도 지운다.
      * 덩어리 · 기호에 닿지 않은 바꿈(보통 글자 · 한글 조합)은 null — 손대지 않는다.
+     * [from]–[to] = 바꾸기 전에 고른 데, [cursor] = 바꾼 뒤의 커서. 나란한 링크에서 어느 것을 지웠는지는 이것이 있어야 안다.
      * 돌려주는 것: 다듬은 글과 커서(원문 위치).
      */
-    fun normalizeEdit(old: String, new: String): Pair<String, Int>? {
-        var p = 0
-        while (p < old.length && p < new.length && old[p] == new[p]) p++
-        var q = 0
-        while (q < old.length - p && q < new.length - p && old[old.length - 1 - q] == new[new.length - 1 - q]) q++
-        val a = p
-        val b = old.length - q
-        if (a >= b) return null // 넣기만 함
-        val inserted = new.substring(p, new.length - q)
+    fun normalizeEdit(old: String, new: String, from: Int = -1, to: Int = -1, cursor: Int = -1): Pair<String, Int>? {
         val segs = parse(old)
-        var a2 = a
-        var b2 = b
-        // 덩어리 · 기호를 반만 지웠으면 통째로
-        var grew = true
-        while (grew) {
-            grew = false
-            for (sg in segs) {
-                if (sg is Seg.Plain) continue
-                val touches = sg.srcStart < b2 && sg.srcEnd > a2
-                val inside = sg.srcStart >= a2 && sg.srcEnd <= b2
-                if (touches && !inside) {
-                    a2 = minOf(a2, sg.srcStart); b2 = maxOf(b2, sg.srcEnd); grew = true
-                }
-            }
-        }
-        // 짝 잃은 서식 기호
+        if (segs.all { it is Seg.Plain }) return null
+        val fixed = ways(old, new, from, to, cursor).map { w -> mend(old, segs, w.first, w.last + 1, new.substring(w.first, new.length - (old.length - w.last - 1))) }
+        // 아무것도 가르지 않고 설명되는 길이 있으면 바뀐 글은 그대로 온전하다.
+        return if (fixed.any { it.first == new }) null else fixed.first()
+    }
+
+    /** [old]의 [a, b)를 [typed]로 바꾸되 반만 걸친 덩어리와 짝 잃은 기호를 함께 지운다. */
+    private fun mend(old: String, segs: List<Seg>, a: Int, b: Int, typed: String): Pair<String, Int> {
+        // 넣기만 했으면 잃은 것이 없다.
+        if (a >= b) return old.replaceRange(a, a, typed) to a + typed.length
+        // 덩어리 · 기호는 서로 겹치지 않으므로 양 끝에 걸친 것만 통째로 넣으면 된다.
+        val atoms = segs.filter { it !is Seg.Plain && it.srcStart < b && it.srcEnd > a }
+        val a2 = minOf(a, atoms.minOfOrNull { it.srcStart } ?: a)
+        val b2 = maxOf(b, atoms.maxOfOrNull { it.srcEnd } ?: b)
+        val gone = BooleanArray(old.length) { it in a2 until b2 }
+        fun drop(s: Seg) = gone.fill(true, s.srcStart, s.srcEnd)
         val hidden = segs.filterIsInstance<Seg.Hidden>()
-        val extra = mutableListOf<IntRange>()
-        for (m in Mark.entries) {
-            val hs = hidden.filter { it.mark == m }
-            for (k in 0 until hs.size - 1 step 2) {
-                val o = hs[k]
-                val c = hs[k + 1]
-                val oIn = o.srcStart >= a2 && o.srcEnd <= b2
-                val cIn = c.srcStart >= a2 && c.srcEnd <= b2
-                if (oIn && !cIn) extra += c.srcStart until c.srcEnd
-                if (cIn && !oIn) extra += o.srcStart until o.srcEnd
-            }
+        val pairs = Mark.entries.flatMap { m -> hidden.filter { it.mark == m }.chunked(2).filter { it.size == 2 } }
+        for ((o, c) in pairs) if (gone[o.srcStart] != gone[c.srcStart]) { drop(o); drop(c) }
+        // 빈 짝(`****`)은 기호가 글에 드러난다. 안쪽 짝이 사라지면 바깥 짝도 빌 수 있다.
+        var more = typed.isEmpty()
+        while (more) {
+            more = false
+            for ((o, c) in pairs) if (!gone[o.srcStart] && c.srcStart > o.srcEnd && (o.srcEnd until c.srcStart).all { gone[it] }) { drop(o); drop(c); more = true }
         }
-        if (a2 == a && b2 == b && extra.isEmpty()) return null
-        val sb = StringBuilder(old)
-        // 뒤에서부터 지운다.
-        val cuts = (extra.map { it.first to it.last + 1 } + (a2 to b2)).sortedByDescending { it.first }
-        var cursor = a2 + inserted.length
-        for ((x, y) in cuts) {
-            if (x == a2 && y == b2) sb.replace(x, y, inserted)
-            else {
-                sb.delete(x, y)
-                if (x < a2) cursor -= (y - x)
-            }
-        }
-        return sb.toString() to cursor.coerceIn(0, sb.length)
+        val head = buildString { for (i in 0 until a2) if (!gone[i]) append(old[i]) } + typed
+        return head + buildString { for (i in b2 until old.length) if (!gone[i]) append(old[i]) } to head.length
     }
 
     // ── 읽기 ────────────────────────────────────────────
 
     /** 기호를 뺀 글(찾기 · 미리보기). [titleOf]는 id 링크가 보일 제목. */
-    fun plain(text: String, titleOf: (String) -> String? = { null }): String = buildString {
-        for (s in parse(text)) when (s) {
-            is Seg.Plain -> append(s.text)
-            is Seg.Hidden -> Unit
-            is Seg.Link -> append(s.label ?: when (val r = s.ref) { is Ref.ById -> titleOf(r.id) ?: ""; is Ref.ByTitle -> r.title })
-            is Seg.Note -> Unit
+    fun plain(text: String, titleOf: (String) -> String? = { null }): String {
+        // 대부분의 글에는 기호가 없다 — 큰 작품을 찾거나 셀 때 조각내지 않고 지나간다.
+        if (text.none { it == '[' || it == '*' || it == '~' || it == '|' }) return text
+        return buildString {
+            for (s in parse(text)) when (s) {
+                is Seg.Plain -> append(s.text)
+                is Seg.Hidden -> Unit
+                is Seg.Link -> append(s.label ?: when (val r = s.ref) { is Ref.ById -> titleOf(r.id) ?: ""; is Ref.ByTitle -> r.title })
+                is Seg.Note -> Unit
+            }
         }
     }
 
@@ -274,6 +283,8 @@ object WikiText {
      * `[[제목]]` → `[[page:id]]`, `[[제목|글]]` → `[[page:id|글]]`.
      */
     fun linkTitlesToIds(text: String, pages: List<WikiPage>): String {
+        // 거의 모든 문단에는 링크가 없다 — 페이지를 읽을 때마다 부르므로 풀어 보지 않고 돌아선다.
+        if ("[[" !in text) return text
         val segs = parse(text).filterIsInstance<Seg.Link>().filter { it.ref is Ref.ByTitle }
         if (segs.isEmpty()) return text
         val sb = StringBuilder(text)

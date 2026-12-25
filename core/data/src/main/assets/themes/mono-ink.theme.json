@@ -178,13 +178,13 @@
     "id": "pro.civilight.theme.mono-ink",
     "type": "theme",
     "name": {
-      "ko": "먹 흑백",
+      "ko": "먹",
       "en": "Mono Ink"
     },
     "version": "0.1.0",
     "minAppSchema": 1,
     "author": "Civilight Pro",
-    "description": "순수 흑백(Radix gray 12단계). 강조 테마의 바탕 층 — 다른 테마가 extends로 이어받고 강조 역할만 덮어쓴다"
+    "description": "흑백만"
   },
   "palette": {
     "$description": "Radix Colors gray 12단계 — Copyright (c) 2022 WorkOS, MIT License (https://github.com/radix-ui/colors). 단계 의미는 research/monochrome-accent.md",
@@ -381,7 +381,7 @@
       },
       "outline": {
         "$type": "color",
-        "$value": "#bbbbbb"
+        "$value": "#838383"
       },
       "outlineVariant": {
         "$type": "color",
@@ -467,7 +467,7 @@
       },
       "outline": {
         "$type": "color",
-        "$value": "#606060"
+        "$value": "#7b7b7b"
       },
       "outlineVariant": {
         "$type": "color",

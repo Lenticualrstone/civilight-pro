@@ -47,12 +47,13 @@ internal object WebRtcEngine {
 internal class WebRtcPeer(
     context: Context,
     private val events: Events,
-) {
+) : LinkPeer {
     interface Events {
         fun onChannel(open: Boolean)
         fun onMessage(text: String)
         fun onConnection(state: PeerConnection.PeerConnectionState)
-        fun onRoute(local: String, remote: String)
+        /** 고른 경로의 후보 종류와 내 쪽 망([PeerConnection.AdapterType] 이름). */
+        fun onRoute(local: String, remote: String, adapter: String)
         /** 진단 한 줄(ICE 모으기 상태 · 후보 · 후보 오류 등). */
         fun onDiag(line: String)
     }
@@ -63,7 +64,9 @@ internal class WebRtcPeer(
     private val gathered = CompletableDeferred<Unit>()
     /** 지금까지 모은 내 후보 종류(host · srflx …). */
     private val candidateTypes = MutableStateFlow<List<String>>(emptyList())
-    private var channel: DataChannel? = null
+    /** 신호 스레드가 넣고 자기 스레드가 읽는다. */
+    @Volatile private var channel: DataChannel? = null
+    private var closed = false
 
     private val pc: PeerConnection = WebRtcEngine.factory(context).createPeerConnection(
         rtcConfig(),
@@ -74,7 +77,7 @@ internal class WebRtcPeer(
             }
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) = events.onConnection(newState)
             override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) =
-                events.onRoute(event.local.candidateType(), event.remote.candidateType())
+                events.onRoute(event.local.candidateType(), event.remote.candidateType(), event.local.adapterType?.name ?: "UNKNOWN")
             override fun onDataChannel(dc: DataChannel) {
                 if (dc.label() != CHANNEL || channel != null) return
                 channel = dc
@@ -111,10 +114,10 @@ internal class WebRtcPeer(
             override fun onRemoveStream(stream: MediaStream) {}
             override fun onRenegotiationNeeded() {}
         },
-    ) ?: error("WebRTC 연결을 만들지 못했어요")
+    ) ?: error("PeerConnection 만들기 실패")
 
     /** 웹 offer → answer SDP. 웹과 같이 ICE 후보를 다 모은 뒤(최대 2.5초) 한 번에 돌려준다. */
-    suspend fun answer(offerSdp: String): String {
+    override suspend fun answer(offerSdp: String): String {
         pc.awaitSet(SessionDescription(SessionDescription.Type.OFFER, offerSdp), remote = true)
         val answer = suspendCancellableCoroutine { cont ->
             pc.createAnswer(object : SdpObserverAdapter() {
@@ -153,25 +156,31 @@ internal class WebRtcPeer(
         events.onDiag("answer에 담는 후보 ${types.size}개 ${types.groupingBy { it }.eachCount()} (${since()})")
     }
 
-    fun send(text: String): Boolean {
+    override fun send(text: String): Boolean {
         val dc = channel ?: return false
         if (dc.state() != DataChannel.State.OPEN) return false
         return dc.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8)), false))
     }
 
     /** 데이터 채널에 쌓여 아직 못 보낸 바이트(bufferedAmount). 채널이 없으면 -1. */
-    fun buffered(): Long = channel?.takeIf { it.state() == DataChannel.State.OPEN }?.bufferedAmount() ?: -1
+    override fun buffered(): Long = channel?.takeIf { it.state() == DataChannel.State.OPEN }?.bufferedAmount() ?: -1
 
-    /** 자기 스레드에서 부른다(콜백 안에서 부르지 않는다). */
-    fun close() {
-        channel?.let {
-            it.unregisterObserver()
-            it.close()
-            it.dispose()
-        }
-        channel = null
+    /** 자기 스레드에서 부른다(콜백 안에서 부르지 않는다). 신호 스레드를 기다리므로 메인 스레드에서 부르지 않는다. */
+    override fun close() {
+        if (closed) return
+        closed = true
+        dropChannel()
         pc.close()
+        dropChannel() // 닫는 사이에 막 도착한 채널
         pc.dispose()
+    }
+
+    private fun dropChannel() {
+        val dc = channel ?: return
+        channel = null
+        dc.unregisterObserver()
+        dc.close()
+        dc.dispose()
     }
 
     private suspend fun PeerConnection.awaitSet(desc: SessionDescription, remote: Boolean) =
@@ -209,9 +218,10 @@ internal class WebRtcPeer(
  * 같은 팩토리의 PeerConnection들은 망 관리자를 함께 쓰므로, 웹 offer가 올 때쯤엔 안드로이드 망 목록이 들어와 있게 된다.
  * 진짜 피어가 열리거나 시도를 접으면 닫는다. 콜백 안에서 닫지 않는다.
  */
-internal class WarmUp(context: Context, private val onDiag: (String) -> Unit) {
+internal class WarmUp(context: Context, private val onDiag: (String) -> Unit) : AutoCloseable {
     private val createdAt = System.currentTimeMillis()
     private var count = 0
+    @Volatile private var closed = false
     private val pc: PeerConnection? = WebRtcEngine.factory(context).createPeerConnection(
         WebRtcPeer.rtcConfig(),
         object : PeerConnection.Observer {
@@ -239,6 +249,7 @@ internal class WarmUp(context: Context, private val onDiag: (String) -> Unit) {
         // offer를 만들어 자기 설명으로 두면 후보 모으기가 시작된다(보내지는 않는다).
         pc?.createOffer(object : SdpObserver {
             override fun onCreateSuccess(desc: SessionDescription) {
+                if (closed) return // 시작하자마자 취소함
                 pc.setLocalDescription(object : SdpObserver {
                     override fun onCreateSuccess(d: SessionDescription) {}
                     override fun onSetSuccess() {}
@@ -252,7 +263,9 @@ internal class WarmUp(context: Context, private val onDiag: (String) -> Unit) {
         }, MediaConstraints())
     }
 
-    fun close() {
+    override fun close() {
+        if (closed) return
+        closed = true
         dc?.let { it.close(); it.dispose() }
         pc?.close()
         pc?.dispose()

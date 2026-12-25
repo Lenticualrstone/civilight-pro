@@ -26,20 +26,27 @@ internal class RelayRoom(
     private val me: String,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
+    /** 진단 한 줄. 소켓 스레드에서도 부른다. */
+    private val onDiag: (String) -> Unit,
     private val onNote: suspend (JsonObject) -> Unit,
-) {
+) : LinkRoom {
     private val key = NoteKey(code.secret, code.room)
     private val topic = code.topic
     private val seen = HashSet<String>()
+    /** 붙는 중인 것까지 모두 — 붙는 도중에 [close]해도 소켓이 남지 않는다. */
     private var relays: List<MqttRelay> = emptyList()
 
-    /** 중계 모두에 동시에 붙어 본다. 붙은 중계 주소 목록(비면 실패). */
-    suspend fun open(urls: List<String> = RELAYS): List<String> {
+    override suspend fun open(): List<String> = open(RELAYS)
+
+    /** 중계 모두에 동시에 붙어 본다. 붙은 중계 주소 목록(비면 실패 · 도중에 닫음). */
+    suspend fun open(urls: List<String>): List<String> {
         val tried = urls.map { url ->
-            MqttRelay(url, topic, http, scope, onPayload = { bytes -> scope.launch { receive(bytes) } })
+            MqttRelay(url, topic, http, scope, onDiag, onPayload = { bytes -> scope.launch { receive(bytes) } })
         }
-        relays = tried.map { r -> scope.async { if (r.connect()) r else null } }.awaitAll().filterNotNull()
-        return relays.map { it.url }
+        relays = tried
+        val joined = tried.map { r -> scope.async { if (r.connect()) r else null } }.awaitAll().filterNotNull()
+        relays = joined
+        return joined.map { it.url }
     }
 
     private suspend fun receive(bytes: ByteArray) {
@@ -52,7 +59,7 @@ internal class RelayRoom(
         onNote(m)
     }
 
-    fun send(fields: Map<String, JsonElement>) {
+    override fun send(fields: Map<String, JsonElement>) {
         val obj = JsonObject(
             mapOf(
                 "from" to JsonPrimitive(me),
@@ -64,7 +71,7 @@ internal class RelayRoom(
         relays.forEach { it.publish(sealed) }
     }
 
-    fun close() {
+    override fun close() {
         relays.forEach { it.close() }
         relays = emptyList()
     }

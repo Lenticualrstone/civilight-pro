@@ -4,7 +4,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -85,7 +84,7 @@ internal object MqttCodec {
                     len += (d and 127) * mul
                     mul *= 128
                     if (d and 128 == 0) { complete = true; break }
-                    if (mul > 128 * 128 * 128) throw IllegalStateException("MQTT 길이가 깨졌어요")
+                    if (mul > 128 * 128 * 128) throw IllegalStateException("MQTT 길이 깨짐")
                 }
                 if (!complete || j + len > buf.size) break // 나머지는 다음 틀에서
                 val first = buf[i].toInt() and 0xff
@@ -107,19 +106,26 @@ internal class MqttRelay(
     private val topic: String,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
+    /** 진단 한 줄(소켓 스레드에서 부른다). */
+    private val onDiag: (String) -> Unit,
     private val onPayload: (ByteArray) -> Unit,
 ) {
     private var ws: WebSocket? = null
     private var ping: Job? = null
     private val ready = CompletableDeferred<Boolean>()
+    /** 웹소켓이 열렸는지. 열리기 전에 닫으면 기다리지 않고 바로 끊는다. */
+    @Volatile private var opened = false
     @Volatile private var closed = false
 
-    /** 8초 안에 구독까지 끝나면 true. */
+    /** 8초 안에 구독까지 끝나면 true. 못 붙거나 도중에 취소되면 소켓을 닫는다. */
     suspend fun connect(timeoutMs: Long = 8_000): Boolean {
+        if (closed) return false
         val reader = MqttCodec.Reader()
         val req = Request.Builder().url(url).header("Sec-WebSocket-Protocol", "mqtt").build()
-        ws = http.newWebSocket(req, object : WebSocketListener() {
+        val socket = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                opened = true
+                if (closed) { webSocket.cancel(); return }
                 webSocket.send(MqttCodec.connect("civ-" + randomBytes(6).toHex()).toByteString())
             }
 
@@ -129,48 +135,52 @@ internal class MqttRelay(
                     MqttCodec.CONNACK ->
                         if (p.body.size < 2 || p.body[1].toInt() != 0) { ready.complete(false); webSocket.close(1000, null) }
                         else webSocket.send(MqttCodec.subscribe(topic).toByteString())
-                    MqttCodec.SUBACK -> if (ready.complete(true)) startPing(webSocket)
+                    MqttCodec.SUBACK -> ready.complete(true)
                     MqttCodec.PUBLISH -> onPayload(p.publishPayload())
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 // 주소 · 내용은 남기지 않고 실패 종류만(진단용).
-                android.util.Log.w("CivLink", "중계 웹소켓 실패 ${url.substringAfter("//").substringBefore(':')}: ${t.javaClass.name} ${t.message.orEmpty().take(120)} · 응답 ${response?.code}")
-                ended()
+                if (!closed) onDiag("중계 웹소켓 실패 ${url.substringAfter("//").substringBefore(':')}: ${t.javaClass.name} ${t.message.orEmpty().take(120)} · 응답 ${response?.code}")
+                ready.complete(false)
             }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ended() }
+            // 중계가 먼저 닫으면 우리도 닫아야 소켓이 풀린다.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                ready.complete(false)
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { ready.complete(false) }
         })
-        val ok = withTimeoutOrNull(timeoutMs) { ready.await() } == true
-        if (!ok) close()
-        return ok
-    }
-
-    private fun startPing(webSocket: WebSocket) {
-        ping = scope.launch {
-            while (isActive) {
-                delay(20_000)
-                webSocket.send(MqttCodec.PINGREQ.toByteString())
-            }
+        ws = socket
+        var ok = false
+        try {
+            ok = withTimeoutOrNull(timeoutMs) { ready.await() } == true && !closed
+        } finally {
+            if (!ok) close()
         }
-    }
-
-    private fun ended() {
-        ready.complete(false)
-        ping?.cancel()
+        if (ok) ping = scope.launch {
+            do delay(20_000) while (socket.send(MqttCodec.PINGREQ.toByteString())) // 소켓이 닫히면 false
+        }
+        return ok
     }
 
     fun publish(bytes: ByteArray) {
         if (!closed) ws?.send(MqttCodec.publish(topic, bytes).toByteString())
     }
 
+    /** 기다리지 않는다. 이미 [publish]한 것은 보낸 뒤에 닫힌다. */
     fun close() {
         if (closed) return
         closed = true
+        ready.complete(false)
         ping?.cancel()
-        ws?.let {
-            it.send(MqttCodec.DISCONNECT.toByteString())
-            it.close(1000, null)
+        val socket = ws ?: return
+        if (opened) {
+            socket.send(MqttCodec.DISCONNECT.toByteString())
+            socket.close(1000, null)
+        } else {
+            socket.cancel()
         }
     }
 }

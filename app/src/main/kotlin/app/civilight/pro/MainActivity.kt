@@ -2,22 +2,23 @@ package app.civilight.pro
 
 import android.app.Application
 import android.content.Intent
-import android.net.Uri
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import android.content.ComponentName
-import android.content.pm.PackageManager
-import app.civilight.pro.core.brand.AppIcons
+import app.civilight.pro.core.brand.AppIconSwitch
 import app.civilight.pro.core.data.AppContainer
-import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.designsystem.isDark
+import app.civilight.pro.core.ui.DocRef
 import app.civilight.pro.core.ui.ShareToNote
-import app.civilight.pro.core.ui.ro
 import android.widget.Toast
 import kotlinx.coroutines.launch
 
@@ -33,22 +34,24 @@ class CivilightApp : Application() {
 
 class MainActivity : ComponentActivity() {
     /** 밖에서 연 `.cvlt` 파일(ACTION_VIEW). 앱이 가져온 뒤 null로. */
-    private var pendingOpen by mutableStateOf<Uri?>(null)
+    private var pendingOpen by mutableStateOf<DocRef?>(null)
     /** 공유하기로 받아 만든 조사 노트 메모 id. 앱이 그 메모를 연 뒤 null로. */
     private var pendingNote by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        // 앱의 첫 그림이 시스템 스플래시와 같으므로 사라지는 움직임 없이 바로 넘겨받는다.
+        installSplashScreen().setOnExitAnimationListener { it.remove() }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        pendingOpen = intent.viewUri()
-        debugEffectsKnobs(intent)
         val container = (application as CivilightApp).container
-        reconcileAppIcon(container)
-        // 처음 만들 때만(회전 등으로 다시 만들 때 같은 공유를 두 번 받지 않게).
-        if (savedInstanceState == null) receiveShare(intent, container)
+        matchAppIcon(container)
+        // 처음 만들 때만(다시 만들 때 같은 파일 · 같은 공유를 두 번 받지 않게).
+        if (savedInstanceState == null) { receiveFile(intent); receiveShare(intent, container) }
         val firstLaunch = savedInstanceState == null
         setContent {
+            val settings by container.settings.settings.collectAsState()
+            val dark = isDark(settings.darkMode)
+            LaunchedEffect(dark) { barsFor(dark) }
             CivilightRoot(
                 container = container,
                 playIntro = firstLaunch,
@@ -60,10 +63,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 시계와 배터리의 색은 기기가 아니라 앱의 밝기를 따른다(기기는 밝게, 앱은 어둡게 둔 때에도 보이도록). */
+    private fun barsFor(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        navigationBarStyle = SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+    )
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        debugEffectsKnobs(intent)
-        intent.viewUri()?.let { pendingOpen = it }
+        receiveFile(intent)
         receiveShare(intent, (application as CivilightApp).container)
     }
 
@@ -79,40 +87,23 @@ class MainActivity : ComponentActivity() {
             val id = runCatching { ShareToNote.receive(ctx, container, shared) }.getOrNull()
             if (id != null) pendingNote = id
             else {
-                // Composition 밖이라 지금 설정 값으로 문구를 만든다.
-                val s = container.settings.settings.value
-                val copy = AppCopy(s.terminology, s.voiceTone)
-                val msg = copy.say("공유받은 내용을 ${copy.memo.ro()} 담지 못했어요", "넘겨받은 내용을 ${copy.memo.ro()} 담지 못했군.")
+                val msg = "공유한 내용을 저장하지 못함"
                 Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    /** 실제로 켜진 아이콘 별칭과 설정이 다르면 별칭(런처가 보는 것)을 믿는다. 시작 장면이 맞는 아이콘을 그리게. */
-    private fun reconcileAppIcon(container: AppContainer) {
-        runCatching {
-            val pm = packageManager
-            val enabled = AppIcons.All.firstOrNull { icon ->
-                val cn = ComponentName(packageName, AppIcons.aliasName(icon))
-                when (pm.getComponentEnabledSetting(cn)) {
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> icon.id == AppIcons.DEFAULT_ID
-                    else -> false
-                }
-            } ?: return
-            if (container.settings.settings.value.appIcon != enabled.id) container.settings.setAppIcon(enabled.id)
-        }
+    /** 켜진 아이콘 별칭과 설정을 맞춘다. */
+    private fun matchAppIcon(container: AppContainer) {
+        val saved = container.settings.settings.value.appIcon
+        val id = AppIconSwitch.match(this, saved)
+        if (id != saved) container.settings.setAppIcon(id)
     }
 
-    private fun Intent?.viewUri(): Uri? = this?.takeIf { it.action == Intent.ACTION_VIEW }?.data
-
-    /** 디버그 빌드만: `am start --ef civScale 1.0 --es civQ4 "56,-1,-1,-1"`로 연출 비용을 실기기에서 바꿔 잰다. */
-    private fun debugEffectsKnobs(intent: Intent) {
-        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-        if (intent.hasExtra("civScale")) app.civilight.pro.core.effects.EffectsDebug.scaleOverride.value = intent.getFloatExtra("civScale", 0f).takeIf { it > 0f }
-        if (intent.hasExtra("civAuto")) app.civilight.pro.core.effects.EffectsDebug.autoDowngrade.value = intent.getBooleanExtra("civAuto", true)
-        intent.getStringExtra("civQ4")?.let { v ->
-            app.civilight.pro.core.effects.EffectsDebug.q4Override.value = if (v == "off") null else v.split(',').map { it.trim().toFloat() }.toFloatArray()
-        }
+    /** 다른 앱에서 연 `.cvlt`. 한 번 받은 인텐트는 비워 둔다. */
+    private fun receiveFile(intent: Intent?) {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        intent.action = null
+        pendingOpen = DocRef(uri)
     }
 }

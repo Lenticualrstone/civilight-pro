@@ -1,5 +1,11 @@
 package app.civilight.pro.feature.wiki.impl
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -16,201 +22,172 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvColors
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.format.WikiText.Mark
 import app.civilight.pro.core.format.WikiText.Ref
 import app.civilight.pro.core.format.WikiText.Seg
 import app.civilight.pro.core.model.WikiPage
 
-/** 본문 글을 그릴 때 함께 쓰는 것: 문서 찾기와 색. */
-internal class RichCtx(
-    val byId: Map<String, WikiPage>,
-    val pages: List<WikiPage>,
-    val noteIds: Set<String>,
-    val link: Color,
-    val linkPress: Color,
-    val muted: Color,
-    /** 스포일러 먹 막대 색(글과 같은 색으로 덮는다). */
-    val ink: Color,
-    /** 스포일러를 연 뒤의 옅은 면. */
-    val spoilerOpen: Color,
-) {
-    /** 링크가 가리키는 문서(없으면 null). */
-    fun target(ref: Ref): WikiPage? = when (ref) {
-        is Ref.ById -> byId[ref.id]
-        is Ref.ByTitle -> WikiText.resolveTitle(ref.title, pages)
+/** 글에서 누를 수 있는 자리: 페이지 링크 · 각주 번호 · 가린 글. [range] = 보이는 글에서의 자리. */
+internal sealed interface Spot {
+    val range: IntRange
+    class Page(override val range: IntRange, val id: String) : Spot
+    /** [digits] = 나란한 각주를 가르는 쉼표를 뺀 번호만(뒤의 옅은 면). [nth] = 이 글에서 같은 각주가 몇 번째로 나온 것인지. */
+    class Note(override val range: IntRange, val id: String, val nth: Int = 0, val digits: IntRange = range) : Spot
+    class Spoiler(override val range: IntRange, val no: Int) : Spot
+}
+
+/**
+ * 본문의 글을 그릴 때 함께 쓰는 것. 이름 · 각주 번호 · 색이 그대로면 같은 물건으로 남아,
+ * 글자를 칠 때마다 저장되어도 다른 블록을 다시 해석하지 않는다.
+ */
+@Stable
+internal class RichCtx(val names: Map<String, String>, val notes: Map<String, Int>, val colors: CvColors, private val byTitle: (String) -> WikiPage?) {
+    fun target(ref: Ref): String? = when (ref) {
+        is Ref.ById -> ref.id.takeIf { it in names }
+        is Ref.ByTitle -> byTitle(ref.title)?.id
     }
 
-    /** 링크에 보일 글. */
     fun label(s: Seg.Link): String = s.label ?: when (val r = s.ref) {
-        is Ref.ById -> byId[r.id]?.title ?: "(삭제된 문서)"
+        is Ref.ById -> names[r.id] ?: "(삭제된 페이지)"
         is Ref.ByTitle -> r.title
     }
+
+    fun note(id: String): String = notes[id]?.toString() ?: "?"
+}
+
+@Composable
+internal fun rememberRichCtx(pages: List<WikiPage>, notes: Map<String, Int>): RichCtx {
+    val names = remember(pages) { pages.associate { it.id to it.title } }
+    val now = rememberUpdatedState(pages)
+    val colors = Cv.colors
+    return remember(names, notes, colors) { RichCtx(names, notes, colors) { WikiText.resolveTitle(it, now.value) } }
 }
 
 internal fun SpanStyle.withMarks(marks: Set<Mark>): SpanStyle {
     var st = this
     if (Mark.Bold in marks) st = st.copy(fontWeight = FontWeight.Bold)
     if (Mark.Italic in marks) st = st.copy(fontStyle = FontStyle.Italic)
-    if (Mark.Strike in marks) st = st.copy(textDecoration = (st.textDecoration ?: TextDecoration.None) + TextDecoration.LineThrough)
+    if (Mark.Strike in marks) st = st.copy(textDecoration = TextDecoration.combine(listOfNotNull(st.textDecoration, TextDecoration.LineThrough)))
     return st
 }
 
-private operator fun TextDecoration.plus(o: TextDecoration) = TextDecoration.combine(listOf(this, o))
+/** 각주 번호: 작은 위첨자(17에 13), 대괄호 없음. 앞 글자에 붙고, 글자 위로 거의 넘지 않아 줄의 밑선을 밀지 않는다. */
+private val NoteSup = SpanStyle(fontSize = 0.76.em, baselineShift = BaselineShift(0.33f), fontWeight = FontWeight.SemiBold)
 
-private val NoteSup = SpanStyle(fontSize = 0.72.em, baselineShift = BaselineShift.Superscript, fontWeight = FontWeight.SemiBold)
+/** 보이는 글 하나. 서식 기호를 숨기고, 링크는 이름으로, 각주는 번호로 바꾼 것과 원문 자리를 잇는 표. [spoken] = 읽어 주기에 줄 글(가린 글은 읽지 않는다). */
+internal class RichView(val text: AnnotatedString, val mapping: OffsetMapping, val spots: List<Spot>, val spoken: String) {
+    fun spotAt(offset: Int): Spot? = spots.firstOrNull { offset in it.range }
+}
+
+/** 누를 수 있는 자리 하나가 차지한 네모들(줄이 바뀌면 둘 이상). */
+internal class SpotBox(val spot: Spot, val boxes: List<Rect>)
 
 /**
- * 읽기 모양(잠긴 문서 · 읽기 전용).
- * - 링크: 남보라 글자 + 밑줄, 누르는 동안만 옅은 남보라 면. 없는 문서면 그냥 글.
- * - 각주: 작은 위첨자 [n](남보라), 누르면 내용. 없는 각주면 회색.
- * - 스포일러: 먹 막대(글자와 같은 색으로 덮음), 누르면 열린다([revealed]에 스포일러 번호).
+ * [p]를 누르면 눌리는 것. 각주 번호는 작으므로 좌우로 [side]까지 — 위아래로는 넓히지 않아 옆 줄의 글자를 빼앗지 않는다.
+ * 링크와 가린 글은 사방으로 [edge]. 겹치면 가장 가까운 것.
  */
-internal fun readAnnotated(
-    text: String,
-    ctx: RichCtx,
-    revealed: Set<Int>,
-    onOpenPage: (String) -> Unit,
-    onNote: (String) -> Unit,
-    onSpoiler: (Int) -> Unit,
-): AnnotatedString = buildAnnotatedString {
-    val segs = WikiText.parse(text)
-    // 스포일러 번호: 열린 짝마다 0, 1, 2…
-    var spoilerNo = -1
-    var inSpoiler = false
-    for (s in segs) {
-        if (s is Seg.Hidden) {
-            if (s.mark == Mark.Spoiler) { inSpoiler = !inSpoiler; if (inSpoiler) spoilerNo++ }
-            continue
-        }
-        val marks = when (s) { is Seg.Plain -> s.marks; is Seg.Link -> s.marks; is Seg.Note -> s.marks; else -> emptySet() }
-        val spoiler = Mark.Spoiler in marks
-        val hidden = spoiler && spoilerNo !in revealed
-        val base = SpanStyle().withMarks(marks).let {
-            when {
-                hidden -> it.copy(color = ctx.ink, background = ctx.ink)
-                spoiler -> it.copy(background = ctx.spoilerOpen)
-                else -> it
-            }
-        }
-        val no = spoilerNo
-        fun spoilerWrap(content: () -> Unit) {
-            withLink(LinkAnnotation.Clickable("spoiler:$no") { onSpoiler(no) }) { content() }
-        }
-        when (s) {
-            is Seg.Plain -> if (hidden) spoilerWrap { withStyle(base) { append(s.text) } } else withStyle(base) { append(s.text) }
-            is Seg.Link -> {
-                val target = ctx.target(s.ref)
-                val label = ctx.label(s)
-                if (hidden) spoilerWrap { withStyle(base) { append(label) } }
-                else if (target != null) {
-                    val rest = base.merge(SpanStyle(color = ctx.link, textDecoration = TextDecoration.Underline))
-                    val active = rest.copy(background = ctx.linkPress)
-                    val id = target.id
-                    withLink(
-                        LinkAnnotation.Clickable(
-                            tag = "page:$id",
-                            styles = TextLinkStyles(style = rest, focusedStyle = active, hoveredStyle = active, pressedStyle = active),
-                        ) { onOpenPage(id) },
-                    ) { append(label) }
-                } else withStyle(base) { append(label) }
-            }
-            is Seg.Note -> {
-                if (hidden) { spoilerWrap { withStyle(base.merge(NoteSup)) { append("[${s.id}]") } }; continue }
-                if (s.id in ctx.noteIds) {
-                    val rest = NoteSup.copy(color = ctx.link)
-                    val active = rest.copy(background = ctx.linkPress)
-                    val id = s.id
-                    withLink(
-                        LinkAnnotation.Clickable(
-                            tag = "note:$id",
-                            styles = TextLinkStyles(style = rest, focusedStyle = active, hoveredStyle = active, pressedStyle = active),
-                        ) { onNote(id) },
-                    ) { append("[$id]") }
-                } else withStyle(NoteSup.copy(color = ctx.muted)) { append("[${s.id}]") }
-            }
-            is Seg.Hidden -> Unit
-        }
+internal fun pickSpot(all: List<SpotBox>, p: Offset, side: Float, edge: Float): Spot? {
+    fun Rect.far(): Float = maxOf(left - p.x, p.x - right, 0f).let { x -> maxOf(top - p.y, p.y - bottom, 0f).let { y -> x * x + y * y } }
+    var best: Spot? = null
+    var least = Float.MAX_VALUE
+    for (s in all) for (b in s.boxes) {
+        val reach = if (s.spot is Spot.Note) Rect(b.left - side, b.top, b.right + side, b.bottom) else b.inflate(edge)
+        if (reach.contains(p) && b.far() < least) { best = s.spot; least = b.far() }
     }
+    return best
 }
 
 /**
- * 편집 모양. 서식 기호는 숨기고 모양만, 링크는 남보라 밑줄(한 덩어리), 각주는 위첨자 [n].
- * 커서 위치는 [OffsetMapping]으로 옮긴다: 숨긴 기호 자리는 앞쪽(서식 밖) 경계로, 덩어리 안은 가까운 끝으로.
- * [spoilers]: 편집 중 점선 면을 그릴 스포일러 범위(보이는 글 위치).
+ * [text]를 보이는 모습으로.
+ * [shown] = 보이게 한 스포일러의 번호. null이면 모두 보인다(그 칸을 고치는 중 — 옅은 면으로만 알린다).
+ * [onSpot]을 주면 누를 수 있는 글이 된다(읽기 전용 · 잠근 페이지). 입력란에서는 누른 자리를 [RichView.spotAt]로 찾는다.
+ *
+ * 나란한 각주는 쉼표로 가른다(「¹,²」). 쉼표는 보이는 글에만 있고 뒤 번호의 것이다.
+ *
+ * 커서 자리: 숨긴 기호의 자리는 앞쪽(서식 밖) 끝으로, 링크 · 각주 한 덩어리의 안쪽은 가까운 끝으로.
  */
-internal class EditView(val transformed: TransformedText, val spoilers: List<IntRange>, val links: List<Pair<IntRange, Seg.Link>>)
-
-internal fun editView(text: String, ctx: RichCtx): EditView {
+internal fun richView(text: String, ctx: RichCtx, shown: Set<Int>? = emptySet(), onSpot: ((Spot) -> Unit)? = null): RichView {
+    val c = ctx.colors
     val segs = WikiText.parse(text)
     val n = text.length
     val o2t = IntArray(n + 1)
-    val disp = StringBuilder()
-    val t2oList = ArrayList<Int>() // t → o (가장 작은 원문 위치), 길이 m+1
-    fun setT(t: Int, o: Int) {
-        while (t2oList.size <= t) t2oList += -1
-        if (t2oList[t] == -1) t2oList[t] = o
-    }
-    val spoilers = mutableListOf<IntRange>()
-    val links = mutableListOf<Pair<IntRange, Seg.Link>>()
+    val t2o = ArrayList<Int>(n + 1)
+    fun seat(t: Int, o: Int) { while (t2o.size <= t) t2o += -1; if (t2o[t] == -1) t2o[t] = o }
+    val spots = mutableListOf<Spot>()
+    var at = 0
+    var no = -1
+    var inside = false
+    var afterNote = false
+    val spoken = StringBuilder()
+    var said = -1
     val annotated = buildAnnotatedString {
+        fun put(words: String, look: SpanStyle, spot: Spot?) {
+            if (spot != null) spots += spot
+            if (spot != null && onSpot != null) withLink(LinkAnnotation.Clickable("spot", TextLinkStyles(look)) { onSpot(spot) }) { append(words) }
+            else withStyle(look) { append(words) }
+        }
         for (s in segs) {
-            val tpos = disp.length
-            when (s) {
-                is Seg.Plain -> {
-                    for (i in s.srcStart until s.srcEnd) { o2t[i] = tpos + (i - s.srcStart); setT(tpos + (i - s.srcStart), i) }
-                    withStyle(SpanStyle().withMarks(s.marks)) { append(s.text) }
-                    disp.append(s.text)
-                    if (Mark.Spoiler in s.marks) spoilers += tpos until tpos + s.text.length
-                }
-                is Seg.Hidden -> {
-                    for (i in s.srcStart until s.srcEnd) o2t[i] = tpos
-                    setT(tpos, s.srcStart)
-                }
-                is Seg.Link, is Seg.Note -> {
-                    val (shown, style) = if (s is Seg.Link) {
-                        val ok = ctx.target(s.ref) != null
-                        ctx.label(s) to SpanStyle(color = if (ok) ctx.link else ctx.muted, textDecoration = TextDecoration.Underline).withMarks(s.marks)
-                    } else {
-                        "[${(s as Seg.Note).id}]" to NoteSup.copy(color = ctx.link)
-                    }
-                    val len = shown.length.coerceAtLeast(1)
-                    val display = shown.ifEmpty { " " }
-                    o2t[s.srcStart] = tpos
-                    for (i in s.srcStart + 1 until s.srcEnd) o2t[i] = if (i - s.srcStart <= s.srcEnd - i) tpos else tpos + len
-                    setT(tpos, s.srcStart)
-                    for (j in 1 until len) setT(tpos + j, if (j <= len / 2) s.srcStart else s.srcEnd)
-                    withStyle(style) { append(display) }
-                    disp.append(display)
-                    if (s is Seg.Link) links += (tpos until tpos + len) to s
-                    val marks = if (s is Seg.Link) s.marks else (s as Seg.Note).marks
-                    if (Mark.Spoiler in marks) spoilers += tpos until tpos + len
-                }
+            if (s is Seg.Hidden) {
+                if (s.mark == Mark.Spoiler) { inside = !inside; if (inside) no++ }
+                for (i in s.srcStart until s.srcEnd) o2t[i] = at
+                seat(at, s.srcStart)
+                continue
             }
+            val marks = when (s) { is Seg.Plain -> s.marks; is Seg.Link -> s.marks; is Seg.Note -> s.marks; is Seg.Hidden -> emptySet() }
+            val spoiler = Mark.Spoiler in marks
+            val covered = spoiler && shown != null && no !in shown
+            val look = SpanStyle(background = if (spoiler && !covered) c.fill else Color.Unspecified).withMarks(marks)
+            val comma = if (s is Seg.Note && afterNote) 1 else 0
+            val words = when (s) {
+                is Seg.Plain -> s.text
+                is Seg.Link -> ctx.label(s).ifEmpty { " " }
+                is Seg.Note -> (if (comma > 0) "," else "") + ctx.note(s.id)
+                is Seg.Hidden -> ""
+            }
+            afterNote = s is Seg.Note
+            if (covered) { if (said != no) { said = no; spoken.append(" 가린 글 ") } }
+            else if (s is Seg.Note) spoken.append(" 각주 ${ctx.note(s.id)} ") else spoken.append(words)
+            val range = at until at + words.length
+            if (s is Seg.Plain) for (i in s.srcStart until s.srcEnd) { o2t[i] = at + (i - s.srcStart); seat(at + (i - s.srcStart), i) }
+            else {
+                o2t[s.srcStart] = at
+                for (i in s.srcStart + 1 until s.srcEnd) o2t[i] = if (i - s.srcStart <= s.srcEnd - i) at else at + words.length
+                seat(at, s.srcStart)
+                for (j in 1 until words.length) seat(at + j, if (j <= words.length / 2) s.srcStart else s.srcEnd)
+            }
+            when {
+                // 먹 막대: 글자와 같은 색으로 덮는다. 눌러야 보인다.
+                covered -> put(words, look.copy(color = c.on, background = c.on), Spot.Spoiler(range, no))
+                s is Seg.Link -> {
+                    val to = ctx.target(s.ref)
+                    if (to == null) put(words, look.copy(color = c.sub), null)
+                    else put(words, look.copy(color = c.link, textDecoration = TextDecoration.combine(listOfNotNull(look.textDecoration, TextDecoration.Underline))), Spot.Page(range, to))
+                }
+                s is Seg.Note -> put(words, NoteSup.merge(SpanStyle(color = c.link, background = look.background)), Spot.Note(range, s.id, spots.count { it is Spot.Note && it.id == s.id }, range.first + comma..range.last))
+                else -> put(words, look, null)
+            }
+            at += words.length
         }
     }
-    val m = disp.length
-    o2t[n] = m
-    setT(m, n)
-    val t2o = IntArray(m + 1) { t -> t2oList.getOrElse(t) { -1 } }
-    // 비어 있는 칸(이론상 없음)은 앞 칸을 따른다.
-    for (t in 0..m) if (t2o[t] < 0) t2o[t] = if (t == 0) 0 else t2o[t - 1]
+    o2t[n] = at
+    seat(at, n)
+    val back = IntArray(at + 1)
+    for (t in 0..at) back[t] = t2o.getOrElse(t) { -1 }.let { if (it >= 0) it else if (t == 0) 0 else back[t - 1] }
     val mapping = object : OffsetMapping {
         override fun originalToTransformed(offset: Int): Int = o2t[offset.coerceIn(0, n)]
-        override fun transformedToOriginal(offset: Int): Int = t2o[offset.coerceIn(0, m)]
+        override fun transformedToOriginal(offset: Int): Int = back[offset.coerceIn(0, at)]
     }
-    return EditView(TransformedText(annotated, mapping), spoilers, links)
+    return RichView(annotated, mapping, spots, spoken.toString().replace("  ", " ").trim())
 }
 
-/** 편집 칸에 끼우는 변환. 같은 글이면 다시 계산하지 않는다. */
-internal class WikiEditTransformation(private val ctx: RichCtx) : VisualTransformation {
-    private var lastText: String? = null
-    private var last: EditView? = null
-    fun view(text: String): EditView {
-        if (text != lastText || last == null) { last = editView(text, ctx); lastText = text }
-        return last!!
-    }
-    override fun filter(text: AnnotatedString): TransformedText = view(text.text).transformed
-    override fun equals(other: Any?) = other is WikiEditTransformation && other.ctx === ctx
-    override fun hashCode() = System.identityHashCode(ctx)
+/** 입력란에 끼우는 변환. 글 · 보인 스포일러가 그대로면 다시 해석하지 않는다. */
+internal class RichTransformation(private val ctx: RichCtx, private val shown: Set<Int>?) : VisualTransformation {
+    private var last: Pair<String, RichView>? = null
+    fun view(text: String): RichView = last?.takeIf { it.first == text }?.second ?: richView(text, ctx, shown).also { last = text to it }
+    override fun filter(text: AnnotatedString): TransformedText = view(text.text).let { TransformedText(it.text, it.mapping) }
+    override fun equals(other: Any?) = other is RichTransformation && other.ctx === ctx && other.shown == shown
+    override fun hashCode() = shown.hashCode()
 }

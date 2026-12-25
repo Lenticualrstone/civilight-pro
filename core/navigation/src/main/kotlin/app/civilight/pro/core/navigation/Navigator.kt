@@ -30,10 +30,10 @@ interface Navigator {
     fun replace(key: NavKey)
 
     /**
-     * 사이드 패널 목적지 전환: 프로젝트 안 쌓인 화면을 비우고 [key] 하나로.
-     * 서재 → 프로젝트 → (목적지) 깊이가 늘 얕게 유지된다.
+     * 사이드바의 목적지로 간다. 그 프로젝트의 홈(프로젝트 밖이면 메인 홈) 위에 [key] 하나만 남긴다 —
+     * 그래서 뒤로 가면 늘 홈이 나온다.
      */
-    fun switchTo(key: ProjectKey)
+    fun switchTo(key: NavKey)
 
     /** 서재로 간다: 홈(맨 아래) 위에 서재 하나만 남긴다. */
     fun toLibrary()

@@ -14,7 +14,7 @@ class TemplateParserTest {
         val t = TemplateParser.parse(f.readText())
         assertEquals("event", t.kind)
         assertEquals(listOf("장소", "관련 인물 · 세력"), t.infobox.map { it.label })
-        assertEquals(listOf("개요", "배경", "전개", "결과"), t.sections.map { it.heading })
+        assertEquals(listOf("소개", "배경", "전개", "결과"), t.sections.map { it.heading })
         assertEquals("무슨 일이었는지 두세 줄로.", t.sections.first().hint)
     }
 

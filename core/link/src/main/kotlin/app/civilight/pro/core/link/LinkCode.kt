@@ -18,9 +18,20 @@ class LinkCode private constructor(
     /** 화면 표시용 — 비밀은 보이지 않는다. */
     val roomHint: String get() = room.toHex().take(8)
 
+    internal val roomText: String get() = ENCODER.encodeToString(room)
+    /** 이어진 채널과 이 휴대폰의 장부([KeptBook])에만 쓴다. 기록에 남기지 않는다. */
+    internal val secretText: String get() = ENCODER.encodeToString(secret)
+
     companion object {
         internal const val TOPIC_PREFIX = "civilight/link/v1/"
         private val PATTERN = Regex("^CVL1\\.([A-Za-z0-9_-]+)\\.([A-Za-z0-9_-]+)$")
+
+        private val ENCODER = Base64.getUrlEncoder().withoutPadding()
+
+        /** 새 방과 새 비밀(「이 컴퓨터 기억」). */
+        internal fun fresh() = LinkCode(randomBytes(12), randomBytes(16))
+
+        internal fun of(room: String?, secret: String?): LinkCode? = parse("CVL1.$room.$secret")
 
         /** 글이 연결 코드가 아니면 null. 앞뒤 공백 · 줄바꿈은 무시한다. */
         fun parse(text: String): LinkCode? {

@@ -10,7 +10,6 @@ dependencies {
     api(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.palette)
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
 }

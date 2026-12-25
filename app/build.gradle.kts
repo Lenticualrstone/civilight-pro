@@ -42,13 +42,15 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // WebRTC 네이티브 라이브러리는 ABI마다 7–16MB — 정식은 64비트 ARM만(폴드8 등 요즘 휴대폰). 디버그는 에뮬레이터용으로 다 둔다.
+            // WebRTC 네이티브 라이브러리는 ABI마다 7–16MB — 정식은 64비트 ARM만(폴드8 등 요즘 휴대폰).
             ndk { abiFilters += "arm64-v8a" }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
+            // 폴드8과 맥(M 시리즈)의 가상 기기 모두 64비트 ARM.
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
     compileOptions {
@@ -56,12 +58,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // 글꼴은 압축하지 않고 담는다 — 파일째로 이어 써서 첫 글을 그릴 때 화면 스레드에서 풀지 않는다(APK가 2MB쯤 커짐).
+    androidResources { noCompress += "otf" }
 }
 
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(project(":core:ui"))
     implementation(project(":core:brand"))
+    debugImplementation(project(":core:plugin"))
     // 화면 전환 · 스플래시 · 뒤 배경(앱 껍데기)과 연출 확인 화면(app/src/debug)이 쓴다.
     implementation(project(":core:effects"))
     // QR 무선 연결(설정 › 웹에 연결 · 앱 패널 바로 가기). 0.5.0.0부터 정식 빌드에도(사용자 지시 2026-12-12 「프리릴리즈」).
@@ -80,8 +85,9 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.animation)
-    implementation(libs.compose.material.icons)
     implementation(libs.compose.adaptive)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
+    implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
 }

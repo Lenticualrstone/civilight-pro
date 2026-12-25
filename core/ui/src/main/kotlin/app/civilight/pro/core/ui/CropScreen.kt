@@ -1,423 +1,213 @@
 package app.civilight.pro.core.ui
 
-// 자르기 화면의 동작(두 손가락 확대 · 끌어 옮기기 · 90° 돌리기 · 미세 기울기 · 원/사각 틀)은
-// uCrop(Yalantis, Apache-2.0)과 Compose-Cropper(SmartToolFactory, MIT)의 사용 방식을 참고했다.
-// 코드는 가져오지 않았고 Compose + android.graphics만으로 새로 썼다.
-
-import android.graphics.Bitmap
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Matrix
-import android.graphics.Paint
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RotateLeft
-import androidx.compose.material.icons.outlined.RotateRight
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.math.cos
+import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvMotion
+import app.civilight.pro.core.designsystem.PrimaryButton
+import app.civilight.pro.core.designsystem.SecondaryButton
+import app.civilight.pro.core.designsystem.orSnap
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 자르기 상태. 화면 미리보기와 저장이 같은 [matrix]를 쓴다(보이는 그대로 저장).
- * 좌표: 틀(frame)의 왼쪽 위가 원점. [offset] = 그림 중심이 틀 중심에서 떨어진 거리(px).
+ * 사진 자르기(시안 「프로필 자르기」): 끌어서 옮기고, 두 손가락 · 두 번 두드림 · 마우스 휠로 확대한다.
+ * 완료하면 [save]가 그림을 저장하고(실패하면 이유가 뜨고 그대로 남는다) 자른 동그라미가 [face] 자리로 줄어든 뒤 [onDone]이 온다.
  */
-internal class CropState(val src: Bitmap, val outW: Int, val outH: Int) {
-    val aspect = outW.toFloat() / outH
-
-    /** 90° 돌린 횟수(0..3). */
-    var quarter by mutableIntStateOf(0)
-        private set
-    /** 미세 기울기(−15..15°). */
-    var fine by mutableFloatStateOf(0f)
-        private set
-    /** 틀을 꽉 채우는 최소 배율에 곱하는 확대(1..[MAX_ZOOM]). */
-    var zoom by mutableFloatStateOf(1f)
-        private set
-    var offset by mutableStateOf(Offset.Zero)
-        private set
-    /** 다듬기: 밝기 −1..1, 대비 0.5..1.5. */
-    var brightness by mutableFloatStateOf(0f)
-    var contrast by mutableFloatStateOf(1f)
-
-    /** 화면 안 틀 자리(캔버스 좌표). */
-    var frameRect by mutableStateOf(Rect.Zero)
-        private set
-
-    val degrees: Float get() = quarter * 90f + fine
-
-    /** 처음 틀이 놓일 때 한 번 맞출 자리(표지 2/2: 1/2에서 고른 자리의 가운데). */
-    private var preset: Preset? = null
-
-    private class Preset(val quarter: Int, val fine: Float, val srcHeight: Float, val offsetPerScale: Offset, val brightness: Float, val contrast: Float)
-
-    /**
-     * 이 자르기를 [from]이 고른 자리에 맞춰 둔다: 같은 회전 · 다듬기, 틀 높이 = [from] 틀이 덮은 원본 높이,
-     * 틀 가운데 = [from] 틀 가운데. 틀이 놓이면(setFrame) 적용한다.
-     */
-    fun presetFrom(from: CropState) {
-        val sc = from.scale
-        if (sc <= 0f || from.frameRect.height <= 0f) return
-        preset = Preset(from.quarter, from.fine, from.frameRect.height / sc, from.offset / sc, from.brightness, from.contrast)
-    }
-
-    fun setFrame(r: Rect) {
-        frameRect = r
-        preset?.takeIf { r.width > 0f }?.let { p ->
-            preset = null
-            quarter = p.quarter; fine = p.fine; brightness = p.brightness; contrast = p.contrast
-            zoom = 1f
-            val base = scale
-            zoom = (r.height / p.srcHeight / base).coerceIn(1f, MAX_ZOOM)
-            offset = p.offsetPerScale * scale
-        }
-        clamp()
-    }
-
-    /** 틀(회전한 그림 축 기준)의 둘레 상자 크기. */
-    private fun bounds(): Pair<Float, Float> {
-        val t = Math.toRadians(degrees.toDouble())
-        val c = abs(cos(t)).toFloat()
-        val s = abs(sin(t)).toFloat()
-        val fw = frameRect.width
-        val fh = frameRect.height
-        return (fw * c + fh * s) to (fw * s + fh * c)
-    }
-
-    val scale: Float
-        get() {
-            if (frameRect.width <= 0f) return 1f
-            val (bw, bh) = bounds()
-            return max(bw / src.width, bh / src.height) * zoom
-        }
-
-    /** 그림이 늘 틀을 덮도록 [offset]을 묶는다. */
-    private fun clamp() {
-        if (frameRect.width <= 0f) return
-        val t = Math.toRadians(degrees.toDouble())
-        val cs = cos(t).toFloat()
-        val sn = sin(t).toFloat()
-        val (bw, bh) = bounds()
-        val sc = scale
-        val limX = max(0f, (src.width * sc - bw) / 2f)
-        val limY = max(0f, (src.height * sc - bh) / 2f)
-        // 틀 중심(그림 중심 기준)을 그림 축으로 돌린다: c = R(−θ)(−offset)
-        val px = -offset.x
-        val py = -offset.y
-        val cx = (px * cs + py * sn).coerceIn(-limX, limX)
-        val cy = (-px * sn + py * cs).coerceIn(-limY, limY)
-        // 되돌린다: offset = −R(θ)c
-        offset = Offset(-(cx * cs - cy * sn), -(cx * sn + cy * cs))
-    }
-
-    /** [pivot](틀 중심 기준)을 축으로 [factor]배. */
-    fun zoomBy(factor: Float, pivot: Offset = Offset.Zero) {
-        val next = (zoom * factor).coerceIn(1f, MAX_ZOOM)
-        val k = next / zoom
-        zoom = next
-        offset = pivot + (offset - pivot) * k
-        clamp()
-    }
-
-    fun setZoomTo(value: Float) = zoomBy(value / zoom)
-
-    fun panBy(delta: Offset) {
-        offset += delta
-        clamp()
-    }
-
-    fun rotateQuarter(step: Int) {
-        quarter = (quarter + step).mod(4)
-        clamp()
-    }
-
-    fun setFineAngle(value: Float) {
-        fine = value.coerceIn(-MAX_FINE, MAX_FINE)
-        clamp()
-    }
-
-    fun reset() {
-        quarter = 0; fine = 0f; zoom = 1f; offset = Offset.Zero
-        brightness = 0f; contrast = 1f
-        clamp()
-    }
-
-    /** 원본 픽셀 → 틀 좌표. */
-    fun matrix(): Matrix = Matrix().apply {
-        postTranslate(-src.width / 2f, -src.height / 2f)
-        postScale(scale, scale)
-        postRotate(degrees)
-        postTranslate(frameRect.width / 2f + offset.x, frameRect.height / 2f + offset.y)
-    }
-
-    val adjusted: Boolean get() = brightness != 0f || contrast != 1f
-
-    fun paint(): Paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
-        if (adjusted) {
-            val c = contrast
-            val t = (1f - c) * 128f + brightness * 64f
-            colorFilter = ColorMatrixColorFilter(
-                floatArrayOf(
-                    c, 0f, 0f, 0f, t,
-                    0f, c, 0f, 0f, t,
-                    0f, 0f, c, 0f, t,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            )
-        }
-    }
-
-    /** 틀 안을 [outW]×[outH]로 그린다. 원 틀이어도 네모로 저장한다(원은 보여 줄 때 자른다). */
-    fun render(): Bitmap {
-        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(out)
-        val m = matrix().apply { postScale(outW / frameRect.width, outH / frameRect.height) }
-        canvas.drawBitmap(src, m, paint())
-        return out
-    }
-
-    companion object {
-        const val MAX_ZOOM = 8f
-        const val MAX_FINE = 15f
-    }
-}
-
-/** 사진 자르기 · 다듬기 화면(전체 화면 대화상자 안). */
 @Composable
-internal fun CropScreen(
-    state: CropState,
-    circle: Boolean,
-    busy: Boolean,
-    error: String?,
-    onCancel: () -> Unit,
-    onDone: () -> Unit,
-    title: String = "사진 자르기",
-    doneLabel: String = "완료",
-    hint: String? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize()) {
-        EditorBar(
-            title = title,
-            closeLabel = "자르기 취소",
-            onClose = onCancel,
-            action = { TextButton(onClick = onDone, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (busy) "저장 중…" else doneLabel) } },
-        )
-        if (hint != null) Text(hint, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        if (error != null) Text(error, color = cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            if (maxWidth >= 600.dp) {
-                Row(Modifier.fillMaxSize()) {
-                    CropCanvas(state, circle, Modifier.weight(1f).fillMaxHeight())
-                    CropControls(state, Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    CropCanvas(state, circle, Modifier.weight(1f).fillMaxWidth())
-                    CropControls(state, Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()))
-                }
+internal fun CropScreen(state: CropState, circle: Boolean, title: String, onCancel: () -> Unit, save: suspend (ImageBitmap) -> String?, onDone: (String) -> Unit, face: () -> Rect? = { null }, open: Boolean = true) {
+    val scope = rememberCoroutineScope()
+    val fly = remember(state) { Animatable(0f) }
+    var cut by remember(state) { mutableStateOf<ImageBitmap?>(null) }
+    var stageAt by remember { mutableStateOf(Offset.Zero) }
+    var busy by remember(state) { mutableStateOf(false) }
+    var error by remember(state) { mutableStateOf<String?>(null) }
+    val reduced = Cv.reducedMotion
+
+    fun finish() {
+        // 그만두고 물러나는 중에 눌린 「완료」는 받지 않는다.
+        if (busy || !open) return
+        busy = true
+        error = null
+        scope.launch {
+            val out = withContext(Dispatchers.Default) { runCatching { state.render() }.getOrNull() }
+            val path = out?.let { save(it) }
+            if (path == null) { busy = false; error = "저장 안 됨 · 저장 공간을 비운 뒤 다시 시도"; return@launch }
+            if (!reduced && face() != null) { cut = out; fly.animateTo(1f, CvMotion.slow(0.001f)) }
+            onDone(path)
+        }
+    }
+
+    PhotoLayer(
+        open = open, title = title, onCancel = { if (!busy) onCancel() }, stageColor = Cv.colors.press, error = error,
+        footer = {
+            SecondaryButton("취소", onCancel, Modifier.weight(1f), enabled = !busy)
+            PrimaryButton("완료", { finish() }, Modifier.weight(1f), busy = busy, busyText = "저장 중")
+        },
+        veil = { (fly.value / 0.4f).coerceIn(0f, 1f) },
+        over = {
+            val img = cut
+            val to = face()
+            if (img != null && to != null) Canvas(Modifier.fillMaxSize()) {
+                val r = lerp(state.frame.translate(stageAt), to, fly.value)
+                val out = Path().apply { if (circle) addOval(r) else addRoundRect(RoundRect(r, CornerRadius(r.height / 3 * fly.value))) }
+                // 틀과 얼굴의 비율이 다르면(커버) 가운데를 남기고 줄어든다.
+                val k = max(r.width / img.width, r.height / img.height)
+                clipPath(out) { withTransform({ translate(r.center.x - img.width * k / 2, r.center.y - img.height * k / 2); scale(k, k, Offset.Zero) }) { drawImage(img, filterQuality = FilterQuality.Medium) } }
             }
-        }
-    }
+        },
+    ) { CropStage(state, circle, enabled = !busy) { stageAt = it } }
 }
 
 @Composable
-private fun CropCanvas(state: CropState, circle: Boolean, modifier: Modifier) {
-    val margin = with(LocalDensity.current) { 24.dp.toPx() }
-    val stroke = with(LocalDensity.current) { 1.dp.toPx() }
-    val shapeName = if (circle) "원" else "네모"
+private fun CropStage(state: CropState, circle: Boolean, enabled: Boolean, onPlaced: (Offset) -> Unit) {
+    val density = LocalDensity.current
+    val view = LocalViewConfiguration.current
+    val scope = rememberCoroutineScope()
+    val soft = CvMotion.slow(0.0005f).orSnap()
+    val give = with(density) { 110.dp.toPx() }
+    // 시안: 동그란 틀은 양옆 48. 네모 틀은 화면 여백과 같은 24.
+    val margin = with(density) { (if (circle) 48.dp else 24.dp).toPx() }
+    val job = remember { arrayOfNulls<Job>(1) }
+    fun run(block: suspend () -> Unit) { job[0]?.cancel(); job[0] = scope.launch { block() } }
+
     Canvas(
-        modifier
-            .clipToBounds()
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .onSizeChanged { sz ->
-                val aw = sz.width - margin * 2
-                val ah = sz.height - margin * 2
-                if (aw <= 0f || ah <= 0f) return@onSizeChanged
-                val fw = min(aw, ah * state.aspect)
-                val fh = fw / state.aspect
-                val left = (sz.width - fw) / 2f
-                val top = (sz.height - fh) / 2f
-                state.setFrame(Rect(left, top, left + fw, top + fh))
-            }
-            .pointerInput(state) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val pivot = centroid - state.frameRect.center
-                    if (zoom != 1f) state.zoomBy(zoom, pivot)
-                    state.panBy(pan)
+        Modifier.fillMaxSize().onGloballyPositioned { onPlaced(it.positionInRoot()) }.onSizeChanged { s ->
+            val w = min(s.width - margin * 2, (s.height - margin) * state.aspect)
+            val h = w / state.aspect
+            if (w > 0f) state.place(Rect(Offset((s.width - w) / 2, (s.height - h) / 2), Size(w, h)))
+        }.then(
+            if (!enabled) Modifier else Modifier.pointerInput(state) {
+                var lastTap = 0L
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    job[0]?.cancel()
+                    state.hold()
+                    val track = VelocityTracker()
+                    var gone = Offset.Zero
+                    var moved = false
+                    var fingers = 1
+                    var up = down.uptimeMillis
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        up = e.changes.first().uptimeMillis
+                        val live = e.changes.count { it.pressed }
+                        val pan = e.calculatePan()
+                        val by = e.calculateZoom()
+                        gone += pan
+                        if (live > 1 || gone.getDistance() > view.touchSlop) moved = true
+                        if (live == 0) break
+                        if (live != fingers) { track.resetTracking(); fingers = live }
+                        if (moved) {
+                            // 손을 떼는 순간의 무게중심은 쓸 수 없는 값이라 뺀다.
+                            val at = e.calculateCentroid(useCurrent = false)
+                            state.move(pan, by, if (at == Offset.Unspecified) Offset.Zero else at - state.frame.center, give)
+                        }
+                        track.addPosition(up, gone)
+                        e.changes.forEach { it.consume() }
+                    }
+                    if (moved) {
+                        val v = if (fingers == 1) track.calculateVelocity() else null
+                        run { state.settle(soft, if (v == null) Offset.Zero else Offset(v.x, v.y) * 0.12f) }
+                    } else if (down.uptimeMillis - lastTap < view.doubleTapTimeoutMillis) {
+                        lastTap = 0L
+                        run { state.zoomTo(if (state.zoom > 1.01f) 1f else 2.5f, down.position - state.frame.center, soft) }
+                    } else {
+                        lastTap = up
+                        run { state.settle(soft) }
+                    }
                 }
-            }
-            .semantics {
-                contentDescription = "자르기 영역. ${shapeName} 틀 안이 저장돼요. 두 손가락으로 확대하고 끌어서 옮기세요."
-                val step = { state.frameRect.width * 0.08f }
-                customActions = listOf(
-                    CustomAccessibilityAction("확대") { state.zoomBy(1.2f); true },
-                    CustomAccessibilityAction("축소") { state.zoomBy(1f / 1.2f); true },
-                    CustomAccessibilityAction("사진을 위로 옮기기") { state.panBy(Offset(0f, -step())); true },
-                    CustomAccessibilityAction("사진을 아래로 옮기기") { state.panBy(Offset(0f, step())); true },
-                    CustomAccessibilityAction("사진을 왼쪽으로 옮기기") { state.panBy(Offset(-step(), 0f)); true },
-                    CustomAccessibilityAction("사진을 오른쪽으로 옮기기") { state.panBy(Offset(step(), 0f)); true },
-                )
+            }.pointerInput(state) {
+                // 마우스 휠(웹 · 키보드가 달린 기기).
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        if (e.type != PointerEventType.Scroll) continue
+                        val c = e.changes.first()
+                        state.hold()
+                        state.move(Offset.Zero, exp(-c.scrollDelta.y * 0.12f), c.position - state.frame.center, 0f)
+                        c.consume()
+                        run { state.settle(soft) }
+                    }
+                }
             },
+        ).semantics {
+            contentDescription = "사진. 틀 안만 저장"
+            val step = state.frame.width * 0.1f
+            fun act(name: String, block: suspend () -> Unit) = CustomAccessibilityAction(name) { run(block); true }
+            customActions = listOf(
+                act("확대") { state.zoomTo(state.zoom * 1.25f, Offset.Zero, soft) }, act("축소") { state.zoomTo(state.zoom / 1.25f, Offset.Zero, soft) },
+                act("사진을 위로") { state.panBy(Offset(0f, -step), soft) }, act("사진을 아래로") { state.panBy(Offset(0f, step), soft) },
+                act("사진을 왼쪽으로") { state.panBy(Offset(-step, 0f), soft) }, act("사진을 오른쪽으로") { state.panBy(Offset(step, 0f), soft) },
+            )
+        },
     ) {
-        val r = state.frameRect
+        val r = state.frame
         if (r.width <= 0f) return@Canvas
-        drawIntoCanvas { c ->
-            val nc = c.nativeCanvas
-            val save = nc.save()
-            nc.translate(r.left, r.top)
-            nc.drawBitmap(state.src, state.matrix(), state.paint())
-            nc.restoreToCount(save)
-        }
-        // 틀 바깥은 어둡게(틀 안만 저장된다는 표시).
-        val scrim = Path().apply {
-            fillType = PathFillType.EvenOdd
-            addRect(Rect(Offset.Zero, size))
-            if (circle) addOval(r) else addRect(r)
-        }
-        drawPath(scrim, Color.Black.copy(alpha = 0.55f))
-        val line = Color.White.copy(alpha = 0.85f)
-        if (circle) drawOval(line, r.topLeft, r.size, style = Stroke(stroke))
-        else drawRect(line, r.topLeft, r.size, style = Stroke(stroke))
+        val s = state.scale
+        val at = r.center + state.offset - Offset(state.src.width * s / 2, state.src.height * s / 2)
+        withTransform({ translate(at.x, at.y); scale(s, s, Offset.Zero) }) { drawImage(state.src, filterQuality = FilterQuality.Medium) }
+        frame(r, circle)
     }
 }
 
-@Composable
-private fun CropControls(state: CropState, modifier: Modifier) {
-    var adjust by rememberSaveable { mutableStateOf(state.adjusted) }
-    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        LabeledSlider(
-            label = "확대",
-            valueText = "${(state.zoom * 100).roundToInt()}%",
-            value = state.zoom,
-            range = 1f..CropState.MAX_ZOOM,
-            onChange = { state.setZoomTo(it) },
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { state.rotateQuarter(-1) }) { Icon(Icons.Outlined.RotateLeft, "왼쪽 90도 회전") }
-            Column(Modifier.weight(1f)) {
-                LabeledSlider(
-                    label = "기울기",
-                    valueText = "${state.fine.roundToInt()}°",
-                    value = state.fine,
-                    range = -CropState.MAX_FINE..CropState.MAX_FINE,
-                    onChange = { state.setFineAngle(it) },
-                )
-            }
-            IconButton(onClick = { state.rotateQuarter(1) }) { Icon(Icons.Outlined.RotateRight, "오른쪽 90도 회전") }
+/** 틀 밖은 어둡게, 틀에는 흰 테 2(안쪽). 네모 틀에는 목록에 보일 가운데 네모를 옅게 그린다. */
+private fun DrawScope.frame(r: Rect, circle: Boolean) {
+    val w = 2.dp.toPx()
+    drawPath(Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); if (circle) addOval(r) else addRect(r) }, Color(0x99000000))
+    val inner = r.deflate(w / 2)
+    if (circle) drawOval(Color.White, inner.topLeft, inner.size, style = Stroke(w))
+    else {
+        drawRect(Color.White, inner.topLeft, inner.size, style = Stroke(w))
+        if (r.width > r.height * 1.05f) {
+            val side = inner.height
+            drawRoundRect(Color.White.copy(alpha = 0.7f), Offset(r.center.x - side / 2, inner.top), Size(side, side), CornerRadius(side / 3), style = Stroke(1.dp.toPx()))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(
-                selected = adjust,
-                onClick = { adjust = !adjust },
-                label = { Text("보정") },
-                leadingIcon = { Icon(Icons.Outlined.Tune, null) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { state.reset() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("초기화") }
-        }
-        if (adjust) {
-            LabeledSlider(
-                label = "밝기",
-                valueText = "%+d".format((state.brightness * 100).roundToInt()),
-                value = state.brightness,
-                range = -1f..1f,
-                onChange = { state.brightness = it },
-            )
-            LabeledSlider(
-                label = "대비",
-                valueText = "${(state.contrast * 100).roundToInt()}%",
-                value = state.contrast,
-                range = 0.5f..1.5f,
-                onChange = { state.contrast = it },
-            )
-        }
-    }
-}
-
-@Composable
-private fun LabeledSlider(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text(valueText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            modifier = Modifier.semantics {
-                contentDescription = label
-                stateDescription = valueText
-            },
-        )
-    }
-}
-
-/** 편집 대화상자 위 막대: 닫기 · 제목 · 오른쪽 동작. */
-@Composable
-internal fun EditorBar(title: String, closeLabel: String, onClose: () -> Unit, action: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onClose) { Icon(app.civilight.pro.core.designsystem.CvIcons.Close, closeLabel) }
-        Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        }
-        action()
     }
 }

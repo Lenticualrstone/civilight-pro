@@ -1,7 +1,6 @@
-"""앱 아이콘 8개(적응형 아이콘 리소스)와 스플래시용 그림 표(BrandGlyphs.kt)를 만든다.
+"""불꽃 계열 앱 아이콘 여덟(적응형 아이콘 리소스)을 만든다. 기본 아이콘 「열리는 책」은 gen_book.py.
 
-원본: artifact 저장소 design/features/gen/icon_more.py 의 SHORTLIST(g2_* 그림 함수, 108dp 캔버스)와
-motion.py 의 스플래시 장면(custom_svg · G() 움직임 묶음). 이 파일은 그 그림을 같은 좌표 그대로 옮긴다.
+원본: artifact 저장소 design/features/gen/icon_more.py 의 SHORTLIST(g2_* 그림 함수, 108dp 캔버스). 같은 좌표 그대로 옮긴다.
 필요: fontTools(경로 경계 상자 계산).
 
 쓰는 법 (모듈 폴더 core/brand 에서):
@@ -19,7 +18,6 @@ import icon_more as I  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.join(HERE, "..", "src", "main", "res")
-KT = os.path.join(HERE, "..", "src", "main", "kotlin", "app", "civilight", "pro", "core", "brand", "BrandGlyphs.kt")
 
 
 # ───────── 도형 → 경로 ─────────
@@ -204,42 +202,6 @@ for id_, bg, drop, scale, items, static, mono in ICONS:
     colors.append(f'    <color name="{r}_bg">{hexc(bg)}</color>\n')
 colors.append("</resources>\n")
 write(f"{RES}/values/brand_icon_colors.xml", "".join(colors))
-
-
-# ───────── Kotlin 표 ─────────
-def kc(c):
-    return "0x" + hexc(c)[1:]
-
-
-def kt_items(items, ind):
-    out = []
-    for it in items:
-        if it["kind"] == "shape":
-            clip = "" if not it["clip"] else ", clip = floatArrayOf(" + ", ".join(f(v) + "f" for v in it["clip"]) + ")"
-            out.append(f'{ind}Sh("{it["d"]}", {kc(it["color"])}{clip}),')
-        else:
-            ox, oy = it["origin"]
-            out.append(f'{ind}Gr(Part.{it["key"]}, {f(ox)}f, {f(oy)}f, listOf(')
-            out += kt_items(it["items"], ind + "    ")
-            out.append(f"{ind})),")
-    return out
-
-
-kt = ["// 생성 파일 — 고치지 말고 core/brand/tools/gen_brand_icons.py 를 다시 돌린다.",
-      "// 원본: artifact 저장소 design/features/gen/icon_more.py(SHORTLIST) · motion.py(스플래시 custom_svg · G 묶음).",
-      "package app.civilight.pro.core.brand", "",
-      "/** 아이콘별 그림 표(108dp 캔버스 좌표). 묶음 원점 = CSS transform-origin을 캔버스 좌표로 푼 값. */",
-      "internal val BrandGlyphs: Map<String, Glyph> = mapOf("]
-for id_, bg, drop, scale, items, static, mono in ICONS:
-    r = res(id_)
-    kt.append(f'    "{id_}" to Glyph(')
-    kt.append(f"        bg = {kc(bg)}, drop = {kc(drop)}, scale = {f(scale)}f, fg = R.drawable.{r}_fg,")
-    kt.append("        items = listOf(")
-    kt += kt_items(items, "            ")
-    kt.append("        ),")
-    kt.append("    ),")
-kt.append(")")
-write(KT, "\n".join(kt) + "\n")
 
 
 # ───────── 미리보기(원본 SVG · 옮긴 경로 · 단색) ─────────

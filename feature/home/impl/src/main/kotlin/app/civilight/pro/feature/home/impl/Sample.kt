@@ -28,7 +28,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
 
     fun page(kind: String, title: String, subtitle: String, body: String, affiliation: String? = null): WikiPage {
         val p = store.createPage(kind, title, affiliation)
-        val filled = p.copy(subtitle = subtitle, blocks = listOf(sec("개요"), para(body)))
+        val filled = p.copy(subtitle = subtitle, blocks = listOf(sec("소개"), para(body)))
         store.updatePage(filled)
         return filled
     }
@@ -58,7 +58,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
             tags = listOf("주인공", "여름별"),
             infobox = listOf(InfoField("나이", "17"), InfoField("배", "등대선 「여름별」"), InfoField("고향", port.title, link = port.id)),
             blocks = listOf(
-                sec("개요"),
+                sec("소개"),
                 para("등대선 「여름별」의 **견습 항해사**. 안개 속 목소리를 처음 들은 사람."),
                 sec("이야기"),
                 para("${link(port)}에서 자라 열넷에 ${link(guild)}에 들어갔다. 어머니가 ${link(fog)}에서 사라진 뒤로 ${link(lamp)}을 혼자 지킨다.[^1]"),
@@ -78,7 +78,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
     // 원고: 새로 만든 프로젝트에 들어 있는 빈 「1장」 대신, 블록을 채운 장을 만든다.
     // (만든 장은 블록 흐름이 바로 준비되어, 디스크 읽기와 엇갈리지 않는다.)
     val emptyFirst = store.chapters.value.map { it.id }
-    val ch = store.createChapter("1장 · 첫 번째 등")
+    val ch = store.createChapter("첫 번째 등")
     store.addBlock(ch.id, BlockType.Scene, "선실 복도. 젖은 발자국이 하늬의 방 앞에서 끊겨 있다.")
     store.addBlock(ch.id, BlockType.Dialogue, "그러니까 더더욱 대답하지 마. [[유리등]]이 꺼지면 우리도 길을 잃는다.", speaker = mujin.id)
     store.addBlock(ch.id, BlockType.Direction, "하늬, 발자국을 따라 무릎을 꿇는다.")

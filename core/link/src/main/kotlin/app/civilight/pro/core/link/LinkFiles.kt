@@ -1,7 +1,10 @@
 package app.civilight.pro.core.link
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * 연결된 웹이 보고 고치는 휴대폰 파일(앱이 채운다). 경로는 저장 폴더 기준 상대 경로, 구분자 `/`.
@@ -19,6 +22,50 @@ interface LinkFiles {
      * 실패하면 던진다. 받아들이지 않는 경로면 [IllegalArgumentException].
      */
     fun write(path: String, bytes: ByteArray?)
+
+    // ── 끊긴 뒤 다시 이을 때. 앞 연결에서 웹이 알던 모습을 기억하는 쪽(앱)이 채운다. ──
+
+    /** 웹이 방금 고친 것. [s]는 웹이 매긴 번호(그 탭에서 하나씩 는다). */
+    fun write(path: String, bytes: ByteArray?, s: Long) = write(path, bytes)
+
+    /** [s]번은 받지 않았다고 답했다. */
+    fun refused(s: Long) {}
+
+    /** 휴대폰이 쓰던 글이 디스크에 다 닿기를 기다린다. [list] · [resent] · [openHeld] 앞. */
+    fun settle() {}
+
+    /**
+     * 앞 연결에서 웹이 답을 받지 못해 다시 보낸 것 모두, 보낸 차례대로. 그 사이 휴대폰에서 고친 파일은 덮거나 지우지 않는다.
+     * 돌려주는 것은 [items]와 같은 차례.
+     */
+    fun resent(items: List<Resent>): List<ResentAnswer> = items.map { r ->
+        try {
+            if (LinkPaths.inHidden(r.path, hiddenIds())) ResentAnswer.Locked else { write(r.path, r.bytes, r.s); ResentAnswer.Done }
+        } catch (e: IllegalArgumentException) { ResentAnswer.Refused } catch (e: Exception) { ResentAnswer.Failed }
+    }
+
+    /** 웹에 이 파일들을 다 보냈다. [vault] = 숨긴 프로젝트의 것. */
+    fun sent(files: Map<String, ByteArray>, vault: Boolean) {}
+
+    /** 따로 받아 둔 숨긴 프로젝트의 글 수([resent]). */
+    fun held(): Int = 0
+
+    /** 따로 받아 둔 것을 제자리에 넣는다. [all]이 아니면 더는 숨기지 않은 프로젝트의 것만. 넣은 수. */
+    fun openHeld(all: Boolean): Int = 0
+}
+
+/** 웹이 다시 보낸 것 하나. [bytes] null = 지움. */
+class Resent(val s: Long, val path: String, val bytes: ByteArray?)
+
+enum class ResentAnswer {
+    /** 받았다(제자리에 썼거나, 따로 두었거나, 이미 받은 것). */
+    Done,
+    /** 숨긴 프로젝트의 것이고 웹에 연 적이 없다. */
+    Locked,
+    /** 받지 않는 경로. */
+    Refused,
+    /** 적지 못했다. 웹에 답하지 않는다 — 거절하면 웹은 그 글을 버린다. */
+    Failed,
 }
 
 /** 경로 규칙(순수 함수). 규약: artifact 저장소 research/qr-wireless-edit.md 6절 「데이터 채널」. */
@@ -78,29 +125,34 @@ class FolderLinkFiles(
 
     override fun hiddenIds(): Set<String> = hidden()
 
-    override fun write(path: String, bytes: ByteArray?) {
+    /** 받아도 되는 자리인지. 아니면 [IllegalArgumentException]. */
+    fun check(path: String): File {
         val segments = path.split('/')
         require(LinkPaths.isSafe(path) && segments.size >= 2 && segments[0] in ROOTS && segments.none { it.startsWith(".") }) {
-            "받지 않는 경로예요: $path"
+            "받지 않는 경로: $path"
         }
         val target = File(root, path)
         val base = root.canonicalFile
-        require(target.canonicalPath.startsWith(base.path + File.separator)) { "저장 폴더 밖이에요: $path" }
-        if (target.isDirectory) throw IOException("폴더예요: $path")
+        require(target.canonicalPath.startsWith(base.path + File.separator)) { "저장 폴더 밖: $path" }
+        return target
+    }
+
+    override fun write(path: String, bytes: ByteArray?) {
+        val target = check(path)
+        if (target.isDirectory) throw IOException("파일이 아니라 폴더: $path")
         if (bytes == null) {
-            if (target.exists() && !target.delete()) throw IOException("지우지 못했어요: $path")
+            if (target.exists() && !target.delete()) throw IOException("지우지 못함: $path")
             return
         }
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, ".${target.name}.tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            // 일부 파일 시스템은 덮어쓰기 rename을 거부한다(core:format ProjectFolder.atomicWrite와 같은 처리).
-            target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                throw IOException("저장하지 못했어요: $path")
-            }
+        try {
+            // 웹에는 이것이 끝난 뒤에야 받았다(ack)고 한다 → 전원이 꺼져도 남게 디스크까지 내린다.
+            FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            tmp.delete() // 옛 파일은 그대로 둔다
+            throw IOException("저장하지 못함: $path", e)
         }
     }
 

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 디버그 빌드에만 들어가는 개발 화면. 런처에는 안 보이고 adb로 연다.
-     연출 확인(core:effects): adb shell am start -n app.civilight.pro.debug/app.civilight.pro.effectslab.EffectsLabActivity
-     연결 시험(core:link):   adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity -->
+     빛 확인(core:effects의 light): adb shell am start -n app.civilight.pro.debug/app.civilight.pro.lightlab.LightLabActivity (멈춰 찍는 값은 그 파일 머리에)
+     연결 시험(core:link):   adb shell am start -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkLabActivity
+     웹 연결 단계(가짜):     adb shell am broadcast -n app.civilight.pro.debug/app.civilight.pro.linklab.LinkStageReceiver ... (넘기는 값은 그 파일 머리에) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
-            android:name="app.civilight.pro.effectslab.EffectsLabActivity"
+            android:name="app.civilight.pro.lightlab.LightLabActivity"
             android:exported="true"
-            android:label="연출 확인"
+            android:label="빛 확인"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode" />
         <activity
@@ -17,5 +18,8 @@
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden" />
+        <receiver
+            android:name="app.civilight.pro.linklab.LinkStageReceiver"
+            android:exported="true" />
     </application>
 </manifest>

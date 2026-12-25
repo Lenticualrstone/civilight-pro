@@ -11,7 +11,6 @@ import app.civilight.pro.core.model.FrostLevel
 import app.civilight.pro.core.model.HomeLayout
 import app.civilight.pro.core.model.HomeView
 import app.civilight.pro.core.model.HourglassColors
-import app.civilight.pro.core.model.HourglassPresets
 import app.civilight.pro.core.model.LinkWidth
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.Terminology
@@ -112,9 +111,6 @@ class UpgradeFrom030Test {
         assertEquals("media/b.webp", meta.cover?.shelf)
         assertFalse(meta.showAccent)
         assertNull(meta.hourglass)
-        // 모래시계 색 처음 값 = ① 한 빛 · 모두 자동
-        val cover = 0xFF8FB2F2L
-        assertEquals(HourglassPresets.preset(0, null, cover), HourglassPresets.resolve(meta.hourglass, cover))
 
         val pages = f.readPages().associateBy { it.id }
         val a = pages.getValue("pg_a")

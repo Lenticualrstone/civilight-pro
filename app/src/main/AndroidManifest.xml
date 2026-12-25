@@ -20,9 +20,12 @@
     <application
         android:name=".CivilightApp"
         android:allowBackup="true"
+        android:hasFragileUserData="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_nib_flame_mono"
-        android:roundIcon="@mipmap/ic_nib_flame_mono"
+        android:icon="@mipmap/ic_book_open"
+        android:roundIcon="@mipmap/ic_book_open"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Civilight">
@@ -61,10 +64,24 @@
         </activity>
 
         <!-- 앱 아이콘 별칭(activity-alias). 하나만 켜져 있다(처음엔 기본). 이름 = app.civilight.pro.Icon_<접미어> (core:brand AppIcons), 아이콘 = core:brand 리소스 -->
-        <!-- 한 색 펜촉 불꽃 -->
+        <!-- 열리는 책(기본). 옛 기본의 별칭을 물려받아 업데이트해도 홈 화면의 바로 가기가 남는다. 이름을 바꾸지 말 것 -->
         <activity-alias
             android:name=".Icon_NibFlameMono"
             android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_book_open"
+            android:roundIcon="@mipmap/ic_book_open"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 한 색 펜촉 불꽃 -->
+        <activity-alias
+            android:name=".Icon_NibFlameMonoOld"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_nib_flame_mono"
             android:roundIcon="@mipmap/ic_nib_flame_mono"

@@ -1,49 +1,44 @@
-# feature:settings:impl — 설정 · 앱 아이콘
+# feature:settings:impl — 설정
 
-패키지 `app.civilight.pro.feature.settings.impl`. 범위: `docs/00-scope.md` 「설정 > 테마」(앱 아이콘 포함). 프로젝트 밖 화면이라 사이드 패널이 없고, 위 막대 왼쪽은 늘 ←(`BackButton`).
+패키지 `app.civilight.pro.feature.settings.impl`. 시안: `design/simple-system` 14 설정 · 11 테마 · 12 앱 아이콘(`gen/net.py` · `gen/extra.py`).
 
-## 공개 화면 (`Screens.kt`, 이름 · 인자 고정 — `app/Root.kt`가 부름)
+## 공개 화면 (`Screens.kt`)
 
-| 함수 | 키 | 하는 일 |
-| --- | --- | --- |
-| `SettingsScreen()` | `SettingsKey` | 밝기 · 테마 · 파일에서 테마 불러오기 · 앱 아이콘 행 · 정보 |
-| `AppIconScreen()` | `AppIconKey` | 아이콘 8개 격자, 확인 대화상자, 별칭 전환 |
+모두 [Settings](src/main/kotlin/app/civilight/pro/feature/settings/impl/Settings.kt) 하나를 부른다. `SettingsScreen()`은 목록부터, 나머지(`ThemeScreen` · `FontScreen` · `TermsScreen` · `AppIconScreen` · `LinkSettingsScreen` · `AboutScreen` · `LicenseScreen`)는 그 자리부터.
 
-## 설정 (`SettingsContent.kt`, `ThemeCards.kt`)
+## 짜임
 
-- **밝기**: 시스템 · 라이트 · 다크 분할 버튼 → `settings.setDarkMode`. 바로 적용.
-- **테마**: `themes.themes`의 테마마다 카드. 카드에는 이름(`nameKo`, 데이터에서 읽음 — 기본 테마 「탐정」도 하드코딩 안 함)과 토큰 색으로 그린 작은 미리보기(라이트 | 다크 각각 바탕 · 면 · 동작 색 · 표식 색 · 반대 색 띠). 고른 카드 = 바이올렛 2dp 테 + 체크. 누르면 `settings.setTheme(id)`로 바로 적용. 좁은 화면 2열, 넓은 화면 3열.
-  - 불러온 테마에만 「지우기」(휴지통) → 확인 대화상자 → `themes.remove(id)`. 지금 쓰는 테마면 먼저 기본 테마로 바꾼다.
-- **파일에서 테마 불러오기**: SAF `OpenDocument`(`*/*`) → `themes.import(uri)`. 성공하면 그 테마를 고르고 알림 띠. 실패하면 「테마를 불러오지 못했어요 · <이유>」 알림 띠(이유가 한글이 아니면 일반 문구). 아래에 「테마는 데이터 파일(.theme.json)」 안내와 문서 링크(`ACTION_VIEW`, artifact 저장소 `docs/04-theme-plugin.md`).
-- **앱 아이콘 행**: 지금 아이콘 그림(`AppIconImage`) + 이름 → `AppIconKey`.
-- **정보**: 앱 이름, 버전(`versionName`), 「오픈소스 라이선스」 → 정적 목록 대화상자(`Common.kt`).
-- 넓은 화면: 가운데 640dp 한 줄.
-- 알림 띠는 `surfaceContainer` 면(반대 색 띠를 쓰지 않음, home 모듈과 같은 모양).
+- **무엇을 보고 있는지는 `Place` 하나**(`rememberSaveable`). 좁으면 목록과 속 화면이 번갈아, 넓으면(840 이상) 목록 300 | 세로선 | 속. 속은 폭과 상관없이 같은 자리에서 그려서 접고 펴도 보던 항목 · 열린 시트가 남는다.
+- 설정 안에서는 화면을 쌓지 않는다. 쌓으면 넓은 화면에서 왼쪽 목록까지 함께 바뀌며 깜빡인다. 뒤로 가기는 라이선스 → 정보 → 목록 → 온 곳.
+- 「밝기」와 「테마」는 목록에서 두 줄이지만 같은 화면(`ThemeContent`)이다.
+- 「휴지통」은 홈 모듈의 화면이다. 넓으면 `LocalDetailPane`으로 옆 칸에 열고, 좁으면 그 화면(`TrashKey`)으로 간다. 옆 칸에 연 채 접으면 같은 화면으로 옮겨 준다. 목록의 개수에는 숨긴 프로젝트의 것을 세지 않는다.
 
-## 앱 아이콘 (`AppIconContent.kt`, `AppIconSwitcher.kt`)
+| 파일 | 하는 일 |
+| --- | --- |
+| `Settings.kt` | 뿌리 · 목록 · 뒤로 가기 |
+| `ThemeContent.kt` | 밝기 · 테마 · 테마 가져오기와 삭제 · 배경 빛 · 흐린 글자 알림 |
+| `ThemeContrast.kt` | 흐린 글자 셈(대비 4.5 미만), 테마 줄의 색 셋 |
+| `FontContent.kt` | 글꼴 셋과 미리 보기(칸의 높이는 세 글꼴 가운데 가장 큰 것). 고르는 줄 `ChoiceRow` |
+| `TermsContent.kt` | 용어 셋과 미리 보기. 이름은 모두 `AppCopy`에서 |
+| `AppIconContent.kt` | 아이콘 아홉, 바꾸기 전 확인 |
+| `AboutContent.kt` · `Licenses.kt` | 정보 · 라이선스 목록 · 저작권 표시와 전문 |
+| `EvenRow.kt` | 같은 폭의 칩 줄. 글이 커서 안 들어가면 위아래로 |
+| `SettingsAndroid.kt` | 안드로이드에만 있는 것: 버전, 아이콘 바꾸기, 전문 읽기 |
 
-- 안내 한 줄 + 8개 격자(`AppIcons.All` 순서, 첫 칸 = 기본). 좁은 화면 3열, 넓은 화면 4열. 칸마다 원 아이콘 64dp + 아래 이름. 지금 아이콘 = 바이올렛 바깥 테 + 체크 + 굵은 이름. 읽기 이름 = 「<이름>」 또는 「<이름> · 지금 아이콘」.
-- 다른 아이콘을 누르면 확인 대화상자: 미리보기 · 「○○(으)로 바꿀까요?」 · 앱이 닫힐 수 있음 · 런처에 따라 홈 화면 바로가기가 사라지거나 늦게 보일 수 있음 · 「바꾸기」/「취소」.
-- 바꾸는 순서: `settings.setAppIcon(새 id)` 저장 → 새 별칭 `ENABLED` → 나머지 별칭 `DISABLED`(이전 별칭은 맨 마지막, 이것을 끄면 시스템이 앱 화면을 닫음). 모두 `DONT_KILL_APP`. 컴포넌트 = `ComponentName(context.packageName, AppIcons.aliasName(icon))` — 디버그 빌드(`app.civilight.pro.debug`)에서도 클래스 이름은 `app.civilight.pro.Icon_*`.
-- 예외가 나면: 이전 별칭을 다시 켜고, 새 별칭을 끄고, 설정도 이전 값으로 되돌린 뒤 실패 대화상자(「다시 시도」/「닫기」). 진입점이 하나도 없는 상태는 만들지 않는다.
-- 맞추기(`AppIconSwitcher.reconcile`, 설정 · 앱 아이콘 두 화면을 열 때): PackageManager를 믿는다. 켜진 별칭이 하나면 설정을 그것으로, 하나도 없으면 기본을 다시 켜고 설정도 기본으로, 여럿이면 설정값(없으면 첫 것)만 남기고 끈다. `COMPONENT_ENABLED_STATE_DEFAULT`는 매니페스트 값(기본 아이콘만 켜짐)으로 본다.
+## 테마 가져오기
 
-근거: artifact 저장소 `research/app-icon-picker.md`(Signal · DuckDuckGo · Firefox 참고안, 전환 순서 · 복구 루틴), 시안 `design/features/gen/appicon.py` · `flow.py`(과업 5 · 6) · `color.py`(5번 페이지).
+`themes.read(uri)`(읽기만) → 흐린 글자가 없으면 바로 `themes.add`, 있으면 시트로 알리고 「그대로 적용」에서 넣는다. 막지 않는다. 대비는 파일에 적힌 색으로 잰다(그릴 때는 `core:designsystem`이 보조 글자 · 링크 · 강조를 4.5까지 고쳐 그린다 — 본문은 그대로).
+
+## 앱 아이콘
+
+확인 → 쓰던 글 넘기기(`LocalFlusher`) → 설정 저장 → `AppIconSwitch.turn`. 별칭을 바꾸는 순간 시스템이 앱 화면을 닫으므로 이 차례를 지킨다. 못 바꾸면 설정도 되돌린다.
+
+## 라이선스
+
+- `Licenses.kt`의 목록은 실제로 앱에 드는 것만. 의존성이나 옮겨 온 코드가 바뀌면 함께 고친다. 확인: `:app:dependencies --configuration releaseRuntimeClasspath`와 코드의 출처 주석.
+- 전문은 `src/main/assets/licenses/`(Apache-2.0 · MIT · BSD-3-Clause · OFL-1.1). 저작권 표시는 목록에.
+- 시험 `SettingsTest`: 전문이 모두 있는지, 줄바꿈만 고치고 글은 그대로인지, 앱에 든 테마에 흐린 글자가 없는지.
 
 ## 의존
 
-`feature:settings:api`(키), `core:ui`(→ `core:data` 설정 · 테마 저장소, `core:designsystem`, `core:navigation`, activity-compose), `core:brand`(`AppIcons`, `AppIconImage`), Compose UI · foundation · material3 · material-icons-extended.
-
-## 원안과 다른 점
-
-- 시안은 「설정 → 테마 → 앱 아이콘」 세 화면이지만 키가 둘(`SettingsKey`, `AppIconKey`)이라 설정 한 화면에 밝기 · 테마 · 불러오기 · 앱 아이콘 행 · 정보를 묶었다(리드 지시).
-- 밝기 순서는 시안 「라이트 · 다크 · 시스템」 대신 「시스템 · 라이트 · 다크」, 확인 버튼은 「아이콘 바꾸기」 대신 「바꾸기」, 실패는 스낵바 대신 대화상자(리드 지시).
-- 「글꼴」 행은 없다 — core에 글꼴 프리셋 기능이 아직 없다.
-- 확인 대화상자의 시작 화면 미리보기(「한 번 더」 재생)는 정지 아이콘 그림으로 줄였다.
-- 테마 카드 미리보기에 반대 색 띠 견본이 들어간다. 띠는 원래 장면 블록 · 사이드 패널에만 쓰지만, 이것은 그 테마의 색을 보여 주는 견본이라 예외(리드 지시). 색은 `Cv.colors`가 아니라 그 테마 토큰에서 바로 읽는다.
-
-## 남은 일
-
-- 실기기 확인: Pixel · Samsung에서 별칭 전환 뒤 앱 닫힘, 홈 화면 아이콘 자리 유지, 반영 시간.
-- 맞추기는 지금 설정 화면을 열 때만 돈다. 앱 시작 때(`app/`) 한 번 부르는 것이 맞다 — `AppIconSwitcher`가 `internal`이라 공개 API로 내보내야 한다(리드에게 제안).
-- API 33+ `setComponentEnabledSettings`(한꺼번에 바꾸기)는 쓰지 않았다(minSdk 29).
+`feature:settings:api` · `feature:home:api`(휴지통 열쇠) · `core:ui` · `core:brand` · `core:plugin`(테마 파일 오류 구분).

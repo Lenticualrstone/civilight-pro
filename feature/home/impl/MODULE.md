@@ -1,102 +1,34 @@
-# feature/home/impl — 홈 · 서재 · 개요 · 분류 페이지 · 보관한 문서
+# feature/home/impl — 홈 · 모든 프로젝트 · 프로젝트 홈 · 설정
 
-패키지 `app.civilight.pro.feature.home.impl`. 범위: `docs/00-scope.md` 1절(artifact 저장소), 화면 구조: `design/features/gen/flow.py`의 `scr_library` · `scr_overview*` · `scr_category` · `add_sheet` · 과업 1 · 2.
-
-## 역할
-
-앱 첫 화면(홈 · 탐정 용어 「사무소」), 관리 화면(서재), 프로젝트 홈(개요), 개요에서 들어가는 분류 페이지와 보관한 문서 화면. 데이터는 모두 `ProjectRepository` / `ProjectStore` / `SettingsRepository`(core:data)로만 읽고 쓴다. 파일을 직접 만지지 않는다.
+패키지 `app.civilight.pro.feature.home.impl`. 데이터는 `ProjectRepository` / `ProjectStore` / `SettingsRepository`(core:data)로만 읽고 쓴다.
 
 ## 공개 화면 (`Screens.kt`, 이름 · 매개변수 고정)
 
 | 함수 | 키 | 하는 일 |
 | --- | --- | --- |
-| `HomeScreen()` | `HomeKey` | 홈(앱 첫 화면 · 쌓인 화면 맨 아래) |
-| `LibraryScreen()` | `LibraryKey` | 서재(관리 화면) |
-| `CoverSettingsScreen(key)` | `CoverSettingsKey` | 프로젝트 설정 › 표지(사진 · 아이콘 · 바탕색 · 모래시계 색) |
-| `HourglassColorsScreen(key)` | `HourglassColorsKey` | 프로젝트 설정 › 표지 › 모래시계 색 |
-| `HomeOpenHost { }` | — | 앱 껍데기를 감싸 홈 「열기」 녹음 오버레이를 맨 위에 둠(`Root.kt`) |
-| `OverviewScreen(key)` | `OverviewKey` | 개요(프로젝트 홈 = 문서 목차) |
-| `CategoryScreen(key)` | `CategoryKey` | 분류 페이지(소속별 묶음) |
-| `ArchiveScreen(key)` | `ArchiveKey` | 보관한 문서 |
+| `HomeScreen()` | `HomeKey` | 메인 홈(앱 첫 화면) |
+| `LibraryScreen()` | `LibraryKey` | 모든 프로젝트 |
+| `OverviewScreen(key)` | `OverviewKey` | 프로젝트 홈 |
+| `ProjectSettingsScreen(key)` | `ProjectSettingsKey` | 프로젝트 설정 |
+| `UnreadScreen(key)` | `UnreadKey` | 읽지 못한 부분 |
+| `ImportSheet(doc, onDone)` | — | 가져오기 시트. 껍데기(밖에서 연 파일)와 홈이 함께 쓴다 |
+| `SearchScreen` · `TrashScreen` · `HiddenScreen` · `ArchiveScreen` · `NotesScreen` | 같은 이름의 키 | 검색 · 휴지통 · 숨긴 프로젝트 · 보관함 · 메모 |
 
-## 화면별
+`Retired.kt`에는 껍데기의 등록에서 빠질 때까지 남겨 둔 빈 함수만 있다.
 
-### 홈 (`Home.kt` · `HomeArrange.kt` · `HomeList.kt` · `HomeColors.kt`)
-탐정 시안 홈(artifact `design/detective-motion/` 홈 · `design/features/gen/home.py`).
-- 먹 무대(라이트 테마에서도) 위 모래시계 또는 현상 액자(core:effects `HomeStage` — 「홈 보기」 설정을 바꾸면 녹아 다시 굳음). 전체 화면이면 edge-to-edge · 밝은 시스템 아이콘, 글자 · 단추는 safeContent 안. 「무대 안」이면 위아래 막대 사이에만 무대.
-- 보이는 것 = 즐겨찾기 · 보관 안 함 · 가리지 않음, 차례 = `homeOrder`(`HomeOrder.normalize` — 새 즐겨찾기는 맨 뒤, 가린 · 보관한 것 자리는 남김). 서재 「즐겨찾기 맨 앞」 · 즐겨찾기 목록도 같은 차례.
-- 좌우 넘기기(`HorizontalPager`는 보이지 않는 손짓 층): 무대는 그대로, 빛 색 · 이름 · 소개 · 메타만 실수 위치로 섞인다. ‹ › 단추 · 점 표시(9개 넘으면 숫자). TalkBack 동작 다음 · 이전 · 열기 · 새 프로젝트 · 홈 정리.
-- 누르면 모래시계 nudge / 액자 press. 「열기」는 늘 개요. 큰 연출이 켜져 있으면(동작 줄이기 아님) core:effects `HomeOpenMelt` 녹음 — 무대 사각형(`HomeOpenSnapshot.stage`)에서 녹기 시작해 화면 전체로 퍼져 덮은 순간 개요로 가고, 개요 위에서 밀려 올라감(전체 화면 · 「무대 안」 · 펼친 화면 모두). 녹는 동안 다른 누르기 · 뒤로는 막고 누르면 서두르기. 그렇게 연 개요(같은 키 객체)에서 뒤로 가면 돌아오기 녹음(덮은 순간 홈으로, 무대 자리로 모여 굳음). 다른 길로 연 개요는 평소 뒤로.
-- 끝 칸(불 꺼진 회색 + 「+」) = 새 프로젝트: 시트 → 서재에만 넣고 바로 개요 → 개요에서 한 번 「서재에 넣었어요 · 즐겨찾기하면 홈에 떠요」 + 「즐겨찾기」(`NewProjectNotice`).
-- 빈 홈: 「홈이 비어 있어요」 + 「서재로」.
-- 홈 정리(무대 길게 누르기 500ms): 줄 목록, 손잡이 끌기 또는 줄 길게 눌러 끌기, 든 줄 먹 테 · 놓일 자리 점선. ⋮ = TalkBack 동작(앞으로 · 뒤로 옮기기 · 서재에서 보기 · 즐겨찾기에서 빼기 → 「되돌리기」). 끝 칸은 「늘 맨 끝」.
-- 펼친 화면: 무대 + 옆 요약(뒤 배경 처리 설정을 따름 — 흐림은 서리 패널로 근사).
-- 모래시계 색: `ProjectMeta.hourglass`를 `HourglassPresets.resolve`로 풀고, 표지 색은 `coverColor`(인물 대표색 밝은 글자 톤, 없으면 #8FB2F2). 0.3 프로젝트는 처음 열 때(`openProject`) 표지 사진에서 `PhotoPalette`로 한 번 채운다.
+## 파일
 
-### 표지 (`CoverSettings.kt`)
-프로젝트 설정 › 표지(시안 `light_screens` s1): 표지 사진(바꾸기 · 자르기 · 다듬기) · 아이콘 · 바탕색(사진이 없을 때 표지) — 둘 다 공용 `PortraitEditorSheet` · 모래시계 색(지금 견본) · 안내 한 줄.
+- `ProjectShelf.kt`: 무엇을 보일지의 셈(순수). **숨긴 프로젝트를 거르는 곳은 `shelfOf` 하나** — 홈 · 최근 · 이어 쓰기 · 목록 · 보관함 묶음 · 열 수 없는 줄이 모두 이것만 본다. 보고 있는 동안 차례는 바뀌지 않는다(`rememberStill`).
+- `HomeScreen.kt` · `AppName.kt` · `ResumeCard.kt`: 메인 홈. 구분선이 없다(이 화면만). 이어 쓰기 카드는 아직 세지 않았으면 자리만 비워 둔다.
+- `ProjectList.kt` · `BrokenSheet.kt`: 모든 프로젝트와 열 수 없는 프로젝트.
+- `ProjectDoor.kt`: 프로젝트 하나에 하는 일(메뉴 · 이름 · 별 · 보관 · 그 밖의 칸). 바꾸지 못했으면 까닭을 알린다 — 화면에서 저장소의 `Boolean`을 버리지 말고 이것을 거친다.
+- `ProjectSheets.kt`: 새 프로젝트 · 이름과 소개.
+- `ProjectHome.kt` · `ProjectHomeParts.kt`: 프로젝트 홈. 600부터 원고와 위키가 두 칸(글자 150%부터는 다시 한 칸).
+- `ProjectSetup.kt` · `KindsSheet.kt`: 프로젝트 설정 · 페이지 종류. 종류를 지우면 남은 페이지는 보통 종류 「종류 없음」(id `none`)으로 옮긴다.
+- `UnreadScreen.kt` · `ImportSheet.kt` · `Sample.kt`(예시 프로젝트).
 
-### 모래시계 색 (`HourglassColors.kt`)
-프리셋 견본 넷(원 4분할, 이름 없음 — TalkBack 「색 조합 1, 한 빛」…; 두 번째는 사진이 없으면 흐림) · 네 줄(시계 · 유리 · 액체 · 광원, 바꾼 줄 「직접」) · 줄을 누르면 같은 화면에서 공용 색 고르기(밝기 하한 35%, 「사진에서 뽑은 색」 칩). 고치는 칸은 미리보기에서 숨 쉬듯 강조(core:effects `HourglassStage(focus = …)`). 표지 사진을 바꾸면 「모래시계 색도 새 사진에 맞출까요?」(`rememberCoverSaver`).
-
-### 서재 (`Library.kt`, 조각은 `LibraryShelf.kt`)
-시안 11 「가 · 표지 책장」 + 펼친 화면 「펼침 2 · 왼쪽 기둥 + 오른쪽 책장」(2026-12-08 확정, artifact `design/features/gen/home.py`의 `a_phone` · `a_wide2`).
-- 위 막대 대신 머리: 금 글자표 「CIVILIGHT」, 오른쪽 **파일 열기**(시스템 파일 고르기 → `importCvlt` → 개요) · **설정**(`SettingsKey`). 큰 세리프 제목 「서재」 + 「진행 중 N · 보관 M」(은). 첫 실행 · 읽는 중에도 글자표와 두 단추는 보인다.
-- **이어 쓰기** 카드: 보관하지 않은 프로젝트 중 마지막으로 연 것. 금 액자 세로 표지(3:4) · 「이어 쓰기」(라일락) · 제목 · 「쓰는 중」 구슬(발광 점 + 금 테) + 장 제목 · 「고친 때 · 원고 N장 · 위키 M」 · 마지막 블록 한 줄 인용(왼쪽 금 선, 대사면 화자 이름) · 먹 「이어 쓰기」 단추(장이 없으면 「개요 열기」). 누르면 개요를 쌓고 그 위에 장을 쌓는다(뒤로 → 개요). 연 시각 표시(`markOpened`) · 마지막 프로젝트 저장(`setLastProject`).
-- **진행 중** 머리 + 오른쪽 「보관 N ›」: 누르면 같은 자리에 보관한 프로젝트가 나오고, 머리가 「보관 / 진행 중 N ›」로 바뀐다(되돌아가는 길).
-- 책장: 표지(금 머리카락 액자 1dp · 안쪽 3dp · 옅은 그림자) + 제목(이어 쓰는 프로젝트면 구슬) + 고친 때. 누르면 개요.
-- 표지를 **길게 누르면** 메뉴: 이름 · 소개 바꾸기 / 파일로 내보내기(`<제목>.cvlt`) / 보관(되돌리기 알림 띠) · 되돌리기 / 지우기(보관한 것만, 영구 삭제 확인).
-- 오른쪽 아래 **+ 새 프로젝트**(먹 채움 떠 있는 단추, `InkFab` — core의 `CvFab`은 흰 면이라 여기서 만듦) → 시트(제목 · 한 줄 소개 선택) → 만들면 바로 개요.
-- 처음 열면(프로젝트 0개) 안내와 「새 프로젝트」 · **「예시 세계 만들기」**(`Sample.kt`: 「유리등 항로」 — 국가 2 · 세력 2 · 인물 4 · 장소 2 · 용어 2, 장면 · 대사 · 지침 블록이 든 장 하나, 관계 4개).
-- 배치 규칙: 너비 ≥ 600dp **이고** 높이 ≥ 480dp면 펼친 화면, 아니면 폰 배치(가로로 눕힌 폰은 폰 배치).
-  - 폰: 글자표 줄은 고정, 그 아래(제목 · 이어 쓰기 · 머리 · 가로 책장 `LazyRow`, 표지 104×139)가 위아래로 넘어간다. 내용 폭은 640dp까지.
-  - 펼친 화면: 왼쪽 기둥(너비 840dp 이상 300dp, 아래 260dp) = 글자표 · 제목 · 이어 쓰기(높이를 다 씀, 표지 180×240 가운데 · 높이가 모자라면 표지를 줄이거나 빼고 카드 안에서 넘김). 오른쪽 = 도구 단추 · 머리 · 표지 격자(`GridCells.Adaptive(112dp)` — 600dp에서 2열 · 840dp에서 3열, 가로로 넘치지 않음). 오른쪽만 넘어간다.
-
-### 개요 (`Overview.kt`)
-- 위 막대: 프로젝트 제목, 왼쪽 `ProjectNavButton(root = true)`, 오른쪽 저장 상태.
-- 제목 · 한 줄 소개: 눌러서 그 자리에서 고친다(완료 글쇠, 다른 입력 칸으로 옮기기, 화면을 떠나기 중 먼저 일어난 때 저장). 소개가 비면 점선 밑줄 「한 줄 소개 쓰기」.
-- **찾기**(이름 · 본문, `store.search`): 결과를 누르면 위키 문서 / 장 / 그 블록(`focusBlockId`). `OverviewKey.focusSearch`면 들어오자마자 찾기 칸에 커서.
-- **이어 쓰기** 카드 → 마지막 장. 장이 비었으면 「첫 장 쓰기」.
-- **분류 목록**(설정 화면처럼): 원고(장 · 블록 수 → 원고 탭) · 분류마다(개수 · 예시 이름 → 분류 페이지) · 노드(노드 · 연결 수 → 노드 탭) · 「분류 추가」(이름 + 아이콘 10개 중 하나) · 「보관한 문서」(개수).
-- 사용자가 만든 분류를 **길게 누르면** 이름 · 아이콘 고치기, 비어 있으면 지우기(확인 후). 문서가 있으면(보관한 것 포함) 지울 수 없다고 알려 준다.
-- 오른쪽 아래 **+ 새 문서** → 새 문서 시트.
-- 펼친 화면: 머리 · 찾기 · 이어 쓰기(글 왼쪽 · 단추 오른쪽)는 넓게 한 줄, 분류 목록은 두 칸 격자(시안 `scr_overview_wide`).
-- 읽기 전용(새 형식 파일)이면 안내를 띄우고 고치기 · + 를 숨긴다.
-
-### 새 문서 시트 (`NewDocSheet.kt`)
-- 개요에서: 맨 위 분류 막대(장 · 인물 · 국가 · 세력 · 장소 · 용어 + 사용자 분류). 분류 페이지에서: 막대 없이 그 분류로.
-- 이름 한 칸(열리면 바로 글쇠판). 인물이면 **소속**(선택: 국가 · 세력 문서, 「북해 연합 › 등불조합」처럼).
-- 만들면 새 장(`ChapterKey`) 또는 새 문서(`PageKey`)로 간다. 장 제목을 비우면 「N장」.
-
-### 분류 페이지 (`Category.kt`)
-- 위 막대: 분류 이름(+ 개수), 왼쪽 ←.
-- 분류 안 찾기(이름 · 한 줄 설명 · 꼬리표).
-- **소속으로 묶기**: 1단 = 국가(깃발) 또는 국가에 속하지 않은 세력(방패 + 「세력」 꼬리표), 2단 = 그 국가에 속한 세력. 소속이 없으면 맨 뒤 「소속 없음」. 모두 소속이 없으면 머리 없이 목록만. 가나다 색인은 없다. 묶음 머리를 누르면 그 국가 · 세력 문서.
-- 오른쪽 아래 **+ 새 ○○** → 그 분류로 바로(인물이면 소속 선택).
-- 펼친 화면: 묶음을 두 칸에 나눠 담는다(소속 없는 목록이면 문서를 두 칸으로). 찾기 칸은 목록 위에 고정.
-
-### 보관한 문서 (`Archive.kt`)
-- 보관한 장 · 위키 문서. 행마다 **되돌리기**(알림 띠에서 「열기」) · **영구 삭제**(확인 대화상자). 행을 누르면 열어 볼 수 있다.
-- 펼친 화면: 칸이 680dp 이상이면 원고 | 위키 두 칸.
-
-### 공통 (`Common.kt`, `DocLauncher.kt`)
-- `PaneWidth`: 프로젝트 안 화면의 두 칸 기준. 넓은 화면은 사이드 패널(300dp)이 늘 보여 내용 칸이 400–600dp라서, core의 `WidthAware`(600dp) 대신 받은 칸 너비 520dp로 자른다.
-- 프로젝트를 다 읽기 전(`store.loaded`가 false)에는 비었다고 그리거나 + 를 보이지 않는다(읽기가 끝나면 메모리를 덮어쓰기 때문).
-- 알림 띠는 일반 면(반대 색 띠를 쓰지 않음), 확인 대화상자, 첫 글자 표(인물 = 원, 위키 문서 = 둥근 네모, 장 = 세로 네모), 시각 · 개수 글.
-- `DocLauncher.kt`: 시스템 파일 열기 · 만들기. 이 모듈에는 activity-compose가 없어서 프레임워크 Fragment로 `startActivityForResult`를 부르고, 결과는 모듈 전역 보관함으로 받는다(파일 고르는 중에 접고 펼쳐 화면이 다시 만들어져도 결과를 잃지 않음).
+내보내기는 core:ui `rememberExporter`, 삭제 · 숨기기 · 복원은 `rememberTrasher`, 커버는 `PortraitEditorSheet`.
 
 ## 의존
 
-core:ui(→ core:data · core:designsystem · core:navigation), core:effects(홈 무대 · 모래시계 색 미리보기), feature:home:api, 그리고 이동용 키만: feature:scenario:api(`ManuscriptKey` · `ChapterKey`), feature:wiki:api(`PageKey`), feature:mindmap:api(`NodesKey`), feature:settings:api(`SettingsKey`).
-
-## 남은 문제
-
-- **서재 표지 비율**: 표지는 16:9(1200×675)로 저장되는데 서재 책장은 3:4 세로 표지라 사진 표지는 가운데가 잘려 보인다. 표지 자르기 틀(core:ui `PortraitUse.Cover`)을 3:4로 바꿀지 결정 필요.
-- **서재 메뉴 찾기 어려움**: ⋮ 단추가 없어지고 표지 길게 누르기로 옮겼다(TalkBack에는 「메뉴」 동작으로 보임). 처음 쓰는 사람이 모를 수 있다.
-- **서재 보관 보기에서 뒤로 가기**: 이 모듈에 activity-compose가 없어 `BackHandler`를 못 쓴다. 시스템 뒤로 가기는 앱을 닫고, 진행 중으로는 머리의 「진행 중 N ›」로 돌아온다.
-
-- **activity-compose**: `feature/home/impl/build.gradle.kts`에 `implementation(libs.androidx.activity.compose)`를 넣으면 `DocLauncher.kt`를 `rememberLauncherForActivityResult`로 바꿀 수 있다(지금 것은 지원 중단된 프레임워크 Fragment API).
-- **서재 목록이 다 읽혔는지** 알 길이 없어(`ProjectRepository`에 loaded 없음) 처음 0.4초는 첫 실행 안내를 그리지 않는다.
-- 책장의 「고친 때」는 `ProjectMeta.updatedAt`인데, 프로젝트를 열기만 해도(`markOpened`) 바뀐다.
-- 세력의 소속(국가)은 이 모듈에서 고르지 않는다(새 문서 시트는 인물만 소속을 고름). 세력을 국가 아래 2단으로 묶으려면 위키 문서에서 소속을 정해야 한다.
-- 서재 · 개요 · 분류 화면은 실기기 확인 전. 홈 · 홈 정리 · 모래시계 색 · 열기 · 돌아오기 녹음은 에뮬레이터에서 흐름 확인(폰 · 「무대 안」 · 펼친 화면은 `wm size 2208x1840` 근사). 실제 폴더블 자세 · TalkBack · 기울기는 확인 전. 창 크기가 바뀌면(펼침 · 접음) 돌아오기 녹음은 쓰지 않음.
+core:ui · core:brand(표식) · feature:home:api, 이동용 키만 feature:scenario · wiki · mindmap · settings의 api.

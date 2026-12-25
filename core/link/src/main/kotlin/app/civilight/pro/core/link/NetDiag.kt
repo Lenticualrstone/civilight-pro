@@ -7,6 +7,17 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 
 /**
+ * 지금 쓸 수 있는 인터넷이 있는지(시스템이 바깥까지 닿는다고 확인한 망). 중계에 못 붙었을 때 까닭을 가르는 데만 쓴다 —
+ * 읽지 못하면 있는 것으로 본다(없다고 잘못 말하지 않게).
+ */
+internal fun hasInternet(context: Context): Boolean = runCatching {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+    caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}.getOrDefault(true)
+
+/**
  * 진단(폴드8에서 ICE 후보 0개, 2026-12-12): 이 기기에서 Java 쪽이 보는 망을 한 줄씩.
  * - `NetworkInterface`(libcore → bionic getifaddrs): 네이티브 WebRTC의 망 찾기(netlink)와 같은 길인지 비교용.
  * - ConnectivityManager LinkProperties: 안드로이드 NetworkMonitor가 WebRTC에 넘기는 목록과 같은 출처.

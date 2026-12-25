@@ -1,219 +1,73 @@
 package app.civilight.pro.core.ui
 
-import android.graphics.BitmapFactory
-import android.util.LruCache
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Anchor
-import androidx.compose.material.icons.outlined.Castle
-import androidx.compose.material.icons.outlined.Forest
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.NightsStay
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
-import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.data.IoDispatcher
 import app.civilight.pro.core.data.ProjectStore
-import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvIcons
-import app.civilight.pro.core.designsystem.SerifFamily
-import app.civilight.pro.core.model.CategoryIcon
-import app.civilight.pro.core.model.Portrait
-import app.civilight.pro.core.model.PortraitColor
-import kotlinx.coroutines.Dispatchers
+import java.io.File
 import kotlinx.coroutines.withContext
 
-/**
- * 표지 · 프로필 그림 하나.
- * 그리는 순서: ① 사진([Portrait.image]) ② 아이콘 + 바탕색 ③ 이름 첫 글자([fallbackName], [app.civilight.pro.core.designsystem.Avatar]와 같은 모양).
- *
- * - 크기는 [size](정사각) 또는 [modifier](표지처럼 16:9)로 정한다.
- * - [selected]면 바이올렛 고리(화자 고르기 등 「선택」에만).
- * - 사진은 메인 스레드 밖에서 읽고, 작은 LRU 메모리 캐시에 둔다.
- */
-@Composable
-fun PortraitView(
-    portrait: Portrait?,
-    fallbackName: String,
-    store: ProjectStore?,
-    modifier: Modifier = Modifier,
-    size: Dp = Dp.Unspecified,
-    shape: Shape = CircleShape,
-    selected: Boolean = false,
-    border: Boolean = true,
-    contentDescription: String? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val image = rememberPortraitImage(store, portrait?.image)
-    val icon = portrait?.icon?.takeIf { image == null }
-    val (bg, fg) = if (icon != null) PortraitPalette.colors(portrait?.color) else cs.surfaceContainer to cs.onSurface
-    val ring = when {
-        selected -> BorderStroke(2.dp, Cv.colors.accent)
-        border -> BorderStroke(1.dp, Cv.colors.hairline)
-        else -> null
-    }
-    BoxWithConstraints(
-        modifier
-            .then(if (size != Dp.Unspecified) Modifier.size(size) else Modifier)
-            .clip(shape)
-            .background(bg)
-            .then(if (ring != null) Modifier.border(ring, shape) else Modifier)
-            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        val side = min(maxWidth, maxHeight)
-        when {
-            image != null -> Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            icon != null -> Icon(PortraitIcons.vector(icon), null, Modifier.size(side * 0.55f), tint = fg)
-            else -> Text(
-                fallbackName.trim().take(1).ifEmpty { "?" },
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontSize = (side.value * 0.42f).sp),
-                color = fg,
-            )
-        }
+// ── 사진 읽기 ──
+
+/** 그림을 푸는 크기의 단계(짧은 변, px). 작은 얼굴 하나에 큰 사진 하나를 통째로 풀지 않게. [PHOTO_FULL] = 줄이지 않은 것. */
+private val Steps = listOf(128, 256, 512)
+internal const val PHOTO_FULL = Int.MAX_VALUE
+
+/** 화면에 [shown]px로 보일 그림을 풀 단계: 흐려지지 않게 1.5배가 들어가는 가장 작은 것. 0이면 [PHOTO_FULL]. */
+internal fun photoStep(shown: Int): Int = if (shown <= 0) PHOTO_FULL else Steps.firstOrNull { it * 2 >= shown * 3 } ?: PHOTO_FULL
+
+/** 화면에 띄웠던 그림, 단계마다 하나씩. 파일 이름이 내용의 해시라 열쇠가 바뀌지 않는다. 메인 스레드에서만 만진다. */
+private object PhotoCache {
+    private const val MAX = 24 * 1024 * 1024
+    private val held = LinkedHashMap<String, ImageBitmap>()
+    private var bytes = 0
+
+    private fun size(b: ImageBitmap) = b.width * b.height * 4
+    /** 꺼낸 것은 맨 뒤로 옮긴다(오래 안 쓴 것부터 버린다). */
+    private fun get(key: String): ImageBitmap? = held.remove(key)?.also { held[key] = it }
+    private fun key(photo: String, step: Int) = if (step == PHOTO_FULL) photo else "$photo@$step"
+
+    /** [step]이나 그보다 큰 것. */
+    fun enough(photo: String, step: Int): ImageBitmap? = (Steps + PHOTO_FULL).firstNotNullOfOrNull { if (it >= step) get(key(photo, it)) else null }
+    /** 큰 것이 올 때까지 늘려 보일, 가진 것 가운데 가장 큰 것. */
+    fun any(photo: String): ImageBitmap? = (listOf(PHOTO_FULL) + Steps.reversed()).firstNotNullOfOrNull { get(key(photo, it)) }
+
+    fun put(photo: String, step: Int, b: ImageBitmap) {
+        val key = key(photo, step)
+        held.remove(key)?.let { bytes -= size(it) }
+        held[key] = b
+        bytes += size(b)
+        while (bytes > MAX && held.size > 1) { val old = held.keys.first(); held.remove(old)?.let { bytes -= size(it) } }
     }
 }
 
-// ─────────────────────────── 사진 읽기 · 캐시 ───────────────────────────
+/** 방금 저장한 그림을 바로 보이게 담아 둔다(파일을 다시 읽는 동안 비지 않게). */
+internal fun keepPhoto(store: ProjectStore, path: String, image: ImageBitmap) = PhotoCache.put("${store.projectId}/$path", PHOTO_FULL, image)
 
-/** 경로 → 그림. 파일 이름이 내용의 해시라 키가 바뀌지 않는다. 바이트 수로 상한(24MB). */
-private object PortraitCache {
-    val lru = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
-    }
+/** 프로젝트 안의 그림. 읽는 동안과 못 읽었을 때는 null. [shown] = 보일 크기(px, 짧은 변) — 작은 얼굴과 표지는 그만큼만 푼다. 0이면 원래 크기. */
+@Composable
+fun rememberProjectImage(store: ProjectStore?, path: String?, shown: Int = 0): ImageBitmap? =
+    if (store == null || path == null) null else rememberPhoto("${store.projectId}/$path", shown) { store.imageFile(path) }
+
+/** 저장소를 열지 않고 프로젝트 안의 그림을 보인다(목록의 표지처럼 여러 프로젝트의 것을 함께 그릴 때). 나머지는 위와 같다. */
+@Composable
+fun rememberProjectImage(projectId: String?, path: String?, shown: Int = 0): ImageBitmap? {
+    if (projectId == null || path == null) return null
+    val projects = LocalAppContainer.current.projects
+    return rememberPhoto("$projectId/$path", shown) { projects.imageFile(projectId, path) }
 }
 
-/** 프로젝트 `media/` 그림을 읽는다(캐시 공유). 위키 이미지 블록도 쓴다. */
 @Composable
-fun rememberProjectImage(store: ProjectStore?, path: String?): ImageBitmap? = rememberPortraitImage(store, path)
-
-@Composable
-private fun rememberPortraitImage(store: ProjectStore?, path: String?): ImageBitmap? {
-    if (store == null || path == null) return null
-    val key = "${store.projectId}/$path"
-    // 경로가 바뀌면(화자 전환 · 새 사진) 이전 그림을 버리고 새로 읽는다.
-    val image = remember(key) { mutableStateOf(PortraitCache.lru.get(key)) }
-    LaunchedEffect(key) {
-        if (image.value != null) return@LaunchedEffect
-        image.value = withContext(Dispatchers.IO) {
-            runCatching {
-                store.imageFile(path)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() }
-            }.getOrNull()?.also { PortraitCache.lru.put(key, it) }
-        }
+private fun rememberPhoto(photo: String, shown: Int, file: () -> File?): ImageBitmap? {
+    val step = photoStep(shown)
+    // 경로가 바뀌면 앞의 그림을 버리고 새로 읽는다. 같은 그림의 작은 것이 있으면 큰 것이 올 때까지 그것을 늘려 보인다.
+    val image = remember(photo, step) { mutableStateOf(PhotoCache.enough(photo, step) ?: PhotoCache.any(photo)) }
+    LaunchedEffect(photo, step) {
+        PhotoCache.enough(photo, step)?.let { image.value = it; return@LaunchedEffect }
+        withContext(IoDispatcher) { file()?.let { readPhoto(it, step) } }?.let { PhotoCache.put(photo, step, it); image.value = it }
     }
     return image.value
-}
-
-// ─────────────────────────── 아이콘 · 색 ───────────────────────────
-
-/** 표지 · 프로필 아이콘. 분류 아이콘([CategoryIcon.All]) + 세계관에 자주 쓰는 몇 개. */
-object PortraitIcons {
-    private val Extra: List<Pair<String, ImageVector>> = listOf(
-        "castle" to Icons.Outlined.Castle,
-        "forest" to Icons.Outlined.Forest,
-        "anchor" to Icons.Outlined.Anchor,
-        "sun" to Icons.Outlined.WbSunny,
-        "moon" to Icons.Outlined.NightsStay,
-        "flame" to Icons.Outlined.LocalFireDepartment,
-        "music" to Icons.Outlined.MusicNote,
-        "key" to Icons.Outlined.Key,
-    )
-
-    val All: List<String> = CategoryIcon.All + Extra.map { it.first }
-
-    fun vector(key: String): ImageVector = Extra.firstOrNull { it.first == key }?.second ?: CvIcons.category(key)
-
-    /** TalkBack용 이름. */
-    fun label(key: String): String = when (key) {
-        CategoryIcon.Person -> "사람"
-        CategoryIcon.Flag -> "깃발"
-        CategoryIcon.Shield -> "방패"
-        CategoryIcon.Pin -> "장소"
-        CategoryIcon.Book -> "책"
-        CategoryIcon.Generic -> "라벨"
-        "star" -> "별"
-        "event" -> "달력"
-        "pets" -> "발자국"
-        "diamond" -> "보석"
-        "castle" -> "성"
-        "forest" -> "숲"
-        "anchor" -> "닻"
-        "sun" -> "해"
-        "moon" -> "달"
-        "flame" -> "불꽃"
-        "music" -> "음표"
-        "key" -> "열쇠"
-        else -> key
-    }
-}
-
-/**
- * 아이콘 바탕색: 채도가 낮은 먹 · 옅은 톤만(「조용한 잉크」).
- * 라이트는 옅은 바탕 + 짙은 글자, 다크는 짙은 바탕 + 옅은 글자.
- * 먹(ink)은 테마의 반전 면(inverseSurface)을 쓴다.
- */
-object PortraitPalette {
-    val All: List<String> = PortraitColor.All
-
-    private class Tone(val lightBg: Long, val lightFg: Long, val darkBg: Long, val darkFg: Long)
-
-    private val tones = mapOf(
-        "violet" to Tone(0xFFE9E5F1, 0xFF4A4262, 0xFF37323F, 0xFFD8D0E8),
-        "plum" to Tone(0xFFEEE3EA, 0xFF573B4B, 0xFF3D3038, 0xFFE3D0DB),
-        "rose" to Tone(0xFFF1E4E2, 0xFF64403B, 0xFF41302E, 0xFFE8D0CC),
-        "amber" to Tone(0xFFF0E9DA, 0xFF5A4827, 0xFF3D3628, 0xFFE2D5B8),
-        "olive" to Tone(0xFFE7E9DC, 0xFF484E31, 0xFF34372B, 0xFFD3D8C0),
-        "teal" to Tone(0xFFDFE9E6, 0xFF2F4E49, 0xFF2B3836, 0xFFC5D9D4),
-        "slate" to Tone(0xFFE2E5EA, 0xFF3C4552, 0xFF30343B, 0xFFCDD3DB),
-    )
-
-    /** (바탕, 글자). 모르는 키 · null은 먹. */
-    @Composable
-    fun colors(key: String?): Pair<Color, Color> {
-        val cs = MaterialTheme.colorScheme
-        val t = tones[key] ?: return cs.inverseSurface to cs.inverseOnSurface
-        return if (Cv.colors.dark) Color(t.darkBg) to Color(t.darkFg) else Color(t.lightBg) to Color(t.lightFg)
-    }
-
-    /** TalkBack용 이름. */
-    fun label(key: String): String = when (key) {
-        "ink" -> "먹"
-        "violet" -> "보라"
-        "plum" -> "자두"
-        "rose" -> "장미"
-        "amber" -> "호박"
-        "olive" -> "올리브"
-        "teal" -> "청록"
-        "slate" -> "청회색"
-        else -> key
-    }
 }
