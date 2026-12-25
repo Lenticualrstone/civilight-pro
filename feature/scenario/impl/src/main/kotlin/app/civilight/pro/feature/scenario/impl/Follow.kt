@@ -9,6 +9,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import app.civilight.pro.core.data.ScrollMark
+import kotlin.math.abs
 
 /**
  * 목록의 자리 지키기. 키보드가 올라오거나 입력란이 늘어 목록이 낮아질 때:
@@ -25,18 +26,40 @@ internal class Follow(val list: LazyListState) {
     /** 붙잡은 블록과 입력 막대 사이(px). */
     var margin = 0
     private var height = -1
+    private var width = -1
+    private var frame: Any? = null
+    /** 창의 틀이 막 바뀜: 여백과 줄바꿈이 목록의 크기보다 먼저 바뀌어도, 맨 아래를 보고 있었으면 다 놓일 때까지 맨 아래에 둔다. */
+    private var pinned = false
 
     val atEnd: Boolean get() = !list.canScrollForward
     val last: Int get() = (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
 
-    internal fun resized(h: Int) = Snapshot.withoutReadObservation {
+    /** 화면을 짤 때마다, 놓기 전에 부른다. [now] = 창의 틀과 글자 크기. */
+    fun turning(now: Any) {
+        if (frame != null && frame != now) pinned = Snapshot.withoutReadObservation { atEnd }
+        frame = now
+    }
+    fun settled() { pinned = false }
+
+    internal fun resized(w: Int, h: Int) = Snapshot.withoutReadObservation {
         val was = height
+        val turned = width >= 0 && w != width
         height = h
+        width = w
         start?.let { s -> list.requestScrollToItem(s.index, if (s.middle) -(h * 0.3f).toInt() else s.offset); start = null; return@withoutReadObservation }
-        if (was < 0 || h >= was) return@withoutReadObservation
+        if (list.isScrollInProgress) pinned = false
+        if (was < 0 || h >= was && !turned && !pinned) return@withoutReadObservation
         val held = hold?.let(::info)
-        if (held != null) under(held, h)?.let { list.requestScrollToItem(held.index, it) }
-        else if (atEnd && list.layoutInfo.totalItemsCount > 0) list.requestScrollToItem(last)
+        // 폭이 바뀌면(접고 펴기 · 사이드 보기) 줄바꿈이 달라져 붙잡은 블록의 높이를 아직 모른다 — 놓인 뒤 [reveal]이 맞춘다.
+        if (held != null) { if (!turned) under(held, h)?.let { list.requestScrollToItem(held.index, it) } }
+        else if ((pinned || atEnd) && list.layoutInfo.totalItemsCount > 0) list.requestScrollToItem(last + 1)
+        // 줄바꿈이 달라져도 읽던 곳(화면의 42% 높이에 있던 블록)은 있던 높이에 그대로.
+        else if (turned && was > 0) reading(was)?.let { list.requestScrollToItem(it.index, -it.offset) }
+    }
+
+    private fun reading(h: Int): LazyListItemInfo? {
+        val eye = h * 0.42f - list.layoutInfo.beforeContentPadding
+        return list.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2f - eye) }
     }
 
     private fun info(key: String): LazyListItemInfo? = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
@@ -81,7 +104,7 @@ internal class Follow(val list: LazyListState) {
 }
 
 internal fun Modifier.follow(f: Follow): Modifier = layout { m, c ->
-    if (c.hasBoundedHeight) f.resized(c.maxHeight)
+    if (c.hasBoundedHeight) f.resized(c.maxWidth, c.maxHeight)
     val p = m.measure(c)
     layout(p.width, p.height) { p.place(0, 0) }
 }

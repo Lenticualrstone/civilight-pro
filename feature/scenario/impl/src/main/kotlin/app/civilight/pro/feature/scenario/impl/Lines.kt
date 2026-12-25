@@ -1,6 +1,7 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextRange
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
@@ -13,6 +14,13 @@ internal fun BlockType.label(): String = when (this) {
     BlockType.Dialogue -> "대사"
     BlockType.Direction -> "지침"
     BlockType.Scene -> "장면"
+}
+
+/** 메뉴의 「…로 전환」이 가리키는 다음 종류. 거듭 누르면 셋을 한 바퀴 돈다. */
+internal fun BlockType.next(): BlockType = when (this) {
+    BlockType.Dialogue -> BlockType.Direction
+    BlockType.Direction -> BlockType.Scene
+    BlockType.Scene -> BlockType.Dialogue
 }
 
 /** 원고의 한 줄: 블록, 얼굴과 이름을 그릴지([head]), 위의 빈칸([gap], dp). */
@@ -85,13 +93,26 @@ internal fun piecesOf(text: String): List<Piece> {
     return out
 }
 
-/** 편집을 끝낼 때 저장할 블록. 비웠거나 바뀐 것이 없으면 null — 원래 글을 지킨다. */
-internal fun edited(from: Block, text: String, speaker: String?): Block? {
+/**
+ * 쥔 편집([text] · [speaker])을 저장소의 지금 블록([now])에 얹은 것. 필드마다 [base](편집을 시작하거나 마지막으로 저장했을 때의 블록)와 견주어
+ * 내가 바꾼 것만 쓰고, 그 사이 다른 곳에서 바뀐 것은 덮지 않는다. 비웠거나 시작한 글로 돌려놓았으면 [origin](시작한 블록)의 글.
+ * 글을 양쪽에서 고쳤으면 null — 부르는 쪽이 쥔 글을 따로 살린다.
+ */
+internal fun merged(origin: Block, base: Block, now: Block, text: String, speaker: String?): Block? {
     val t = text.trim()
-    if (t.isEmpty()) return null
-    val next = from.copy(text = t, speaker = if (from.type == BlockType.Dialogue) speaker else from.speaker)
-    return next.takeIf { it != from }
+    val put = when {
+        t == base.text.trim() -> now.text
+        t.isEmpty() || t == origin.text.trim() -> if (sameText(now.text, base.text)) origin.text else now.text
+        sameText(now.text, base.text) || now.text.trim() == t -> t
+        else -> return null
+    }
+    val mine = if (t.isEmpty()) origin.speaker else speaker
+    val voiced = origin.type == BlockType.Dialogue && now.type == BlockType.Dialogue
+    return now.copy(text = put, speaker = if (voiced && mine != base.speaker && now.speaker == base.speaker) mine else now.speaker)
 }
+
+/** 앞뒤 빈칸은 바뀐 것으로 치지 않는다 — 저장할 때 어차피 걷는다. */
+internal fun sameText(a: String, b: String): Boolean = a.trim() == b.trim()
 
 /** 글로 내보낼 때의 한 장. */
 internal fun chapterText(title: String, blocks: List<Block>, titleOf: (String) -> String?): String = buildString {
@@ -105,4 +126,38 @@ internal fun chapterText(title: String, blocks: List<Block>, titleOf: (String) -
             BlockType.Scene -> append("# ").append(t)
         }
     }
+}
+
+/**
+ * 글쇠판이 바꾼 글([old] → [new])이 링크를 반만 지웠으면 통째로 지운다(기호가 드러나지 않게). 손댈 것이 없으면 null.
+ * 「~~」나 「*」는 원고에서 글이므로 보지 않는다. [picked] = 바꾸기 전에 고른 데, [cursor] = 바꾼 뒤의 커서.
+ *
+ * 글만 견주어서는 어디가 바뀌었는지 하나로 정해지지 않는다(이웃 링크도 `[[page:`로 똑같이 시작한다) →
+ * 고른 데 · 커서의 앞 · 앞뒤의 같은 글 차례로 보고, 그 가운데 링크를 가르지 않고 설명되는 것이 있으면 손대지 않는다.
+ */
+internal fun mended(old: String, picked: TextRange, new: String, cursor: Int): Pair<String, Int>? {
+    if ("[[" !in old) return null
+    val most = minOf(old.length, new.length)
+    /** 바꾼 뒤에도 그대로 남은 앞([a])과 뒤([q])의 길이. */
+    val ways = ArrayList<Pair<Int, Int>>(3)
+    fun same(a: Int, q: Int) = a >= 0 && q >= 0 && a + q <= most && new.startsWith(old.substring(0, a)) && new.endsWith(old.substring(old.length - q))
+    fun head(q: Int): Int { var a = 0; while (a < most - q && old[a] == new[a]) a++; return a }
+    if (!picked.collapsed) (picked.min to old.length - picked.max).let { (a, q) -> if (same(a, q)) ways += a to q }
+    (new.length - cursor).let { q -> if (q in 0..most && same(0, q)) ways += head(q) to q }
+    val a0 = head(0)
+    var q0 = 0
+    while (q0 < most - a0 && old[old.length - 1 - q0] == new[new.length - 1 - q0]) q0++
+    ways += a0 to q0
+
+    val links = piecesOf(old).filter { it.link != null }
+    fun cut(way: Pair<Int, Int>): List<Piece> {
+        val a = way.first; val b = old.length - way.second
+        return if (a >= b) emptyList() else links.filter { it.start < b && it.end > a && (it.start < a || it.end > b) } // 넣기만 했으면 가른 것이 없다
+    }
+    if (ways.any { cut(it).isEmpty() }) return null
+    val (a, q) = ways.first()
+    val torn = cut(a to q)
+    val from = minOf(a, torn.first().start)
+    val typed = new.substring(a, new.length - q)
+    return old.substring(0, from) + typed + old.substring(maxOf(old.length - q, torn.last().end)) to from + typed.length
 }

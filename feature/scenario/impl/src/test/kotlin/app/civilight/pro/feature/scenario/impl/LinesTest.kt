@@ -45,6 +45,9 @@ class LinesTest {
         assertNull(arranged(linesOf(blocks), listOf("1", "2", "3", "4", "5", "6", "없음")))
     }
 
+    @Test fun `전환은 셋을 한 바퀴 돈다`() =
+        assertEquals(listOf(Direction, Scene, Dialogue), listOf(Dialogue, Direction, Scene).map { it.next() })
+
     @Test fun `옮긴 차례`() {
         assertEquals(listOf("나", "다", "가"), moved(listOf("가", "나", "다"), "가", "다"))
         assertEquals(listOf("다", "가", "나"), moved(listOf("가", "나", "다"), "다", "가"))
@@ -61,14 +64,14 @@ class LinesTest {
 
     @Test fun `비워서 끝내거나 그대로면 저장하지 않는다`() {
         val b = say("1", "하늬", "처음")
-        assertNull(edited(b, "   ", "하늬"))
-        assertNull(edited(b, " 처음 ", "하늬"))
-        assertEquals("다음", edited(b, "다음\n", "하늬")?.text)
-        assertEquals("무진", edited(b, "처음", "무진")?.speaker)
+        assertEquals(b, merged(b, b, b, "   ", "무진"))
+        assertEquals(b, merged(b, b, b, " 처음 ", "하늬"))
+        assertEquals("다음", merged(b, b, b, "다음\n", "하늬")?.text)
+        assertEquals("무진", merged(b, b, b, "처음", "무진")?.speaker)
     }
 
     @Test fun `지침을 고쳐도 대사였을 때의 화자를 지우지 않는다`() =
-        assertEquals("하늬", edited(Block("1", Direction, "하늬", "처음"), "다음", null)?.speaker)
+        assertEquals("하늬", Block("1", Direction, "하늬", "처음").let { merged(it, it, it, "다음", null) }?.speaker)
 
     @Test fun `내보내는 글`() {
         val t = chapterText("1장 · 첫 번째 등", listOf(blocks[0], say("2", "a", "안녕"), Block("5", Direction, text = "멈춘다"), say("6", null, "누구?"))) { if (it == "a") "하늬" else null }

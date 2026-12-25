@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.civilight.pro.core.data.Draft
-import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
 
@@ -23,9 +22,8 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         private set
     var speaker by mutableStateOf<String?>(null)
         private set
-    /** 얼굴 셋 가운데 셋째 자리에 앉은 사람([stripOf]). */
-    var third by mutableStateOf<String?>(null)
-        private set
+    /** 얼굴 줄에 앉은 사람들([rowOf]). 그리는 쪽이 적는다 — 모드나 막대가 바뀌었다 돌아와도 차례가 그대로다. */
+    var seated: List<String> = emptyList()
     /** 고치기 전의 블록. 취소와 되돌리기는 이것으로 돌아간다. */
     var editing by mutableStateOf<Block?>(null)
         private set
@@ -38,26 +36,24 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
     private var chosen = false
 
     fun onInput(v: TextFieldValue) {
-        val fixed = if (v.text == input.text) null else WikiText.normalizeEdit(input.text, v.text)?.takeIf { "[[" in input.text }
+        val fixed = if (v.text == input.text) null else mended(input.text, input.selection, v.text, v.selection.end)
         input = if (fixed == null) v else TextFieldValue(fixed.first, TextRange(fixed.second))
     }
 
     /** 모드를 바꿔도 쓰던 글과 화자는 그대로. */
     fun turn(m: BlockType) { mode = m }
 
-    fun speak(id: String?, voices: List<String> = emptyList()) {
+    fun speak(id: String?) {
         speaker = id
         chosen = true
-        if (id != null && id !in voices.take(3)) third = id
     }
 
     /** 사람이 고르기 전에는 이 장의 화자를 따라간다. */
     fun suggest(id: String?) { if (!chosen && editing == null && id != null) speaker = id }
 
-    /** 없어진 인물이 화자로 남지 않게. */
+    /** 없어진 인물이 화자로 남지 않게. 편집하는 블록의 원래 화자는 그대로 둔다(인물을 복원하면 돌아오도록). */
     fun forget(live: (String) -> Boolean) {
-        if (speaker?.let(live) == false) { speaker = null; chosen = false }
-        if (third?.let(live) == false) third = null
+        if (speaker != editing?.speaker && speaker?.let(live) == false) { speaker = null; chosen = false }
         kept?.let { k -> if (k.speaker?.let(live) == false) kept = k.copy(speaker = null) }
     }
 
@@ -78,6 +74,15 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         input = TextFieldValue(b.text, TextRange(b.text.length))
     }
 
+    /** 편집 중인 블록이 다른 곳에서 바뀌었다: 종류와 화자를 맞추고, 고치지 않은 글이면([text]) 글도 새것으로. 커서는 되도록 그 자리. */
+    fun follow(b: Block, voice: String?, text: String?) {
+        if (editing?.id != b.id) return
+        if (editing?.type != b.type) mode = b.type
+        editing = b
+        if (b.type == BlockType.Dialogue) speaker = voice
+        if (text != null && text != input.text) input = TextFieldValue(text, TextRange(input.selection.end.coerceAtMost(text.length).let { if (it == input.text.length) text.length else it }))
+    }
+
     /** 편집을 끝내고 쓰던 새 글로 돌아간다. */
     fun end() {
         if (editing == null) return
@@ -89,10 +94,10 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
 
     fun insertAfter(id: String?) { after = id }
 
-    /** 보낸 뒤: 글만 비우고 모드와 화자는 그대로. */
-    fun sent(id: String) {
+    /** 보낸 뒤: 글을 비우고 끼울 자리를 걷는다(한 번 넣으면 끝). 모드와 화자는 그대로. */
+    fun sent() {
         input = TextFieldValue("")
-        if (after != null) after = id
+        after = null
     }
 
     /** 지워진 블록을 가리키지 않게. */

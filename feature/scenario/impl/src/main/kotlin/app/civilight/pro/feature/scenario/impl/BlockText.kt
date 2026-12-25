@@ -1,6 +1,6 @@
 package app.civilight.pro.feature.scenario.impl
 
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.AnnotatedString
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -48,8 +50,10 @@ internal class Links(pages: List<WikiPage>, val open: (String) -> Unit) {
 
 /** 블록의 글. 페이지 링크는 이름으로 보이고 누르면 사이드 보기, 없는 페이지는 점선 밑줄. */
 @Composable
-internal fun BlockText(text: String, links: Links, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    if ("[[" !in text) { Text(text, modifier, style = style, color = color); return }
+internal fun BlockText(text: String, links: Links, style: TextStyle, color: ColorProducer, modifier: Modifier = Modifier, oneLine: Boolean = false) {
+    val lines = if (oneLine) 1 else Int.MAX_VALUE
+    val cut = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip
+    if ("[[" !in text) { BasicText(text, modifier, style, overflow = cut, maxLines = lines, color = color); return }
     val c = Cv.colors
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
     val lost = remember(text, links) { ArrayList<TextRange>() }
@@ -67,7 +71,7 @@ internal fun BlockText(text: String, links: Links, style: TextStyle, color: Colo
             }
         }
     }
-    Text(
+    BasicText(
         shown,
         if (lost.isEmpty()) modifier else modifier.drawBehind {
             val l = laid ?: return@drawBehind
@@ -81,7 +85,7 @@ internal fun BlockText(text: String, links: Links, style: TextStyle, color: Colo
                 drawLine(c.sub, Offset(a, y), Offset(b, y), w, StrokeCap.Round, dots)
             }
         },
-        style = style, color = color, onTextLayout = { laid = it },
+        style = style, onTextLayout = { laid = it }, overflow = cut, maxLines = lines, color = color,
     )
 }
 

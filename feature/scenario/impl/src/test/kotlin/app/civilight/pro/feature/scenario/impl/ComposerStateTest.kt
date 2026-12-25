@@ -49,12 +49,21 @@ class ComposerStateTest {
         s.suggest("하늬"); assertEquals("하늬", s.speaker)
     }
 
-    @Test fun `보낸 뒤에는 글만 비고 끼울 자리는 보낸 블록 아래로 옮겨 간다`() {
+    @Test fun `보관한 인물의 대사를 편집해도 원래 화자가 남는다`() {
+        val s = ComposerState().apply { speak("무진") }
+        s.begin(a)
+        s.forget { it != "하늬" }
+        assertEquals("하늬", s.speaker)
+        s.speak("무진"); s.forget { it == "하늬" }
+        assertNull(s.speaker) // 편집하다 새로 고른 화자는 없어지면 비운다
+        s.end(); s.speak("하늬"); s.forget { it != "하늬" }
+        assertNull(s.speaker) // 새 대사에는 없는 인물이 남지 않는다
+    }
+
+    @Test fun `보낸 뒤에는 글이 비고 끼울 자리가 걷힌다`() {
         val s = ComposerState().apply { speak("하늬"); type("말"); insertAfter("a") }
-        s.sent("c")
-        assertEquals(listOf("", Dialogue, "하늬", "c"), listOf(s.input.text, s.mode, s.speaker, s.after))
-        s.insertAfter(null); s.sent("d")
-        assertNull(s.after)
+        s.sent()
+        assertEquals(listOf("", Dialogue, "하늬", null), listOf(s.input.text, s.mode, s.speaker, s.after))
     }
 
     @Test fun `링크는 커서 자리에 들어가고 반만 지우면 통째로 지워진다`() {
@@ -97,5 +106,38 @@ class ComposerStateTest {
         val t = ComposerState().apply { restore(s.draft(), s.keptDraft()) { null } }
         assertNull(t.editing)
         assertEquals("고치던 대사", t.input.text)
+    }
+
+    private fun ComposerState.pick(a: Int, b: Int) = onInput(input.copy(selection = TextRange(a, b)))
+    private fun ComposerState.put(t: String, at: Int) = onInput(TextFieldValue(t, TextRange(at)))
+    private val one = "[[page:pg_a]]"
+    private val two = "[[page:pg_b]]"
+
+    @Test fun `링크가 있는 글에 링크를 붙이거나 갈아 끼워도 둘 다 산다`() {
+        val s = ComposerState().apply { type("${one}와 ") }
+        s.type("${one}와 $two"); assertEquals("${one}와 $two", s.input.text)
+        s.pick(0, one.length); s.put("[[page:zz_c]]와 $two", 13)
+        assertEquals("[[page:zz_c]]와 $two", s.input.text)
+    }
+
+    @Test fun `나란한 링크 가운데 하나만 지우면 이웃은 남는다`() {
+        val s = ComposerState().apply { type(one + two) }
+        s.pick(0, one.length); s.put(two, 0); assertEquals(two, s.input.text)
+        s.type(one + two); s.pick(one.length, one.length); s.put(two, 0); assertEquals(two, s.input.text) // 한꺼번에 지우는 글쇠
+        s.type(one + two); s.pick(one.length, one.length); s.put(one.dropLast(1) + two, one.length - 1); assertEquals(two, s.input.text)
+        assertEquals(0, s.input.selection.start)
+        s.type(one + two); s.put(one + two.dropLast(1), (one + two).length - 1); assertEquals(one, s.input.text)
+    }
+
+    @Test fun `원고에서 물결과 별표는 글이라 하나씩 지워진다`() {
+        val s = ComposerState().apply { type("안녕~~ 반가워~~ $one *쉿*") }
+        s.put("안녕~ 반가워~~ $one *쉿*", 3); assertEquals("안녕~ 반가워~~ $one *쉿*", s.input.text)
+        s.put("안녕~ 반가워~~ $one 쉿*", s.input.text.length - 2); assertEquals("안녕~ 반가워~~ $one 쉿*", s.input.text)
+    }
+
+    @Test fun `링크 이름의 가운데를 골라 덮어 쓰면 그 링크만 갈린다`() {
+        val s = ComposerState().apply { type("가 $one 나") }
+        s.pick(1, 6); s.put("가라" + "가 $one 나".drop(6), 2)
+        assertEquals("가라 나", s.input.text); assertEquals(2, s.input.selection.start)
     }
 }
