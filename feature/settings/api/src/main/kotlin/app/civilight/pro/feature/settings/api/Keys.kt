@@ -3,18 +3,38 @@ package app.civilight.pro.feature.settings.api
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-/** 설정: 밝기 · 테마 · 앱 아이콘 · 정보. */
+/** 설정. 속 화면(글꼴 · 테마 …)은 이 화면 안에서 바뀐다. 아래 열쇠들은 다른 화면에서 바로 올 때 쓴다. */
 @Serializable
 data object SettingsKey : NavKey
 
-/** 설정 › 앱 아이콘 (8개 격자). */
+/** 설정 › 앱 아이콘 (아홉). */
 @Serializable
 data object AppIconKey : NavKey
 
-/** 설정 › 용어 · 말투 (시안 18). */
+/** 설정 › 용어. */
 @Serializable
 data object TermsKey : NavKey
 
-/** 설정 › 화면 효과 (탐정 시안 7–9판): 뒤 배경 처리 · 연결 줄 두께 · 큰 연출 · 연출 품질 · 기울기 · 홈 배치 · 홈 보기. */
+/** 옛 「화면 효과」. 새 설정에는 없고, 저장된 자리를 읽기 위해서만 남긴다. */
 @Serializable
 data object EffectsKey : NavKey
+
+/** 설정 › 테마: 밝기 · 테마 · 배경 빛 · 테마 가져오기. */
+@Serializable
+data object ThemeKey : NavKey
+
+/** 설정 › 글꼴. */
+@Serializable
+data object FontKey : NavKey
+
+/** 설정 › 웹 연결(속은 [app.civilight.pro.core.ui] `LinkDoor.Settings`). */
+@Serializable
+data object LinkSettingsKey : NavKey
+
+/** 설정 › 정보. */
+@Serializable
+data object AboutKey : NavKey
+
+/** 설정 › 정보 › 오픈소스 라이선스. */
+@Serializable
+data object LicenseKey : NavKey

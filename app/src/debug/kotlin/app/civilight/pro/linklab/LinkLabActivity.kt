@@ -151,7 +151,7 @@ private fun StatusCard(s: LinkStatus) {
             "파일",
             "서재 " + (s.sentFiles?.let { "${it}개 보냄" } ?: "아직") + " · 저장 ${s.saved} · 거절 ${s.refused}",
         )
-        s.message?.let { Text(it, fontSize = 14.sp, color = Color(0xFFE6B566)) }
+        s.fail?.let { Text("까닭: $it", fontSize = 14.sp, color = Color(0xFFE6B566)) }
     }
 }
 

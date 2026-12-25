@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11까지의 백업. 쓰던 글 · 보던 자리와 임시 자리는 뺀다. -->
+<full-backup-content>
+    <exclude domain="file" path="session.json" />
+    <exclude domain="file" path="staging/" />
+</full-backup-content>

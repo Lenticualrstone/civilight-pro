@@ -27,26 +27,6 @@ internal fun defaultInfobox(page: WikiPage, pagesById: Map<String, WikiPage>): L
     return labels.map { InfoField(it, "") }
 }
 
-/** 찾기 대상 본문: 한 줄 설명 · 태그 · 인포박스 값 · 섹션 제목과 본문 · 각주. */
-internal fun WikiPage.searchBody(): String = buildString {
-    append(subtitle).append('\n')
-    tags.forEach { append(it).append('\n') }
-    infobox.forEach { append(it.label).append(' ').append(it.value).append('\n') }
-    blocks.forEach { b ->
-        b.title?.let { append(it).append('\n') }
-        append(WikiText.plain(b.text)).append('\n')
-        b.source?.let { append(it).append('\n') }
-    }
-    footnotes.forEach { append(it.body).append('\n') }
-}
-
-/** 제목 · 한 줄 설명 · 본문으로 거른다. 빈 찾기어는 모두 통과. */
-internal fun WikiPage.matches(query: String): Boolean {
-    val q = query.trim()
-    if (q.isEmpty()) return true
-    return title.contains(q, ignoreCase = true) || searchBody().contains(q, ignoreCase = true)
-}
-
 /** 이 문서를 가리키는 다른 문서의 관계(역방향). 보관한 문서도 보인다(눌러서 열 수 있다). */
 internal data class IncomingRelation(val from: WikiPage, val label: String)
 

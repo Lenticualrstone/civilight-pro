@@ -83,6 +83,7 @@ import app.civilight.pro.core.ui.eunNeun
 import app.civilight.pro.core.ui.iGa
 import app.civilight.pro.core.ui.ro
 import app.civilight.pro.core.ui.LocalHiddenSession
+import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.LocalProjectChrome
 import app.civilight.pro.core.ui.authenticateDevice
 import kotlinx.coroutines.launch
@@ -110,7 +111,7 @@ internal fun ProjectRow(meta: ProjectMeta, onOpen: () -> Unit, trailing: @Compos
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        FramedCover(meta, Modifier.size(48.dp, 64.dp))
+        app.civilight.pro.core.ui.ProjectFace(meta, size = 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 meta.title,
@@ -121,60 +122,13 @@ internal fun ProjectRow(meta: ProjectMeta, onOpen: () -> Unit, trailing: @Compos
                 meta.logline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            MetaText(formatWhen(meta.updatedAt))
+            Text(formatWhen(meta.updatedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing()
     }
     HorizontalDivider(color = Cv.colors.hairline)
 }
 
-// ─────────────────────────── 즐겨찾기한 프로젝트 ───────────────────────────
-@Composable
-internal fun FavoritesContent() {
-    val app = LocalAppContainer.current
-    val copy = LocalAppCopy.current
-    val nav = LocalNavigator.current
-    val scope = rememberCoroutineScope()
-    val all by app.projects.projects.collectAsState()
-    val settings by app.settings.settings.collectAsState()
-    // 차례는 홈 순서(홈 정리)와 같다.
-    val list = homeProjects(all, settings)
-    val snackbar = remember { SnackbarHostState() }
-
-    Scaffold(
-        topBar = { CvTopBar(title = copy.favorites, subtitle = if (list.isNotEmpty()) "${copy.favorites}한 ${copy.project} ${list.size}" else null, navigation = panelButton()) },
-        snackbarHost = { CvSnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
-        contentWindowInsets = WindowInsets(0),
-    ) { inner ->
-        Box(Modifier.padding(inner).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            if (list.isEmpty()) {
-                val add = "「${copy.favoriteAdd}」".eulReul()
-                EmptyState(
-                    copy.say("${copy.favorites}한 ${copy.project.iGa()} 없어요", "${copy.favorites}한 ${copy.project.iGa()} 없군."),
-                    copy.say(
-                        "서재에서 표지 아래 ⋮ › $add 누르면 여기에 모여요. 서재 책장에서도 맨 앞에 놓여요.",
-                        "서재에서 표지 아래 ⋮ › $add 누르면 여기에 모인다. 서재 책장에서도 맨 앞에 놓인다.",
-                    ),
-                )
-                return@Box
-            }
-            LazyColumn(
-                Modifier.fillMaxSize().widthIn(max = 720.dp).align(Alignment.TopCenter),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
-            ) {
-                items(list, key = { it.id }) { meta ->
-                    ProjectRow(meta, onOpen = { openProject(app, nav, meta.id) }) {
-                        IconButton(onClick = { scope.launch { if (!app.projects.setFavorite(meta.id, false)) snackbar.showSnackbar(copy.readOnlyFavorite()) } }) {
-                            Icon(Icons.Filled.Star, contentDescription = copy.favoriteRemove, tint = Cv.colors.mark)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ─────────────────────────── 가린 항목 ───────────────────────────
 /**
  * 들어오면 기기 인증 창이 저절로 뜬다. 풀리면 가린 프로젝트 목록(⋮ › 열기 · 가리기 풀기 · 지우기).
  * 5분 동안 쓰지 않으면 다시 잠긴다(앱 껍데기가 지켜본다). 위 막대 자물쇠로 바로 잠근다.
@@ -184,6 +138,7 @@ internal fun FavoritesContent() {
 internal fun HiddenContent() {
     val app = LocalAppContainer.current
     val copy = LocalAppCopy.current
+    val shell = LocalShell.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val session = LocalHiddenSession.current
@@ -326,12 +281,12 @@ internal fun HiddenContent() {
                 ) {
                     items(list, key = { it.id }) { meta ->
                         var menu by remember { mutableStateOf(false) }
-                        ProjectRow(meta, onOpen = { session.touch(); openProject(app, nav, meta.id) }) {
+                        ProjectRow(meta, onOpen = { session.touch(); shell.openProject(meta.id) }) {
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "「${meta.title}」 메뉴") }
                                 CvDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text("열기") }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
-                                        onClick = { menu = false; openProject(app, nav, meta.id) })
+                                        onClick = { menu = false; shell.openProject(meta.id) })
                                     DropdownMenuItem(text = { Text(copy.unhide) }, leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
                                         onClick = { menu = false; unhiding = meta })
                                     HorizontalDivider()
@@ -401,7 +356,7 @@ internal fun HiddenContent() {
 @Composable
 internal fun ProjectChip(meta: ProjectMeta) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        FramedCover(meta, Modifier.size(36.dp, 48.dp))
+        app.civilight.pro.core.ui.ProjectFace(meta)
         Text(meta.title, style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = FontWeight.Bold))
     }
 }

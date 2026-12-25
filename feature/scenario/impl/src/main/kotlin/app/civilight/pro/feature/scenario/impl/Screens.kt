@@ -4,8 +4,8 @@ import androidx.compose.runtime.Composable
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
 
-/** 원고: 장 목록(제목 · 블록 수 · 마지막 줄), + = 새 장. */
+/** 장 목록과 순서 변경. */
 @Composable fun ManuscriptScreen(key: ManuscriptKey) = ManuscriptContent(key)
 
-/** 채팅형 에디터(장 하나). [ChapterKey.focusBlockId]가 있으면 그 블록으로 스크롤하고 한 번 표시. */
+/** 한 장을 쓰는 화면. [ChapterKey.focusBlockId]가 있으면 그 블록을 가운데쯤에 놓고 잠깐 표시한다. */
 @Composable fun ChapterScreen(key: ChapterKey) = ChapterContent(key)

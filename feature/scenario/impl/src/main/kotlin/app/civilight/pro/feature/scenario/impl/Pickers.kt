@@ -1,212 +1,152 @@
 package app.civilight.pro.feature.scenario.impl
 
-import app.civilight.pro.core.ui.CvAlertDialog
-import app.civilight.pro.core.ui.CvModalBottomSheet
-import app.civilight.pro.core.ui.CvDropdownMenu
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvIcons
-import app.civilight.pro.core.designsystem.ListRow
-import app.civilight.pro.core.designsystem.SearchField
-import app.civilight.pro.core.designsystem.SectionLabel
-import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.designsystem.CvField
+import app.civilight.pro.core.designsystem.CvMenuPanel
+import app.civilight.pro.core.designsystem.CvRow
+import app.civilight.pro.core.designsystem.CvSearch
+import app.civilight.pro.core.designsystem.CvSheet
+import app.civilight.pro.core.designsystem.EdgeAlign
+import app.civilight.pro.core.designsystem.Face
+import app.civilight.pro.core.designsystem.Ic
+import app.civilight.pro.core.designsystem.LabeledField
+import app.civilight.pro.core.designsystem.MenuPlace
+import app.civilight.pro.core.designsystem.PrimaryButton
+import app.civilight.pro.core.designsystem.QuietButton
+import app.civilight.pro.core.designsystem.RowCheck
+import app.civilight.pro.core.designsystem.RowIcon
+import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.WikiPage
-import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.PageFace
+import app.civilight.pro.core.ui.PageMark
+import app.civilight.pro.core.ui.Tones
+import app.civilight.pro.core.ui.chapterLabel
+import app.civilight.pro.core.ui.chapterName
+import app.civilight.pro.core.ui.koreanCollator
 
-/**
- * 화자 고르기(프로필 자리에서 열리는 작은 메뉴).
- * 이 장에서 최근 쓴 화자 → 나머지 인물 → 「이름 없음」 · 「새 인물…」.
- */
+/** 메뉴의 한 줄(앞자리에 무엇이든). 고른 줄은 열 때 보이는 데까지 넘겨 준다. */
 @Composable
-internal fun SpeakerMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    recent: List<WikiPage>,
-    others: List<WikiPage>,
-    current: String?,
-    onPick: (String?) -> Unit,
-    onNew: () -> Unit,
-) {
-    CvDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.heightIn(max = 420.dp),
-        shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surface,
+internal fun PanelRow(text: String, onClick: () -> Unit, on: Boolean? = null, tall: Boolean = false, lead: @Composable () -> Unit) {
+    val here = remember { BringIntoViewRequester() }
+    if (on == true) LaunchedEffect(Unit) { here.bringIntoView() }
+    Row(
+        Modifier.fillMaxWidth().bringIntoViewRequester(here).tap(RoundedCornerShape(0.dp), onClick).semantics { if (on != null) selected = on }
+            .heightIn(min = if (tall) 56.dp else 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        @Composable
-        fun person(p: WikiPage) = DropdownMenuItem(
-            text = { Text(p.title, maxLines = 1) },
-            leadingIcon = { SpeakerAvatar(p.id, p.title, size = 32.dp, selected = p.id == current) },
-            trailingIcon = if (p.id == current) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = Cv.colors.accent) }) else null,
-            onClick = { onPick(p.id) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        )
-        if (recent.isNotEmpty()) {
-            MenuLabel("이 장의 화자 · 최근 쓴 순")
-            recent.forEach { person(it) }
-        }
-        if (others.isNotEmpty()) {
-            if (recent.isNotEmpty()) HorizontalDivider(color = Cv.colors.hairline)
-            MenuLabel("인물")
-            others.forEach { person(it) }
-        }
-        HorizontalDivider(color = Cv.colors.hairline)
-        DropdownMenuItem(
-            text = { Text(NoName) },
-            leadingIcon = { Icon(Icons.Outlined.PersonOff, null) },
-            trailingIcon = if (current == null) ({ Icon(Icons.Outlined.Check, "지금 화자", tint = Cv.colors.accent) }) else null,
-            onClick = { onPick(null) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        )
-        DropdownMenuItem(
-            text = { Text("새 인물…") },
-            leadingIcon = { Icon(Icons.Outlined.PersonAdd, null) },
-            onClick = onNew,
-            modifier = Modifier.heightIn(min = 48.dp),
-        )
+        lead()
+        Text(text, Modifier.weight(1f), style = if (on == true) Cv.type.strong else Cv.type.plain, color = Cv.colors.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (on != null) RowCheck(on)
     }
 }
 
+/** 위 막대의 장 제목 아래: 다른 장으로, 새 장, 순서 변경. */
 @Composable
-private fun MenuLabel(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
-}
+internal fun ChapterMenu(open: Boolean, onDismiss: () -> Unit, chapters: List<Chapter>, now: String, edit: Boolean, onOpen: (Chapter) -> Unit, onNew: () -> Unit, onOrder: () -> Unit) =
+    CvMenuPanel(open, onDismiss, title = "장 목록", width = 280.dp) { close ->
+        chapters.forEachIndexed { i, x -> PanelRow(chapterLabel(i, x.title), { close(); if (x.id != now) onOpen(x) }, on = x.id == now) { RowIcon(Ic.Pen) } }
+        if (edit) {
+            PanelRow("새 장", { close(); onNew() }) { RowIcon(Ic.Plus) }
+            if (chapters.size > 1) PanelRow("순서 변경", { close(); onOrder() }) { RowIcon(Ic.Swap) }
+        }
+    }
 
-/** 이름 한 칸 대화상자(장 제목 바꾸기 · 새 인물). */
+/** 쓴 대사의 화자 바꾸기: 이 장의 화자들과 「다른 인물」. 블록을 덮지 않는다. */
 @Composable
-internal fun NameDialog(
-    title: String,
-    initial: String,
-    confirmLabel: String,
-    label: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val ok = value.text.isNotBlank()
-    CvAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                colors = accentFieldColors(),
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(label) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (ok) onConfirm(value.text.trim()) }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(value.text.trim()) }, enabled = ok) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
-        containerColor = MaterialTheme.colorScheme.surface,
-    )
-}
+internal fun VoiceMenu(open: Boolean, onDismiss: () -> Unit, voices: List<String>, now: String?, cast: Cast, onPick: (String) -> Unit, onOther: () -> Unit) =
+    CvMenuPanel(open, onDismiss, MenuPlace.Block, "화자 변경") { close ->
+        for (id in voices) PanelRow(cast.name(id), { close(); onPick(id) }, on = id == now, tall = true) { SpeakerFace(cast.of(id, 32.dp), 32.dp) }
+        PanelRow("다른 인물", { close(); onOther() }, tall = true) { Face("", Cv.colors.plain, size = 32.dp) }
+    }
 
-/**
- * 문서 연결: 프로젝트의 위키 문서와 장을 골라 입력란 커서 자리에 `[[문서 이름]]`을 넣는다.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** 전체 화자 목록: 이 장의 화자 먼저, 나머지 인물은 이름 차례. */
 @Composable
-internal fun DocumentPickerSheet(
-    pages: List<WikiPage>,
-    chapters: List<Chapter>,
-    categories: List<Category>,
-    currentChapterId: String,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
-) {
-    val copy = LocalAppCopy.current
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    var query by remember { mutableStateOf("") }
-    val catNames = remember(categories) { categories.associate { it.id to it.name } }
-    val catIcons = remember(categories) { categories.associate { it.id to it.icon } }
-    val q = query.trim()
-    val livePages = remember(pages, q) { pages.filter { !it.archived && (q.isEmpty() || it.title.contains(q, true)) }.sortedBy { it.title } }
-    val liveChapters = remember(chapters, q) { chapters.filter { !it.archived && it.id != currentChapterId && (q.isEmpty() || it.title.contains(q, true)) } }
-    CvModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheet,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(Modifier.navigationBarsPadding()) {
-            Text("문서 연결", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
-            Text(
-                copy.say("선택한 문서 이름이 [[이름]]으로 들어가요. 블록에서 누르면 그 문서가 열려요.", "선택한 문서 이름이 [[이름]]으로 들어간다. 블록에서 누르면 그 문서가 열린다."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-            SearchField(query, { query = it }, "문서 이름 검색", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                if (livePages.isEmpty() && liveChapters.isEmpty()) item {
-                    Text(
-                        if (q.isEmpty()) copy.say("아직 연결할 문서가 없어요. ${copy.wiki} 문서나 다른 장을 만들면 여기에 나와요.", "아직 이어 줄 문서가 없군. ${copy.wiki} 문서나 다른 장을 만들면 여기에 나타난다.")
-                        else copy.say("「$q」에 맞는 문서가 없어요.", "「$q」에 걸리는 문서가 없군."),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp),
-                    )
-                }
-                if (livePages.isNotEmpty()) item(key = "h-pages") { SectionLabel(copy.wiki) }
-                items(livePages, key = { "p-" + it.id }) { p ->
-                    ListRow(
-                        title = p.title,
-                        supporting = listOfNotNull(catNames[p.kind], p.subtitle.takeIf { it.isNotBlank() }).joinToString(" · "),
-                        icon = CvIcons.category(catIcons[p.kind] ?: ""),
-                        onClick = { onPick(p.title) },
-                    )
-                }
-                if (liveChapters.isNotEmpty()) item(key = "h-chapters") { SectionLabel(copy.manuscript) }
-                items(liveChapters, key = { "c-" + it.id }) { c ->
-                    ListRow(
-                        title = c.title,
-                        supporting = "장 · 블록 ${c.order.size}",
-                        icon = CvIcons.category("book"),
-                        onClick = { onPick(c.title) },
-                    )
-                }
+internal fun SpeakerSheet(
+    open: Boolean, onDismiss: () -> Unit, store: ProjectStore, tones: Tones, voices: List<WikiPage>, people: List<WikiPage>, now: String?,
+    onPick: (WikiPage) -> Unit, onNew: (name: String) -> Unit,
+) = CvSheet(open, onDismiss, "화자", scroll = false) {
+    var find by remember { mutableStateOf("") }
+    val others = remember(voices, people) { val v = voices.map { it.id }.toSet(); val by = koreanCollator(); people.filter { it.id !in v }.sortedWith { a, b -> by.compare(a.title, b.title) } }
+    val q = find.trim()
+    val mine = if (q.isEmpty()) voices else voices.filter { it.title.contains(q, true) }
+    val rest = if (q.isEmpty()) others else others.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) }
+    if (voices.size + people.size > 0) CvSearch(find, { find = it }, "이름으로 검색")
+    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        fun group(title: String, list: List<WikiPage>) {
+            if (list.isEmpty()) return
+            item("~$title") { Text(title, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }, style = Cv.type.caption, color = Cv.colors.sub) }
+            items(list, { it.id }) { p ->
+                CvRow(p.title.ifBlank { "이름 없음" }, onClick = { onPick(p) }, lead = { PageFace(p, store, tones, size = 40.dp, ring = p.id == now) }, desc = p.subtitle.ifBlank { null }, end = { RowCheck(p.id == now) }, selected = false, minHeight = 64.dp)
             }
         }
+        group("이 장의 화자", mine)
+        group(if (voices.isEmpty()) "인물" else "다른 인물", rest)
+        if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) item("~없음") { Text("「$q」 없음", Modifier.padding(vertical = 20.dp), style = Cv.type.note, color = Cv.colors.sub) }
+        item("~새 인물") { QuietButton(if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) "「$q」 새 인물로 추가" else "새 인물", { onNew(if (mine.isEmpty() && rest.isEmpty()) q else "") }, icon = Ic.Plus, edge = EdgeAlign.Start) }
+    }
+}
+
+/** 페이지 고르기: 지침의 링크, 넓은 화면의 사이드 보기. */
+@Composable
+internal fun PageSheet(open: Boolean, onDismiss: () -> Unit, title: String, store: ProjectStore, tones: Tones, pages: List<WikiPage>, onPick: (WikiPage) -> Unit) = CvSheet(open, onDismiss, title, scroll = false) {
+    var find by remember { mutableStateOf("") }
+    val all = remember(pages) { val by = koreanCollator(); pages.filter { !it.archived && it.title.isNotBlank() }.sortedWith { a, b -> by.compare(a.title, b.title) } }
+    val q = find.trim()
+    val shown = if (q.isEmpty()) all else all.filter { it.title.contains(q, true) }
+    CvSearch(find, { find = it }, "페이지 이름으로 검색")
+    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+        if (shown.isEmpty()) item { Text(if (all.isEmpty()) "아직 페이지 없음" else "「$q」 없음", Modifier.padding(vertical = 20.dp), style = Cv.type.note, color = Cv.colors.sub) }
+        items(shown, { it.id }) { p -> CvRow(p.title, onClick = { onPick(p) }, lead = { PageMark(p, store, tones) }, desc = p.subtitle.ifBlank { null }) }
+    }
+}
+
+/** 장 이름 변경. 번호는 순서에서 나오므로 이름만 고친다. */
+@Composable
+internal fun RenameSheet(chapter: Chapter?, onDismiss: () -> Unit, onSave: (Chapter, String) -> Unit) {
+    var kept by remember { mutableStateOf(chapter) }
+    if (chapter != null) kept = chapter
+    var text by remember(chapter?.id) { mutableStateOf(chapter?.let { chapterName(it.title) }.orEmpty()) }
+    fun save() { kept?.let { onSave(it, text.trim()) }; onDismiss() }
+    CvSheet(chapter != null, onDismiss, "장 이름 변경", footer = { PrimaryButton("저장", ::save, Modifier.fillMaxWidth()) }) { RenameField(text, { text = it }, ::save) }
+}
+
+@Composable
+private fun ColumnScope.RenameField(text: String, onText: (String) -> Unit, onDone: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LabeledField("이름") {
+        CvField(text, onText, "장 이름", Modifier.focusRequester(focus), placeholder = "비우면 번호만", options = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { onDone() }))
     }
 }

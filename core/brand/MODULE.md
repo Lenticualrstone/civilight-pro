@@ -1,69 +1,44 @@
-# core:brand — 앱 아이콘 · 시작 장면
+# core:brand — 책 표식 · 앱 아이콘 · 시작 장면
 
-패키지 `app.civilight.pro.core.brand`. 범위: 「설정 › 테마 › 앱 아이콘」의 후보 8개와, 고른 아이콘을 따라가는 시작 장면 「먹 한 방울」.
+패키지 `app.civilight.pro.core.brand`. 시안: `design/simple-system` 12 앱 아이콘, 15 움직임(스플래시).
 
-## 공개 API (`AppIcons.kt`)
+## 공개 API
 
 | 이름 | 하는 일 |
 | --- | --- |
-| `AppIcon(id, label, aliasSuffix)` | 아이콘 하나. `label` = 한국어 이름, `aliasSuffix` = 매니페스트 별칭 `.Icon_<aliasSuffix>` |
-| `AppIcons.DEFAULT_ID` | `"nib-flame-mono"` (기본 아이콘 「한 색 펜촉 불꽃」) |
-| `AppIcons.All` | 8개, 시안 추린 후보(SHORTLIST) 순서 = 설정 격자 순서 |
-| `AppIcons.byId(id)` | 없는 id면 기본 아이콘 |
-| `AppIcons.aliasName(icon)` | `app.civilight.pro.Icon_<접미어>` — `PackageManager.setComponentEnabledSetting`에 쓴다 |
-| `AppIconImage(id, modifier)` | 설정 격자용 그림. 바탕색 + 런처 전경 벡터, 원 마스크. 장식용(읽기 이름은 부르는 쪽이 붙임). 크기를 안 주면 48dp |
-| `InkDropSplash(iconId, onFinished, modifier)` | 시작 장면. 1.6초 + 퇴장 0.25초 뒤 `onFinished` 한 번 |
+| `BookMark(modifier)` | 덮인 책 표식(홈 · 정보). 시작 장면이 이 자리로 날아와 앉는 동안에는 자리를 비운다 |
+| `BookSplash(onDone, modifier)` | 시작 장면 0.6초. 누르면 바로 끝나고, 동작 줄이기면 그리지 않는다 |
+| `AppIcon` · `AppIcons` | 아이콘 아홉의 id · 이름 · 별칭 이름. `DEFAULT_ID = "book"` |
+| `AppIconImage(id, modifier)` | 홈 화면에 놓일 아이콘 그대로(실제 자원). 안드로이드 전용 |
+| `AppIconSwitch.match / turn` | 별칭과 설정 맞추기 · 바꾸기. 안드로이드 전용 |
 
-## 아이콘 8개
+## 책 (`Book.kt`, `BookSplash.kt`)
 
-| id | 이름 | 별칭 | 바탕 |
-| --- | --- | --- | --- |
-| `nib-flame-mono` | 한 색 펜촉 불꽃 (기본) | `.Icon_NibFlameMono` | 옅은 라일락 |
-| `nib` | 불꽃 펜촉 | `.Icon_Nib` | 밤 먹색 |
-| `nib-flame` | 펜촉 불꽃 | `.Icon_NibFlame` | 흰 종이 |
-| `book` | 책에서 오르는 불 | `.Icon_Book` | 흰 종이 |
-| `flame2` | 두 색 불꽃 | `.Icon_Flame2` | 옅은 라일락 |
-| `flame-ink` | 검정 배경 한 색 불꽃 | `.Icon_FlameInk` | 먹색 |
-| `nib-ink` | 검정 배경 불꽃 펜촉 | `.Icon_NibInk` | 먹색 |
-| `book-ink` | 검정 배경 책 불꽃 | `.Icon_BookInk` | 먹색 |
+- 그림은 경로 하나와 자세(`BookPose`: 기댐 · 표지 들림 · 빛)로 그린다. 아이콘 자원과 같은 경로이고, 자원은 `tools/gen_book.py`가 만든다(손으로 고치지 않는다).
+- 이어지는 차례: 시스템 스플래시(`drawable/splash_book`, 덮인 책) → 기대며 열림 → 빛이 번짐 → 화면의 책 표식 자리(`BookSeat`)로 옮겨 앉음. 표식이 없는 화면이면 그 자리에서 옅어진다.
+- 시스템 스플래시는 가운데 지름 2/3만 보인다. 덮인 책은 그 안에 들도록 조금 왼쪽 위로 옮겨 그린다(두 그림이 같은 셈을 쓴다).
 
-리소스(`src/main/res`, 앱에 합쳐짐). `<r>` = `ic_` + id의 `-`를 `_`로:
-- `mipmap-anydpi/<r>.xml` — 적응형 아이콘(바탕 · 전경 · 단색)
-- `drawable/<r>_fg.xml` — 전경 벡터(108×108, 시안 SVG 경로 그대로, 원 · 사각은 호 · 선으로 바꿈, 안전 영역 지름 66dp 안)
-- `drawable/<r>_mono.xml` — 단색(테마 아이콘) 층. 바탕색으로 칠하던 빈자리는 `evenOdd`로 실제로 뚫었다(단색 층은 알파만 쓰므로)
-- `values/brand_icon_colors.xml` — `<r>_bg` 바탕색
+## 앱 아이콘 (`AppIcons.kt`, `AppIconsAndroid.kt`)
 
-주의: `mipmap/ic_nib_flame_mono`(기본 아이콘)와 `drawable/ic_nib_flame_mono`(「펜촉 불꽃」의 단색 층)는 이름이 같지만 종류가 다르다.
+| id | 이름 | 별칭 |
+| --- | --- | --- |
+| `book` | 열리는 책 (기본) | `.Icon_NibFlameMono` |
+| `nib-flame-mono` | 한 색 펜촉 불꽃 | `.Icon_NibFlameMonoOld` |
+| `nib` | 불꽃 펜촉 | `.Icon_Nib` |
+| `nib-flame` | 펜촉 불꽃 | `.Icon_NibFlame` |
+| `book-flame` | 책에서 오르는 불 | `.Icon_Book` |
+| `flame2` | 두 색 불꽃 | `.Icon_Flame2` |
+| `flame-ink` | 검정 배경 한 색 불꽃 | `.Icon_FlameInk` |
+| `nib-ink` | 검정 배경 불꽃 펜촉 | `.Icon_NibInk` |
+| `book-ink` | 검정 배경 책 불꽃 | `.Icon_BookInk` |
 
-매니페스트(`app/src/main/AndroidManifest.xml`): 아이콘마다 `activity-alias` 하나, 기본만 `enabled="true"`. `<application android:icon>`도 기본 아이콘.
+- **별칭의 이름과 기본값은 바꾸지 않는다.** 홈 화면의 바로 가기는 별칭을 가리킨다. 새 책을 새 별칭에 넣고 기본을 옮기면, 업데이트한 사람의 바로 가기가 사라지거나 앱이 두 개로 보인다. 그래서 처음부터 켜져 있던 `.Icon_NibFlameMono`의 그림만 책으로 바꾸고, 옛 그림에 새 별칭을 주었다.
+- 옛 설정의 `book`은 「책에서 오르는 불」이었다. 켜진 별칭을 믿으므로(`matchAliases`) 업데이트 뒤 첫 실행에서 `book-flame`으로 바로잡힌다.
+- 바꾸기: Android 13부터는 한 번에, 그 전에는 새것을 켠 다음 옛것을 끈다. 하나도 안 켜진 순간을 만들지 않는다.
+- 새 아이콘 = 자원(`mipmap-anydpi` · `drawable/…_fg` · `…_mono` · `values/…_bg`) + `AppIcons.All` + `AppIconsAndroid.kt`의 표 + 매니페스트의 별칭(`enabled="false"`).
 
-## 시작 장면 「먹 한 방울」
+옛 여덟의 자원은 `tools/gen_brand_icons.py <시안 저장소>/design/features/gen`으로 만든다.
 
-- 시간표는 시안 `design/features/gen/motion.py` Splash 절을 그대로 옮김(`InkDropScene.kt`). 방울이 떨어지며 늘어남 → 닿아 납작 → 바탕 원 번짐(0 → 1.03 → 1) → 불꽃이 솟음 → 속불 · 펜촉 · 빈자리 · 숨구멍 · 틈 · 책장이 뒤따름. 바탕이 어두운 아이콘은 먹 방울이 그대로 바탕 원이 된다.
-- 시계 하나(`Animatable`, 선형 1.85초). 묶음마다 키 시간표 + 구간 곡선(M3 표준 · 강조 감속, 떨어짐은 가속 곡선).
-- 바탕 = `MaterialTheme.colorScheme.background`(시스템 스플래시 바탕과 같음). 원 지름 160dp, 가운데.
-- 강제 재생(누름 무시), 반복 · 섬광 · 글로우 없음. `Cv.reducedMotion`이면 그리지 않고 바로 `onFinished`.
-- `onFinished`는 한 번만(`LaunchedEffect(Unit)` + 한 번 표시). 아이콘 id가 바뀌어도 다시 시작하지 않는다.
-- 묶음 투명도는 층 하나로 합성(CSS `opacity`와 같게): 바탕색 빈자리 아래로 불꽃이 비치지 않는다.
+## 시험
 
-## 그림 데이터 만들기
-
-`BrandGlyphs.kt`와 위 리소스는 손으로 고치지 않는다. 시안이 바뀌면:
-
-```
-cd core/brand
-python3 -B tools/gen_brand_icons.py <artifact 저장소>/design/features/gen [미리보기.html]
-```
-
-(fontTools 필요 — 움직임 묶음의 원점을 경로 경계 상자에서 계산.) 미리보기 HTML은 원본 SVG · 옮긴 경로 · 단색 층을 나란히 보여 준다.
-
-## 의존
-
-`core:designsystem`(`Cv.reducedMotion`, `CvMotion` 곡선), Compose UI · foundation · material3 · animation.
-
-## 남은 일 · 원안과 다른 점
-
-- 「펜촉 불꽃」(`nib-flame`) 장면: 원안에는 숨구멍 움직임이 없어 첫 프레임부터 흰 점이 보인다(다크 바탕에서 특히). 빈 바탕에서 시작하도록 숨구멍 열림(HOLE)을 더했다.
-- 변형 목록이 다른 키 사이(예: `scale(.98) rotate(2deg)` → `rotate(-1.5deg)`)는 CSS의 행렬 보간 대신 성분별로 잇는다. 눈으로는 차이가 없다.
-- 퇴장은 아이콘 0.9배 + 사라짐 0.25초(강조 가속). 원안의 0.05초 멈춤과 바탕 페이드(0.25초)는 앱 껍데기가 같은 바탕색이라 뺐다.
-- 실기기 확인 전: 시스템 스플래시(아이콘 투명) → 장면 이어받기, 런처별 별칭 전환, 테마 아이콘(단색) 모양.
+`AppIconsTest`: 손대지 않은 상태 · 고른 것 유지 · 옛 id 바로잡기 · 바꾸다 멈춘 상태 · 하나도 없는 상태 · 바꾸기 81가지.

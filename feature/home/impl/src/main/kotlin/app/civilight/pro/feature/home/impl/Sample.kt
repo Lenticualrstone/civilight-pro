@@ -78,7 +78,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
     // 원고: 새로 만든 프로젝트에 들어 있는 빈 「1장」 대신, 블록을 채운 장을 만든다.
     // (만든 장은 블록 흐름이 바로 준비되어, 디스크 읽기와 엇갈리지 않는다.)
     val emptyFirst = store.chapters.value.map { it.id }
-    val ch = store.createChapter("1장 · 첫 번째 등")
+    val ch = store.createChapter("첫 번째 등")
     store.addBlock(ch.id, BlockType.Scene, "선실 복도. 젖은 발자국이 하늬의 방 앞에서 끊겨 있다.")
     store.addBlock(ch.id, BlockType.Dialogue, "그러니까 더더욱 대답하지 마. [[유리등]]이 꺼지면 우리도 길을 잃는다.", speaker = mujin.id)
     store.addBlock(ch.id, BlockType.Direction, "하늬, 발자국을 따라 무릎을 꿇는다.")

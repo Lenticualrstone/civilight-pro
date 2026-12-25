@@ -28,7 +28,15 @@ data class CategoryKey(override val projectId: String, val categoryId: String) :
     override val destination get() = Destination.Overview
 }
 
-/** 보관한 문서(숨긴 장 · 위키 문서, 되돌리기). */
+/** 검색: 제목과 본문을 함께. [projectId]가 null이면 모든 프로젝트와 메모에서. */
+@Serializable
+data class SearchKey(val projectId: String? = null, val query: String = "") : NavKey
+
+/** 휴지통: 지운 지 30일이 안 된 것. [projectId]가 null이면 모든 프로젝트. */
+@Serializable
+data class TrashKey(val projectId: String? = null) : NavKey
+
+/** 보관함: 이 프로젝트에서 보관한 장과 페이지. */
 @Serializable
 data class ArchiveKey(override val projectId: String) : ProjectKey {
     override val destination get() = Destination.Overview
@@ -69,3 +77,9 @@ data class ProjectFavoritesKey(override val projectId: String) : ProjectKey {
 /** 서재 패널 › 조사 노트: 프로젝트 밖 메모 · 노드 노트 목록(고정 + 최근 고친 순), 아래 「메모 적기」 막대(시안 17). */
 @Serializable
 data object NotesKey : NavKey
+
+/** 읽지 못한 부분: 못 읽은 자리의 목록과 원본 내보내기. */
+@Serializable
+data class UnreadKey(override val projectId: String) : ProjectKey {
+    override val destination get() = Destination.Overview
+}

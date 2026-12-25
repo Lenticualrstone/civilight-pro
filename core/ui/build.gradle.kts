@@ -20,4 +20,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.adaptive)
     implementation(libs.androidx.window)
+    implementation(libs.navigation3.ui)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.test)
 }

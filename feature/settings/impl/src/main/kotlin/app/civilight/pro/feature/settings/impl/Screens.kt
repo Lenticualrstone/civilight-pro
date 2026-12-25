@@ -2,14 +2,17 @@ package app.civilight.pro.feature.settings.impl
 
 import androidx.compose.runtime.Composable
 
-/** 설정: 밝기 · 테마 · 파일에서 테마 불러오기 · 앱 아이콘 · 정보. 서재와 사이드 패널 아래 「설정」에서 온다. */
-@Composable fun SettingsScreen() { SettingsContent() }
+/** 설정. 속 화면도 이 안에서 바뀐다(접고 펴도 보던 항목이 남게). */
+@Composable fun SettingsScreen() = Settings()
 
-/** 설정 › 앱 아이콘: 8개 격자 + 확인 대화상자. */
-@Composable fun AppIconScreen() { AppIconContent() }
+// 다른 화면에서 바로 오는 자리. 넓은 화면에서는 목록 옆에 놓인다.
+@Composable fun ThemeScreen() = Settings(Place.Theme)
+@Composable fun FontScreen() = Settings(Place.Font)
+@Composable fun TermsScreen() = Settings(Place.Terms)
+@Composable fun AppIconScreen() = Settings(Place.Icon)
+@Composable fun LinkSettingsScreen() = Settings(Place.Web)
+@Composable fun AboutScreen() = Settings(Place.About)
+@Composable fun LicenseScreen() = Settings(Place.License)
 
-/** 설정 › 용어 · 말투: 위 미리보기 + 용어 셋 · 말투 둘(고르는 즉시 적용). */
-@Composable fun TermsScreen() { TermsContent() }
-
-/** 설정 › 화면 효과: 위 미리보기(자리표시) + 뒤 배경 처리 · 서리유리 세기 · 연결 줄 두께 · 큰 연출 · 연출 품질 · 기울기 · 홈 배치 · 홈 보기. */
-@Composable fun EffectsScreen() { EffectsContent() }
+/** 옛 「화면 효과」. 새 설정에는 없다. 되살린 자리에 남아 있으면 설정을 보인다. */
+@Composable fun EffectsScreen() = Settings()

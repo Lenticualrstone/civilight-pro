@@ -1,0 +1,61 @@
+package app.civilight.pro.core.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import app.civilight.pro.core.data.ProjectStore
+import app.civilight.pro.core.data.SaveError
+import app.civilight.pro.core.data.SaveState
+import app.civilight.pro.core.designsystem.CvStrip
+import app.civilight.pro.core.designsystem.Ic
+import app.civilight.pro.core.designsystem.LocalConfirm
+import app.civilight.pro.core.designsystem.SaveLabel
+import app.civilight.pro.core.designsystem.SaveMark
+import kotlinx.coroutines.delay
+
+/** 저장 표시. 「저장 중」은 0.5초 넘게 걸릴 때만 — 빠른 저장마다 글이 깜빡이지 않게. */
+@Composable
+fun rememberSaveMark(store: ProjectStore): SaveMark {
+    val state by store.saveState.collectAsState()
+    var mark by remember(store) { mutableStateOf(if (state == SaveState.Failed) SaveMark.Failed else SaveMark.Saved) }
+    LaunchedEffect(state) {
+        when (state) {
+            SaveState.Saved -> mark = SaveMark.Saved
+            SaveState.Failed -> mark = SaveMark.Failed
+            SaveState.Saving -> if (mark != SaveMark.Failed) { delay(500); mark = SaveMark.Saving }
+        }
+    }
+    return mark
+}
+
+/** 위 막대의 「저장됨」. [prefix]는 앞에 붙일 글(「1,284자 · 」). 고칠 수 없는 프로젝트에서는 그리지 않는다. */
+@Composable
+fun SaveSlot(store: ProjectStore, modifier: Modifier = Modifier, prefix: String = "") {
+    if (!rememberReadOnly(store)) SaveLabel(rememberSaveMark(store), modifier, prefix)
+}
+
+/** 위 막대 바로 아래의 띠: 저장 실패. 모두 다시 저장될 때까지 남는다. 실패가 없으면 아무것도 없다. */
+@Composable
+fun SaveStrip(store: ProjectStore, modifier: Modifier = Modifier) {
+    val state by store.saveState.collectAsState()
+    val why by store.saveError.collectAsState()
+    if (state != SaveState.Failed) return
+    CvStrip(
+        Ic.Download, if (why == SaveError.NoSpace) "저장 공간 부족 · 쓴 글은 화면에 그대로" else "저장 실패 · 쓴 글은 화면에 그대로", modifier,
+        action = "다시 저장", onAction = { store.retrySave() },
+    )
+}
+
+/** 입력 막대가 있던 자리의 띠: 새 버전에서 만든 파일이라 읽기만 된다. 웹에서 편집 중인 것은 껍데기의 막대가 알린다. */
+@Composable
+fun ReadOnlyStrip(modifier: Modifier = Modifier) {
+    val confirm = LocalConfirm.current
+    CvStrip(Ic.Lock, "새 버전에서 만든 파일 · 읽기 전용", modifier, action = "자세히") {
+        confirm.tell("읽기 전용", "이 앱보다 새 버전에서 만든 파일이라 고치지 않음 · 앱을 업데이트하면 편집 가능")
+    }
+}

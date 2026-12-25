@@ -172,7 +172,7 @@ enum class ColorPickerMode {
 enum class ScriptFont {
     @kotlinx.serialization.SerialName("default") Default,
     @kotlinx.serialization.SerialName("serif") Serif,
-    @kotlinx.serialization.SerialName("gothic") Gothic,
+    @kotlinx.serialization.SerialName("device") Device,
 }
 
 /** 배경 빛의 색: 책의 색 / 일곱 색 / 끄기. */
