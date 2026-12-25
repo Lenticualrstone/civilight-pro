@@ -44,6 +44,7 @@ import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalInPane
+import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.rememberTrasher
@@ -72,16 +73,18 @@ internal fun GraphTop(g: Graph, store: ProjectStore, mapId: String?, title: Stri
         }
         if (!empty) {
             Slot(on && !list) { IconBtn(Ic.Fit, "화면에 맞추기", { g.view.fit() }, enabled = it) }
-            Slot(on) { IconBtn(if (list) Ic.Board else Ic.Lines, if (list) "${g.word.ro()} 보기" else "리스트로 보기", { g.endText(); g.kept.list = !list }, enabled = it) }
+            Slot(on) { IconBtn(if (list) Ic.Board else Ic.Lines, if (list) "${g.word.ro()} 보기" else "리스트로 보기", { g.showList(!list) }, enabled = it) }
         }
+        val link = LocalLinkDoor.current
         val items = buildList {
+            if (link != null) add(MenuItem(link.title, Ic.Globe) { g.endText(); link.start() })
             if (!readOnly && !empty) add(MenuItem("자동 정렬", Ic.Board) { g.kept.list = false; g.tidy() })
             if (!empty) add(MenuItem(if (mapId != null) "카드 검색" else "페이지 검색", Ic.Search) { onFind() })
             if (!readOnly) add(MenuItem(if (mapId != null) "${copy.memo} 불러오기" else "페이지 추가", if (mapId != null) Ic.Note else Ic.Plus) { onAdd() })
             if (mapId != null && !readOnly) {
                 val pinned = store.maps.value[mapId]?.sidecar?.pinned == true
                 add(MenuItem("이름 변경", Ic.Pen, onClick = rename))
-                add(MenuItem(if (pinned) "고정 해제" else "고정", Ic.Tack) { store.setMapMeta(mapId, pinned = !pinned) })
+                add(MenuItem(if (pinned) copy.unpin else copy.pin, Ic.Tack) { store.setMapMeta(mapId, pinned = !pinned) })
                 add(MenuItem("삭제", Ic.Trash, danger = true) { trash.map(store, mapId, title) { if (!inPane) nav.back() } })
             }
         }

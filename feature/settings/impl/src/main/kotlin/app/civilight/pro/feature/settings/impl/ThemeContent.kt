@@ -54,7 +54,7 @@ import app.civilight.pro.core.ui.rememberDocPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** 밝기 · 테마 · 배경 빛. 고르는 즉시 앱 전체가 바뀐다. */
+/** 밝기 · 테마 · 테마 가져오기 · 배경 빛. 고르는 즉시 앱 전체가 바뀐다. */
 @Composable
 internal fun ThemeContent() {
     val app = LocalAppContainer.current
@@ -90,7 +90,7 @@ internal fun ThemeContent() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Chips("밝기", DarkMode.entries, settings.darkMode, ::brightName, app.settings::setDarkMode)
+        Chips("밝기", DarkMode.entries, settings.darkMode, ::brightName, app.settings::setDarkMode, line = false)
         Column(Modifier.selectableGroup()) {
             Section("테마")
             themes.forEachIndexed { i, t ->
@@ -100,8 +100,8 @@ internal fun ThemeContent() {
                 ) { app.settings.setTheme(t.id) }
             }
         }
-        Chips("배경 빛", LightColor.entries, settings.light, ::lightName, app.settings::setLight)
         QuietButton("테마 가져오기", { if (!picker.open()) notice.show("파일 앱을 열 수 없음") }, icon = Ic.Download, edge = EdgeAlign.Start)
+        Chips("배경 빛", LightColor.entries, settings.light, ::lightName, app.settings::setLight)
     }
 
     // 닫히는 동안에도 글이 남아 있게.
@@ -120,10 +120,10 @@ private fun whyNot(e: Exception, other: String = "파일을 읽지 못함 · 다
     else -> e.message?.takeIf { e is ThemeParser.InvalidTheme }?.let { "$it · 다른 파일 선택" } ?: other
 }
 
-/** 하나를 고르는 칩 셋. 같은 폭이고, 글이 커서 셋이 나란히 못 서면 위아래로 놓는다. */
+/** 하나를 고르는 칩 셋. 같은 폭이고, 글이 커서 셋이 나란히 못 서면 위아래로 놓는다. 화면의 첫 묶음은 [line] 없이(위 막대의 선과 겹친다). */
 @Composable
-private fun <T> Chips(title: String, all: List<T>, now: T, name: (T) -> String, pick: (T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Section(title)
+private fun <T> Chips(title: String, all: List<T>, now: T, name: (T) -> String, pick: (T) -> Unit, line: Boolean = true) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Section(title, line = line)
     EvenRow(Modifier.selectableGroup()) { for (x in all) CvChip(name(x), x == now, { pick(x) }) }
 }
 

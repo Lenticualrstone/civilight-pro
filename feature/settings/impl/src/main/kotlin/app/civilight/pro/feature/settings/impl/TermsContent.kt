@@ -45,7 +45,7 @@ internal fun TermsContent() {
             }
         }
         Column(Modifier.selectableGroup()) {
-            Section("용어")
+            Section("용어", line = false)
             Terminology.entries.forEachIndexed { i, t ->
                 ChoiceRow(AppCopy(t).terminologyName, describe(t), settings.terminology == t, i > 0) { app.settings.setTerminology(t) }
             }

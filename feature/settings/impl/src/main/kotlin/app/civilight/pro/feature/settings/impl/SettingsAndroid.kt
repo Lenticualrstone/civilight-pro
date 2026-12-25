@@ -17,9 +17,9 @@ internal fun rememberAppVersion(): String {
     return remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
 }
 
-/** 앱 아이콘 바꾸기. 못 바꾸면 false. */
+/** 앱 아이콘 바꾸기. 못 바꾸면 false. 아이콘을 바꿀 수 없는 곳(웹)에서는 null이고, 설정에 그 줄을 두지 않는다. */
 @Composable
-internal fun rememberAppIconTurn(): (now: AppIcon, target: AppIcon) -> Boolean {
+internal fun rememberAppIconTurn(): ((now: AppIcon, target: AppIcon) -> Boolean)? {
     val context = LocalContext.current.applicationContext
     return remember(context) { { now, target -> AppIconSwitch.turn(context, now, target) } }
 }

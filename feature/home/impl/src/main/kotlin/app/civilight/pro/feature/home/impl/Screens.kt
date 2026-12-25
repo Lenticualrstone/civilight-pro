@@ -20,10 +20,10 @@ import app.civilight.pro.feature.home.api.ProjectSettingsKey
 @Composable fun ProjectSettingsScreen(key: ProjectSettingsKey) = ProjectSetup(key)
 
 /** 프로젝트 보관함: 보관한 장 · 페이지. */
-@Composable fun ArchiveScreen(key: ArchiveKey) = ArchiveContent(key)
+@Composable fun ArchiveScreen(key: ArchiveKey) = ArchiveShelf(key)
 
 /** 숨긴 프로젝트. */
-@Composable fun HiddenScreen() = HiddenContent()
+@Composable fun HiddenScreen() = HiddenShelf()
 
 /** 메모 목록. */
-@Composable fun NotesScreen() = NotesContent()
+@Composable fun NotesScreen() = NoteShelf()

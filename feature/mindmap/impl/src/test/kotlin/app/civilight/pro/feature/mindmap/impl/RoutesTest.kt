@@ -75,11 +75,11 @@ class RoutesTest {
         val cards = List(200) { box(it % 20 * 240f, it / 20 * 160f, rnd.nextInt(45, 100).toFloat()) }
         val links = List(300) { rnd.nextInt(200) to rnd.nextInt(200) }.filter { it.first != it.second }
         val c = Curve()
-        repeat(3) { links.forEach { (a, b) -> routeOf(cards[a], cards[b], 0f, 50f, cards.filterIndexed { i, _ -> i != a && i != b }, curve = c) } }
-        val t = System.nanoTime()
-        links.forEach { (a, b) -> routeOf(cards[a], cards[b], 0f, 50f, cards.filterIndexed { i, _ -> i != a && i != b }, curve = c) }
-        val ms = (System.nanoTime() - t) / 1e6
-        println("길 찾기 ${links.size}개 $ms ms")
-        assertTrue(ms < 1500, "$ms ms")
+        fun find(n: Int) = fastest(6) { links.forEach { (a, b) -> routeOf(cards[a], cards[b], 0f, 50f, cards.filterIndexed { i, _ -> i != a && i != b && i < n }, curve = c) } }
+        find(200)
+        val few = find(50); val all = find(200)
+        println("길 찾기 ${links.size}개 · 비킬 카드 200장 $all ms · 50장 $few ms")
+        // 비킬 카드가 네 배여도 네 배의 제곱을 넘지 않는다.
+        assertTrue(all < few * 16, "50장의 ${all / few}배")
     }
 }

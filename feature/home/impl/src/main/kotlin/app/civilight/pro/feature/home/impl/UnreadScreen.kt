@@ -82,7 +82,7 @@ fun UnreadScreen(key: UnreadKey) {
                 IconBtn(Ic.More, "더 보기", { more = true })
                 CvMenu(more, { more = false }, buildList {
                     if (link != null) add(MenuItem(link.title, Ic.Globe) { link.start() })
-                    add(MenuItem("원본 파일 내보내기", Ic.Download, enabled = !exporter.busy && parts.isNotEmpty(), onClick = ::export))
+                    add(MenuItem("원본 파일 내보내기", Ic.Download, enabled = !exporter.busy && parts.isNotEmpty(), onClick = { export() }))
                 }, title = "더 보기")
             }
         }
@@ -114,7 +114,7 @@ fun UnreadScreen(key: UnreadKey) {
                 }
             }
             item("export", "export") {
-                Box(Modifier.page().padding(top = 20.dp)) { SecondaryButton("원본 파일 내보내기", ::export, icon = Ic.Download, busy = exporter.busy(key.projectId)) }
+                Box(Modifier.page().padding(top = 20.dp)) { SecondaryButton("원본 파일 내보내기", { export() }, icon = Ic.Download, busy = exporter.busy(key.projectId), busyText = "내보내는 중") }
             }
         }
     }

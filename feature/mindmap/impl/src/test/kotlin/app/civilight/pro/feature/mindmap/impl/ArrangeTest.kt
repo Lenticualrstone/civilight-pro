@@ -48,14 +48,16 @@ class ArrangeTest {
     }
 
     @Test fun 카드_200장_선_300개도_금방() {
-        val rnd = Random(5)
-        val t = List(200) { Tile(rnd.nextInt(45, 100).toFloat(), 28f) }
-        val links = (1 until 180).map { rnd.nextInt(it) to it } + List(120) { rnd.nextInt(180) to rnd.nextInt(180) }
-        val s = System.nanoTime()
-        val p = arrange(t, links, 0.67f)
-        val ms = (System.nanoTime() - s) / 1e6
-        println("자동 정렬 200장 $ms ms")
-        apart(boxes(t, p))
-        assertTrue(ms < 8000, "$ms ms")
+        fun cards(n: Int): Pair<List<Tile>, List<Pair<Int, Int>>> {
+            val rnd = Random(5); val tied = n * 9 / 10
+            return List(n) { Tile(rnd.nextInt(45, 100).toFloat(), 28f) } to (1 until tied).map { rnd.nextInt(it) to it } + List(n * 6 / 10) { rnd.nextInt(tied) to rnd.nextInt(tied) }
+        }
+        val (t, links) = cards(200); val (few, ties) = cards(50)
+        val small = fastest(4) { arrange(few, ties, 0.67f) }
+        val all = fastest(2) { arrange(t, links, 0.67f) }
+        println("자동 정렬 200장 $all ms · 50장 $small ms · ${all / small}배")
+        apart(boxes(t, arrange(t, links, 0.67f)))
+        // 네 배의 카드에 네 배의 세제곱을 넘지 않는다.
+        assertTrue(all < small * 64, "50장의 ${all / small}배")
     }
 }

@@ -164,9 +164,9 @@ internal fun Board.renamed(line: Line, label: String): Board {
     }
 }
 
-/** 화살표를 반대로. 관계는 상대 페이지로 옮겨 적는다. 「서로」는 한쪽 방향이 된다(끊고 다시 잇지 않고도 방향을 정하게). */
+/** 화살표를 반대로. 관계는 상대 페이지로 옮겨 적는다. 「서로」인 선에는 바꿀 방향이 없다. */
 internal fun Board.flipped(line: Line): Board {
-    if (line.twin != null) return dropped(line.twin)
+    if (line.twin != null) return this
     val e = map.canvas.edges.firstOrNull { it.id == line.id } ?: return this
     val p = map.pageIdOf(e.fromNode); val q = map.pageIdOf(e.toNode)
     return copy(map = map.edges { l -> l.map { if (it.id == e.id) it.copy(fromNode = e.toNode, toNode = e.fromNode, fromSide = e.toSide, toSide = e.fromSide) else it } })

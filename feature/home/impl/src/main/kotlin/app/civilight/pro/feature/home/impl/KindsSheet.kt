@@ -90,10 +90,11 @@ internal fun KindsSheet(open: Boolean, m: ProjectMeta, store: ProjectStore, door
             val fresh = m.categories.none { it.id == NO_KIND }
             at = null
             door.edit(m.id, {
-                move(store, moved, NO_KIND)
+                move(store, moved, c.id, NO_KIND)
                 notice.show("종류 「${c.name}」 삭제됨", "되돌리기") {
                     door.edit(m.id, {
-                        move(store, moved, c.id)
+                        // 그 사이 다른 종류로 옮긴 페이지는 그대로 둔다.
+                        move(store, moved, NO_KIND, c.id)
                         // 「종류 없음」은 페이지를 다시 옮긴 뒤에 비었으면 뺀다.
                         if (fresh && store.pages.value.none { it.kind == NO_KIND }) door.edit(m.id) { x -> x.copy(categories = x.categories.filter { it.id != NO_KIND }) }
                     }) { x -> x.copy(categories = withKindBack(x.categories, c, index)) }
@@ -109,7 +110,7 @@ internal fun KindsSheet(open: Boolean, m: ProjectMeta, store: ProjectStore, door
                 QuietButton("새 종류", { at = NEW }, Modifier.padding(top = 8.dp), Ic.Plus, edge = EdgeAlign.Start)
             } else {
                 val c = m.categories.firstOrNull { it.id == which }
-                KindForm(c, canRemove = c != null && canRemove(c, counts[c.id] ?: 0), onRemove = { c?.let(::remove) }) { name, icon ->
+                KindForm(c, canRemove = c != null && canRemove(c, counts[c.id] ?: 0), onRemove = { if (c != null) remove(c) }) { name, icon ->
                     at = null
                     door.edit(m.id) { x ->
                         if (c == null) x.copy(categories = x.categories + Category(Ids.category(), name, icon))
@@ -121,7 +122,7 @@ internal fun KindsSheet(open: Boolean, m: ProjectMeta, store: ProjectStore, door
     }
 }
 
-private fun move(store: ProjectStore, pages: List<WikiPage>, kind: String) = pages.forEach { p -> store.page(p.id)?.let { store.updatePage(it.copy(kind = kind)) } }
+private fun move(store: ProjectStore, pages: List<WikiPage>, from: String, to: String) = pages.forEach { p -> store.page(p.id)?.takeIf { it.kind == from }?.let { store.updatePage(it.copy(kind = to)) } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,7 +147,7 @@ private fun KindForm(now: Category?, canRemove: Boolean, onRemove: () -> Unit, o
             }
         }
     }
-    val save: @Composable (Modifier) -> Unit = { m -> PrimaryButton("저장", ::done, m, enabled = ready) }
+    val save: @Composable (Modifier) -> Unit = { m -> PrimaryButton("저장", { done() }, m, enabled = ready) }
     if (Cv.frame.wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         if (canRemove) QuietButton("삭제", onRemove, icon = Ic.Trash, edge = EdgeAlign.Start) else Box(Modifier)
         save(Modifier)

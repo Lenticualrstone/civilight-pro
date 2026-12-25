@@ -8,15 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextLayoutResult
-import kotlin.math.abs
-
-/** 스프링 하나: 감쇠 · 세기. */
-internal class Give(val damp: Float, val stiff: Float)
-internal val MOVE = Give(0.9f, 700f)
-/** 자동 정렬 · 되돌리기: 여러 장이 함께 천천히. */
-internal val TIDY = Give(0.9f, 150f)
-/** 놓은 카드: 던진 속도로 조금 지나쳤다가 앉는다. */
-internal val DROP = Give(0.8f, 420f)
 
 /** 판 위의 카드 한 장. 자리는 그리는 단계에서만 읽으므로 끌어도 화면을 다시 짜지 않는다. 단위는 dp. */
 @Stable
@@ -38,6 +29,8 @@ internal class CardNode(info: CardInfo) {
     /** 들린 정도(그림자 · 크기), 나타난 정도. */
     var up by mutableFloatStateOf(0f)
     var seen by mutableFloatStateOf(1f)
+    /** 또렷함: 다른 카드를 고르면 옅어진다. */
+    var dim by mutableFloatStateOf(1f)
     var pressed by mutableStateOf(false)
     /** 마지막에 집은 것이 맨 위. */
     var z by mutableIntStateOf(0)
@@ -51,6 +44,9 @@ internal class CardNode(info: CardInfo) {
     fun now() = CardBox(x, y, hw, hh)
 }
 
+/** 재어 둔 관계 이름(크기는 px). 화면 밖의 시험에서는 글 없이 크기만 있다. */
+internal class Label(val w: Int, val h: Int, val text: TextLayoutResult?) { constructor(text: TextLayoutResult) : this(text.size.width, text.size.height, text) }
+
 /** 판 위의 선 하나와 그 움직임(모두 0–1). */
 internal class LineNode(var line: Line, var a: CardNode, var b: CardNode) {
     val curve = Curve()
@@ -58,6 +54,8 @@ internal class LineNode(var line: Line, var a: CardNode, var b: CardNode) {
     var route = Route(0f, 0.5f)
     /** 강조 · 가운데에서 갈라짐 · 그어짐 · 양 끝의 화살촉. */
     var hot = 0f; var cut = 0f; var grow = 1f
+    /** 또렷함: 고른 카드와 상관없는 선은 옅어진다. */
+    var dim = 1f
     var headA = if (line.toA && !line.toB) 1f else 0f; var headB = if (line.toB && !line.toA) 1f else 0f
     /** 미리 그은 선을 거두는 중. */
     var cutting = false
@@ -65,7 +63,7 @@ internal class LineNode(var line: Line, var a: CardNode, var b: CardNode) {
     var fromB = false
     var name: TextLayoutResult? = null
     /** 고른 동안의 굵은 이름. */
-    var strong: (() -> TextLayoutResult)? = null
+    var strong: (() -> TextLayoutResult?)? = null
     /** 이름의 폭(dp, 좌우 8씩 포함). 이름이 없으면 0. */
     var nameW = 0f; var nameH = LABEL_HH * 2
     var lane = line.lane
@@ -74,26 +72,4 @@ internal class LineNode(var line: Line, var a: CardNode, var b: CardNode) {
 
     fun shape(): Curve = curve.apply { set(a.x, a.y, a.hw, a.hh, b.x, b.y, b.hw, b.hh, bend) }
     fun joins(p: String, q: String) = line.a == p && line.b == q || line.a == q && line.b == p
-}
-
-/** 잇는 중의 점선. 끝([x], [y])은 손가락이나 붙은 카드의 테두리. */
-internal class Pull(val from: CardNode) {
-    var x = from.x; var y = from.y
-    var to: CardNode? = null
-    /** 카드로 되감겨 들어가는 중. */
-    var back = false
-    val glue = Glue()
-}
-
-/** 붙음: 목표가 바뀌는 순간의 차이만 부드럽게 줄이고, 그 밖에는 손가락과 1:1. */
-internal class Glue {
-    private var key: Any? = null
-    private var lastX = 0f; private var lastY = 0f
-    private var restX = 0f; private var restY = 0f
-    fun start(x: Float, y: Float) { key = null; lastX = x; lastY = y; restX = 0f; restY = 0f }
-    fun aim(x: Float, y: Float, k: Any?) { if (k != key) { restX += lastX - x; restY += lastY - y; key = k }; lastX = x; lastY = y }
-    val x get() = lastX + restX
-    val y get() = lastY + restY
-    fun step(k: Float): Boolean { restX *= 1 - k; restY *= 1 - k; if (abs(restX) + abs(restY) < 0.05f) { restX = 0f; restY = 0f }; return restX != 0f || restY != 0f }
-    fun drop() { restX = 0f; restY = 0f }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.brand.BookMark
+import app.civilight.pro.core.brand.introName
 import app.civilight.pro.core.designsystem.Cv
 
 /** 앱 이름: 표식 44와 글. 높이 104, 아래로 8 비켜 놓는다. */
@@ -26,5 +27,5 @@ internal fun AppName(modifier: Modifier = Modifier) = Row(
     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
 ) {
     BookMark(Modifier.size(44.dp))
-    Text("Civilight", Modifier.semantics { heading() }, style = Cv.type.title.copy(fontSize = 30.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em), color = Cv.colors.on, maxLines = 1)
+    Text("Civilight", Modifier.introName().semantics { heading() }, style = Cv.type.title.copy(fontSize = 30.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em), color = Cv.colors.on, maxLines = 1)
 }

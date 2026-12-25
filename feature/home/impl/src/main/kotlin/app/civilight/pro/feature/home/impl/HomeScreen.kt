@@ -2,6 +2,8 @@ package app.civilight.pro.feature.home.impl
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
@@ -37,16 +39,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
+import app.civilight.pro.core.brand.introRise
 import app.civilight.pro.core.designsystem.CardShape
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMenu
@@ -67,6 +76,7 @@ import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.ButtonRise
 import app.civilight.pro.core.ui.DocRef
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
@@ -78,7 +88,9 @@ import app.civilight.pro.core.ui.ProjectFace
 import app.civilight.pro.core.ui.dayLabel
 import app.civilight.pro.core.ui.rememberDocPicker
 import app.civilight.pro.core.ui.rememberNewPage
+import app.civilight.pro.core.ui.risesFrom
 import app.civilight.pro.core.ui.shared
+import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.core.ui.webEditing
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.LibraryKey
@@ -89,13 +101,14 @@ import app.civilight.pro.feature.settings.api.SettingsKey
 import app.civilight.pro.feature.wiki.api.NoteKey
 import app.civilight.pro.feature.wiki.api.PageKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
-/** 새 프로젝트 · 가져오기 · 예시: 메인 홈과 모든 프로젝트가 함께 쓰는 들어오는 길. */
-internal class HomeStart(val newProject: () -> Unit, val import: () -> Unit, val sample: () -> Unit, val sampling: Boolean)
+/** 새 프로젝트 · 가져오기 · 예시: 메인 홈과 모든 프로젝트가 함께 쓰는 들어오는 길. [rememberHomeStart]의 shown = 가져온 것이 이 화면에 보이는지. */
+internal class HomeStart(val rise: ButtonRise, val newProject: () -> Unit, val import: () -> Unit, val sample: () -> Unit, val sampling: Boolean)
 
 @Composable
-internal fun rememberHomeStart(): HomeStart {
+internal fun rememberHomeStart(shown: (projectId: String) -> Boolean): HomeStart {
     val app = LocalAppContainer.current
     val shell = LocalShell.current
     val notice = LocalNotice.current
@@ -105,10 +118,12 @@ internal fun rememberHomeStart(): HomeStart {
     var file by remember { mutableStateOf<DocRef?>(null) }
     var sampling by remember { mutableStateOf(false) }
     val picker = rememberDocPicker { doc, _ -> file = doc }
-    NewProjectSheet(naming, { naming = false }) { shell.openProject(it) }
-    ImportSheet(file) { id -> file = null; if (id != null) shell.openProject(id) }
+    val rise = remember { ButtonRise() }
+    NewProjectSheet(naming, { naming = false }, rise) { shell.openProject(it) }
+    ImportSheet(file, shown) { file = null }
     fun free(work: () -> Unit) { if (locked) notice.show(WEB_LOCKED) else work() }
     return HomeStart(
+        rise,
         newProject = { free { naming = true } },
         import = { free { if (!picker.open()) notice.show("파일 앱을 열 수 없음") } },
         sample = {
@@ -131,7 +146,12 @@ internal fun MainHome() {
     val app = LocalAppContainer.current
     val shelf = rememberShelf()
     val loaded by app.projects.loaded.collectAsState()
-    val start = rememberHomeStart()
+    val many = if (Cv.frame.wide) 3 else 4
+    // 즐겨찾기가 앞자리를 다 채웠으면 새것이 여기 보이지 않는다.
+    val start = rememberHomeStart { id ->
+        val s = app.settings.settings.value
+        homeOrder(shelfOf(app.projects.projects.value, emptyList(), s.hiddenProjects).live, s.homeOrder).take(many).any { it.id == id }
+    }
     val paper = remember { PaperSpan() }
     Column(Modifier.fillMaxSize().onGloballyPositioned { paper.left = it.positionInWindow().x; paper.width = it.size.width }) {
         HomeBar(first = loaded && shelf.empty)
@@ -152,7 +172,7 @@ private fun HomeBar(first: Boolean) {
     val copy = LocalAppCopy.current
     val door = LocalLinkDoor.current
     var more by remember { mutableStateOf(false) }
-    PageBar("", root = true, line = false) {
+    PageBar("", Modifier.introRise(0), root = true, line = false) {
         // 펼친 화면은 사이드바에 「웹 연결」이 늘 있다.
         if (door != null && !Cv.frame.wide && !first) Box {
             IconBtn(Ic.Globe, if (door.live) "웹 연결됨" else door.title, door::start)
@@ -171,7 +191,7 @@ private fun HomeBar(first: Boolean) {
 }
 
 @Composable
-private fun FirstHome(start: HomeStart) = Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun FirstHome(start: HomeStart) = Column(Modifier.introRise(1).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     val c = Cv.colors
     val project = LocalAppCopy.current.project
     Text("첫 이야기", Modifier.semantics { heading() }, style = Cv.type.heading, color = c.on, textAlign = TextAlign.Center)
@@ -179,8 +199,8 @@ private fun FirstHome(start: HomeStart) = Column(Modifier.fillMaxWidth(), horizo
     Text("이름만 정하면 바로 쓰기", style = Cv.type.input, color = c.sub, textAlign = TextAlign.Center)
     Spacer(Modifier.height(24.dp))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton("새 $project", start.newProject, Modifier.fillMaxWidth(), Ic.Plus)
-        SecondaryButton("예시로 둘러보기", start.sample, Modifier.fillMaxWidth(), Ic.Book, busy = start.sampling)
+        PrimaryButton("새 $project", start.newProject, Modifier.fillMaxWidth().risesFrom(start.rise, "새 $project"), Ic.Plus)
+        SecondaryButton("예시로 둘러보기", start.sample, Modifier.fillMaxWidth(), Ic.Book, busy = start.sampling, busyText = "예시 만드는 중")
         QuietButton("가져오기", start.import, Modifier.fillMaxWidth(), Ic.Download)
     }
 }
@@ -193,7 +213,18 @@ private fun FullHome(shelf: Shelf, start: HomeStart, paper: PaperSpan) {
     val door = rememberProjectDoor()
     val order = app.settings.settings.collectAsState().value.homeOrder
     val resume = resumeOf(shelf.live, rememberSummaries())
-    val tiles = rememberStill(remember(shelf, order) { homeOrder(shelf.live, order) }) { it.id }
+    val now = remember(shelf, order) { homeOrder(shelf.live, order) }
+    // 손으로 옮긴 차례는 바로 보인다.
+    val tiles = key(order) { rememberStill(now) { it.id } }
+    val stars = remember(now) { now.filter { it.favorite }.map { it.id } }
+    val notice = LocalNotice.current
+    val move = { id: String, by: Int ->
+        movedTo(stars, id, stars.indexOf(id) + by)?.let { next ->
+            app.settings.setHomeOrder(keptOrder(next, order))
+            notice.show("순서 변경됨", "되돌리기") { app.settings.setHomeOrder(order) }
+        }
+        Unit
+    }
     Column(Modifier.fillMaxWidth()) {
         SearchPill("모든 ${copy.project}에서 검색") { nav.go(SearchKey()) }
         Spacer(Modifier.height(24.dp))
@@ -207,14 +238,14 @@ private fun FullHome(shelf: Shelf, start: HomeStart, paper: PaperSpan) {
             val here = remember { mutableStateOf<Resume.Here?>(null) }
             if (resume is Resume.Here) here.value = resume
             val h = here.value
-            ResumeCard(h?.title, h?.line.orEmpty(), Modifier.padding(bottom = 16.dp)) {
+            ResumeCard(h?.title, h?.line.orEmpty(), Modifier.introRise(6).padding(bottom = 16.dp).then(if (h != null) Modifier.shared("resume-${h.chapterId}") else Modifier)) {
                 if (h != null) { app.projects.open(h.project.id).markOpened(); nav.go(ChapterKey(h.project.id, h.chapterId)) }
             }
         }
-        Section("최근 ${copy.project}", line = false) { QuietButton("모두 보기", { nav.go(LibraryKey) }, edge = EdgeAlign.End) }
+        Section("최근 ${copy.project}", Modifier.introRise(7), line = false) { QuietButton("모두 보기", { nav.go(LibraryKey) }, edge = EdgeAlign.End) }
         Spacer(Modifier.height(4.dp))
-        if (tiles.isEmpty()) Text("쓰는 중인 ${copy.project} 없음", style = Cv.type.note, color = Cv.colors.sub)
-        else Tiles(tiles, door, paper)
+        if (tiles.isEmpty()) Text("쓰는 중인 ${copy.project} 없음", Modifier.introRise(8), style = Cv.type.note, color = Cv.colors.sub)
+        else Tiles(tiles, order, door, paper) { m -> if (m.favorite && stars.size > 1) stepItems(stars.indexOf(m.id), stars.size, "앞으로 이동", "뒤로 이동") { move(m.id, it) } else emptyList() }
     }
 }
 
@@ -223,7 +254,7 @@ private fun FullHome(shelf: Shelf, start: HomeStart, paper: PaperSpan) {
 private fun SearchPill(hint: String, onClick: () -> Unit) {
     val c = Cv.colors
     Row(
-        Modifier.fillMaxWidth().shared("search").heightIn(min = 56.dp).background(c.bg, CircleShape).border(1.dp, c.edge, CircleShape).tap(CircleShape, onClick, label = "검색").padding(start = 17.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.introRise(1).fillMaxWidth().shared("search").heightIn(min = 56.dp).background(c.bg, CircleShape).border(1.dp, c.edge, CircleShape).tap(CircleShape, onClick, label = "검색").padding(start = 17.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Search, null, Modifier.size(22.dp), tint = c.on)
@@ -240,10 +271,11 @@ private fun MakeRow(start: HomeStart) {
     val locked = webEditing()
     val page = rememberNewPage(app, start.newProject) { p -> nav.go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
     Row(Modifier.fillMaxWidth()) {
-        Make("새 ${copy.project}", Ic.Book, Modifier.weight(1f), start.newProject)
-        Make("새 페이지", Ic.Page, Modifier.weight(1f)) { if (locked) notice.show(WEB_LOCKED) else page.open(null) }
-        Make("새 ${copy.memo}", Ic.Note, Modifier.weight(1f)) { nav.go(NoteKey(app.projects.notes.createNote().id, focusEnd = true)) }
-        Make("가져오기", Ic.Download, Modifier.weight(1f), start.import)
+        Make("새 ${copy.project}", Ic.Book, Modifier.weight(1f).introRise(2), start.newProject)
+        Make("새 페이지", Ic.Page, Modifier.weight(1f).introRise(3)) { if (locked) notice.show(WEB_LOCKED) else page.open(null) }
+        // 잇달아 누르면 이미 새 메모로 가는 중이다. 빈 메모를 하나 더 쌓지 않는다.
+        Make("새 ${copy.memo}", Ic.Note, Modifier.weight(1f).introRise(4)) { if (nav.current !is NoteKey) nav.go(NoteKey(app.projects.notes.createNote().id, focusEnd = true)) }
+        Make("가져오기", Ic.Download, Modifier.weight(1f).introRise(5), start.import)
     }
 }
 
@@ -257,16 +289,45 @@ private fun Make(text: String, icon: ImageVector, modifier: Modifier, onClick: (
     }
 }
 
-/** 접은 화면은 두 줄에 넷, 펼친 화면은 한 줄에 셋. 글자를 크게 하면 한 칸씩 줄인다. */
+/** 접은 화면은 두 줄에 넷, 펼친 화면은 한 줄에 셋. 글자를 크게 하면 한 칸씩 줄인다. [order] = 손으로 정한 차례, [steps] = 그 차례를 옮기는 메뉴 줄. */
 @Composable
-private fun Tiles(all: List<ProjectMeta>, door: ProjectDoor, paper: PaperSpan) {
+private fun Tiles(all: List<ProjectMeta>, order: List<String>, door: ProjectDoor, paper: PaperSpan, steps: (ProjectMeta) -> List<MenuItem>) {
     val wide = Cv.frame.wide
     val big = LocalDensity.current.fontScale >= BIG_TEXT
     val columns = (if (wide) 3 else 2) - (if (big) 1 else 0)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (row in all.take(if (wide) 3 else 4).chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (m in row) key(m.id) { Tile(m, door, paper, Modifier.weight(1f)) }
-            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    Layout({ all.take(if (wide) 3 else 4).forEachIndexed { i, m -> key(m.id) { Tile(m, door, paper, steps(m), Modifier.glide(order).introRise(8 + i)) } } }, Modifier.fillMaxWidth()) { tiles, c ->
+        val gap = 12.dp.roundToPx()
+        val w = (c.maxWidth - gap * (columns - 1)) / columns
+        val rows = tiles.map { it.measure(Constraints.fixedWidth(w)) }.chunked(columns)
+        val heights = rows.map { row -> row.maxOf { it.height } }
+        layout(c.maxWidth, heights.sum() + gap * (rows.size - 1).coerceAtLeast(0)) {
+            var y = 0
+            rows.forEachIndexed { r, row -> row.forEachIndexed { i, p -> p.placeRelative(i * (w + gap), y) }; y += heights[r] + gap }
+        }
+    }
+}
+
+/** [turn]이 바뀌어 자리가 옮겨지면 보이던 자리에서 새 자리로 미끄러진다. 창의 크기가 바뀌어 옮겨진 것은 따라 움직이지 않는다. */
+@Composable
+private fun Modifier.glide(turn: Any): Modifier {
+    val scope = rememberCoroutineScope()
+    val slide = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
+    val seen = remember { arrayOfNulls<Any>(2) }
+    val move = CvMotion.normal<IntOffset>()
+    val calm = Cv.reducedMotion
+    return layout { m, c ->
+        val p = m.measure(c)
+        layout(p.width, p.height) {
+            coordinates?.positionInParent()?.round()?.let { at ->
+                val was = seen[1] as IntOffset?
+                if (was != null && was != at && seen[0] != turn && !calm) {
+                    val from = was - at + slide.value
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { slide.snapTo(from); slide.animateTo(IntOffset.Zero, move) }
+                }
+                if (was != at) seen[1] = at
+                seen[0] = turn
+            }
+            p.place(slide.value)
         }
     }
 }
@@ -274,7 +335,7 @@ private fun Tiles(all: List<ProjectMeta>, door: ProjectDoor, paper: PaperSpan) {
 private val TileShape = RoundedCornerShape(20.dp)
 
 @Composable
-private fun Tile(m: ProjectMeta, door: ProjectDoor, paper: PaperSpan, modifier: Modifier) {
+private fun Tile(m: ProjectMeta, door: ProjectDoor, paper: PaperSpan, steps: List<MenuItem>, modifier: Modifier) {
     val c = Cv.colors
     val shell = LocalShell.current
     var menu by remember { mutableStateOf(false) }
@@ -282,15 +343,15 @@ private fun Tile(m: ProjectMeta, door: ProjectDoor, paper: PaperSpan, modifier: 
     val open = { shell.openProject(m.id, paper.at(at[0])) }
     Box(modifier.onGloballyPositioned { at[0] = it.positionInWindow().x + it.size.width / 2f }) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 72.dp).border(1.dp, c.line, TileShape).tap(TileShape, open, onLongClick = { menu = true }, longLabel = "메뉴").padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.arriving(m.id, TileShape).fillMaxWidth().heightIn(min = 72.dp).border(1.dp, c.line, TileShape).tap(TileShape, open, onLongClick = { menu = true }, longLabel = "메뉴").padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             ProjectFace(m)
             Column(Modifier.weight(1f)) {
-                Text(m.title, style = Cv.type.strong, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.title, Modifier.sharedText("name-${m.id}", Cv.type.strong, Cv.type.title), style = Cv.type.strong, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(dayLabel(lastUsed(m)), style = Cv.type.caption, color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        CvMenu(menu, { menu = false }, door.menu(m, open), MenuPlace.Block, m.title)
+        CvMenu(menu, { menu = false }, door.menu(m, steps, open), MenuPlace.Block, m.title)
     }
 }

@@ -15,11 +15,7 @@ data object AppIconKey : NavKey
 @Serializable
 data object TermsKey : NavKey
 
-/** 옛 「화면 효과」. 새 설정에는 없고, 저장된 자리를 읽기 위해서만 남긴다. */
-@Serializable
-data object EffectsKey : NavKey
-
-/** 설정 › 테마: 밝기 · 테마 · 배경 빛 · 테마 가져오기. */
+/** 설정 › 테마: 밝기 · 테마 · 테마 가져오기 · 배경 빛. */
 @Serializable
 data object ThemeKey : NavKey
 

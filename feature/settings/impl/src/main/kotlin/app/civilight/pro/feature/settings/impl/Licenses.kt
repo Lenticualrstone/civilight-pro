@@ -26,7 +26,6 @@ internal val Licenses = listOf(
     License("firebase", "Firebase 부품 · Dagger", Terms.Apache, "Copyright Google LLC\nCopyright The Dagger Authors") { "QR 스캔에 딸린 부품" },
     License("small", "Guava · JSpecify · javax.inject", Terms.Apache, "Copyright The Guava Authors\nCopyright The JSpecify Authors\nCopyright The JSR-330 Expert Group") { "기본 부품에 딸린 부품" },
     License("voice-glow", "voice-glow", Terms.Mit, "Copyright (c) 2026 Jakub Antalik") { "배경 빛의 짜임" },
-    License("iq", "Inigo Quilez 셰이더 조각", Terms.Mit, "Copyright (c) Inigo Quilez") { "화면 연출" },
     License("radix", "Radix Colors", Terms.Mit, "Copyright (c) 2021-2022 Modulz\nCopyright (c) 2022-Present WorkOS") { "테마의 회색" },
     License("jsoncanvas", "JSON Canvas", Terms.Mit, "Copyright (c) 2024 Obsidian.md") { "${it.nodes} 파일 형식" },
 )

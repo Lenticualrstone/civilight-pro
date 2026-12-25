@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,14 +25,15 @@ import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvEmpty
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.CvStrip
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
+import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.page
+import app.civilight.pro.core.designsystem.rememberReorder
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -41,10 +43,12 @@ import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalPaperBottom
 import app.civilight.pro.core.ui.NewChapter
 import app.civilight.pro.core.ui.PageBar
-import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.ReadOnlyStrip
 import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.SaveStrip
+import app.civilight.pro.core.ui.arrives
+import app.civilight.pro.core.ui.arriving
+import app.civilight.pro.core.ui.rememberArrivals
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
@@ -82,6 +86,8 @@ internal fun ProjectHome(key: OverviewKey) {
     val m = meta.takeIf { loaded }
     Column(Modifier.fillMaxSize()) {
         HomeBar(key.projectId, m, store, readOnly)
+        val list = rememberLazyListState()
+        SaveStrip(store, Modifier.page().padding(vertical = 8.dp), list)
         if (m == null) {
             if (loaded) Column(Modifier.weight(1f).page().padding(top = 8.dp, bottom = LocalPaperBottom.current)) {
                 CvEmpty("${copy.project} 열 수 없음", "정보 파일이 손상됨 · ${copy.library} 목록에서 사본으로 열기") { PrimaryButton(copy.library, { nav.toLibrary() }, Modifier.fillMaxWidth()) }
@@ -92,16 +98,22 @@ internal fun ProjectHome(key: OverviewKey) {
         val gap = if (Cv.frame.compact) 16.dp else 24.dp
         val live = remember(chapters) { chapters.filter { !it.archived }.sortedBy { it.index } }
         val kinds = remember(m.categories, pages) { shownKinds(m.categories, pages) }
-        val stars = remember(pages) { pages.filter { it.favorite && !it.archived }.sortedBy { it.title } }
+        val starred = remember(pages, m.starOrder) { starPages(pages, m.starOrder) }
+        val order = rememberStarOrder(app, store, LocalNotice.current, starred)
+        val reorder = rememberReorder(list, order::over, order::drop) { order.cancel() }
+        LaunchedEffect(reorder.landings) { order.landed(reorder.landed) }
+        val stars = order.shown(starred)
+        val acts = rememberRowActs(store)
         val tones = rememberTones(store)
-        val openPart: (@Composable (Modifier) -> Unit) = { ChapterGroup(live, store, m.lastChapterId, two, it, { id -> nav.go(ChapterKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id, NewChapter, fixed = true) })) }
+        val openPart: (@Composable (Modifier) -> Unit) = { ChapterGroup(live, store, m.lastChapterId, two, it, if (readOnly) null else ({ i, c -> acts.chapter(live, i, c) }), { id -> nav.go(ChapterKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id, NewChapter, fixed = true) })) }
         val wikiPart: (@Composable (Modifier) -> Unit) = { KindGroup(kinds, it, { id -> nav.go(WikiKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id) })) }
 
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 48.dp + LocalPaperBottom.current)) {
+        // 이름이 먼저 닿고, 묶음은 그 뒤에 차례로 올라온다(처음 들어올 때만).
+        val rise = rememberArrivals(arriving())
+        LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(bottom = 48.dp + LocalPaperBottom.current)) {
             // 띠가 있으면 띠의 위아래가 같도록 8, 없으면 12.
             item("strips", "strips") {
                 Column(Modifier.page().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SaveStrip(store)
                     // 웹에서 편집 중인 것은 껍데기의 막대가 알린다.
                     if (readOnly && !web) ReadOnlyStrip()
                     if (unread.isNotEmpty()) CvStrip(Ic.Alert, "읽지 못한 부분 ${unread.size}곳 · 원본 보관됨", action = "보기", onAction = { nav.go(UnreadKey(m.id)) })
@@ -110,17 +122,18 @@ internal fun ProjectHome(key: OverviewKey) {
             item("head", "head") { ProjectTitle(m, store, readOnly, Modifier.page().padding(top = if (Cv.frame.compact) 4.dp else 12.dp)) }
             item("resume", "resume") { ResumePart(m, live, readOnly, two, Modifier.page().padding(top = gap)) { id -> if (id != null) nav.go(ChapterKey(m.id, id)) else maker.open(m.id, NewChapter, fixed = true) } }
             if (two) item("parts", "parts") {
-                Row(Modifier.page().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(32.dp)) { openPart(Modifier.weight(1f)); wikiPart(Modifier.weight(1f)) }
+                Row(Modifier.arrives(rise, 0).page().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(32.dp)) { openPart(Modifier.weight(1f)); wikiPart(Modifier.weight(1f)) }
             } else {
-                item("chapters", "chapters") { openPart(Modifier.page().padding(top = gap)) }
-                item("kinds", "kinds") { wikiPart(Modifier.page().padding(top = gap)) }
+                item("chapters", "chapters") { openPart(Modifier.arrives(rise, 0).page().padding(top = gap)) }
+                item("kinds", "kinds") { wikiPart(Modifier.arrives(rise, 1).page().padding(top = gap)) }
             }
             if (stars.isNotEmpty()) {
-                item("stars", "stars") { Box(Modifier.page().padding(top = gap)) { Section(copy.favorites) } }
-                itemsIndexed(stars, { _, p -> "star-" + p.id }, { _, _ -> "star" }) { i, p ->
-                    Box(Modifier.page()) {
-                        CvRow(p.title.ifBlank { "제목 없음" }, onClick = { nav.go(PageKey(m.id, p.id)) }, lead = { PageMark(p, store, tones, size = 32.dp) }, trail = m.categories.firstOrNull { it.id == p.kind }?.name.orEmpty(), line = i > 0)
-                    }
+                item("stars", "stars") { Box(Modifier.arrives(rise, 2).page().padding(top = gap)) { Section(copy.favorites) } }
+                itemsIndexed(stars, { _, p -> starKey(p.id) }, { _, _ -> "star" }) { i, p ->
+                    StarRow(
+                        p, m.categories.firstOrNull { it.id == p.kind }?.name.orEmpty(), i > 0, order, reorder, store, tones, Modifier.arrives(rise, 3 + i), move = !readOnly && stars.size > 1,
+                        menu = { acts.star(p, if (stars.size > 1) stepItems(i, stars.size) { order.step(p.id, it) } else emptyList(), readOnly) },
+                    ) { nav.go(PageKey(m.id, p.id)) }
                 }
             }
         }
@@ -140,7 +153,7 @@ private fun HomeBar(id: String, m: ProjectMeta?, store: ProjectStore, readOnly: 
     PageBar("", root = true) {
         if (wide) SaveSlot(store) else IconBtn(Ic.Search, "검색", { nav.go(SearchKey(id)) })
         if (m == null) return@PageBar
-        if (!readOnly) IconBtn(if (m.favorite) Ic.StarOn else Ic.Star, if (m.favorite) "즐겨찾기 끄기" else "즐겨찾기", { door.favorite(m) }, tint = if (m.favorite) Cv.colors.gold else Cv.colors.on)
+        if (!readOnly) IconBtn(if (m.favorite) Ic.StarOn else Ic.Star, if (m.favorite) copy.favoriteRemove else copy.favoriteAdd, { door.favorite(m) }, tint = if (m.favorite) Cv.colors.gold else Cv.colors.on)
         Box {
             IconBtn(Ic.More, "더 보기", { more = true })
             CvMenu(more, { more = false }, buildList {

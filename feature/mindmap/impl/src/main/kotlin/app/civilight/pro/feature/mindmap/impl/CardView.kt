@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -59,12 +60,15 @@ import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvType
 import app.civilight.pro.core.designsystem.Ic
+import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.iconSize
 import app.civilight.pro.core.effects.light.landingLight
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.ui.PageFace
 import app.civilight.pro.core.ui.Tones
+import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.kindIcon
+import app.civilight.pro.core.ui.peekFrom
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -92,7 +96,7 @@ internal class CardSizer(private val measurer: TextMeasurer, type: CvType, priva
     /** 아직 놓지 않은 것의 크기(둘째 줄은 짐작). */
     fun guess(it: Item): Tile = when (it) {
         is Item.Page -> pill(CardInfo("", CardInfo.Kind.Page, 0f, 0f, it.page.title, it.page.subtitle, it.page))
-        is Item.Ch -> pill(CardInfo("", CardInfo.Kind.Chapter, 0f, 0f, it.chapter.title, "원고"))
+        is Item.Ch -> pill(CardInfo("", CardInfo.Kind.Chapter, 0f, 0f, chapterLabel(it.chapter.index, it.chapter.title), "원고"))
         is Item.Text -> Tile(wide / 2, CARD_H / 2)
     }
 
@@ -125,7 +129,8 @@ internal class CardSizer(private val measurer: TextMeasurer, type: CvType, priva
     companion object { const val PAPER = 17f; const val PAPER_Y = 13f; const val PLACEHOLDER = "글 입력" }
 }
 
-private fun faced(p: app.civilight.pro.core.model.WikiPage?) = p != null && (p.kind == Category.Character || p.portrait != null)
+/** 얼굴(초상 · 색 동그라미)로 보이는 페이지인지. 나머지는 종류의 아이콘. */
+internal fun faced(p: app.civilight.pro.core.model.WikiPage?) = p != null && (p.kind == Category.Character || p.portrait != null)
 
 @Composable
 internal fun rememberCardSizer(): CardSizer {
@@ -139,14 +144,16 @@ internal class CardDeed(val label: String, val act: () -> Unit)
 
 /**
  * 판 위의 카드 한 장. 손가락은 판([graphTouches])이 맡고, 여기서는 모양과 읽어 주기만.
- * 자리 · 크기 · 그림자는 그리는 단계에서 [node]를 읽는다.
+ * 자리 · 크기 · 그림자는 그리는 단계에서 [node]를 읽는다. [aimed] = 끌고 있는 선이 이 카드에 붙었음(고른 것과 같은 테두리).
  */
 @Composable
-internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: ProjectStore, tones: Tones, onPick: (String) -> Unit, deeds: (CardInfo) -> List<CardDeed>, draft: Draft?) {
+internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: ProjectStore, tones: Tones, onPick: (String) -> Unit, deeds: (CardInfo) -> List<CardDeed>, draft: Draft?, aimed: Boolean = false) {
     val c = Cv.colors
     val card = node.info
-    val pick by animateFloatAsState(if (picked) 1f else 0f, tween(if (Cv.reducedMotion) 0 else 100), label = "고름")
+    val pick by animateFloatAsState(if (picked || aimed) 1f else 0f, tween(if (Cv.reducedMotion) 0 else 100), label = "고름")
     val lost = card.kind == CardInfo.Kind.Lost
+    // 가만히 있는 카드는 그림자를 셈하지도 않는다.
+    val lifted by remember(node) { derivedStateOf { node.up > 0f } }
     Box(
         Modifier.zIndex(node.z.toFloat()).layout { m, _ ->
             val w = (node.hw * 2 * density).roundToInt(); val h = (node.hh * 2 * density).roundToInt()
@@ -155,12 +162,12 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
                 p.placeWithLayer(-w / 2, -h / 2) {
                     translationX = node.x * density; translationY = node.y * density
                     val s = (1 + 0.04f * node.up) * (0.92f + 0.08f * node.seen)
-                    scaleX = s; scaleY = s; alpha = node.seen
+                    scaleX = s; scaleY = s; alpha = node.seen * node.dim
                 }
             }
         }
             .landingLight(node.landed, Shape, node.landAt, DpSize(1.dp, 1.dp), node.landPower)
-            .dropShadow(Shape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * node.up }
+            .then(if (lifted) Modifier.dropShadow(Shape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * node.up } else Modifier)
             .background(c.bg, Shape)
             .drawWithContent {
                 val r = CornerRadius(CARD_R.dp.toPx())
@@ -175,7 +182,7 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
             .then(
                 if (draft != null) Modifier else Modifier.semantics(mergeDescendants = true) {
                     role = Role.Button; selected = picked
-                    onClick("고르기") { onPick(card.id); true }
+                    onClick(if (picked) "고름 풀기" else "고르기") { onPick(card.id); true }
                     if (card.isText && card.title.isBlank()) contentDescription = card.name
                     customActions = deeds(card).map { d -> CustomAccessibilityAction(d.label) { d.act(); true } }
                 },
@@ -188,7 +195,7 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
         } else Row(Modifier.fillMaxSize().padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Lead(card, store, tones)
             Column(Modifier.weight(1f)) {
-                Text(card.title, style = sizer.name, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.title, if (card.page != null) Modifier.peekFrom("name-${card.page.id}") else Modifier, style = sizer.name, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (card.desc.isNotEmpty()) Text(card.desc, style = sizer.desc, color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -198,7 +205,7 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
 @Composable
 private fun Lead(card: CardInfo, store: ProjectStore, tones: Tones) {
     val p = card.page
-    if (p != null && faced(p)) PageFace(p, store, tones, size = FACE.dp)
+    if (p != null && faced(p)) PageFace(p, store, tones, Modifier.peekFrom("face-${p.id}"), FACE.dp)
     else Icon(cardIcon(card), null, Modifier.size(iconSize(ICON.dp)), tint = Cv.colors.sub)
 }
 
@@ -223,8 +230,8 @@ internal class Draft(val value: TextFieldValue, val onChange: (TextFieldValue) -
 @Composable
 private fun DraftField(draft: Draft, style: TextStyle) {
     val c = Cv.colors
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val focus = remember { FocusRequester() }; val overlay = LocalOverlay.current
+    LaunchedEffect(Unit) { focus.take(overlay) }
     BasicTextField(
         draft.value, draft.onChange, Modifier.focusRequester(focus).semantics { contentDescription = "글 카드" },
         textStyle = style.copy(color = c.on), cursorBrush = SolidColor(c.accent), maxLines = LINES,

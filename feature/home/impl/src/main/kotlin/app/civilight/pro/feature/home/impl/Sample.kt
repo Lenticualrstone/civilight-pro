@@ -28,7 +28,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
 
     fun page(kind: String, title: String, subtitle: String, body: String, affiliation: String? = null): WikiPage {
         val p = store.createPage(kind, title, affiliation)
-        val filled = p.copy(subtitle = subtitle, blocks = listOf(sec("개요"), para(body)))
+        val filled = p.copy(subtitle = subtitle, blocks = listOf(sec("소개"), para(body)))
         store.updatePage(filled)
         return filled
     }
@@ -58,7 +58,7 @@ internal suspend fun createSampleWorld(app: AppContainer): ProjectMeta {
             tags = listOf("주인공", "여름별"),
             infobox = listOf(InfoField("나이", "17"), InfoField("배", "등대선 「여름별」"), InfoField("고향", port.title, link = port.id)),
             blocks = listOf(
-                sec("개요"),
+                sec("소개"),
                 para("등대선 「여름별」의 **견습 항해사**. 안개 속 목소리를 처음 들은 사람."),
                 sec("이야기"),
                 para("${link(port)}에서 자라 열넷에 ${link(guild)}에 들어갔다. 어머니가 ${link(fog)}에서 사라진 뒤로 ${link(lamp)}을 혼자 지킨다.[^1]"),

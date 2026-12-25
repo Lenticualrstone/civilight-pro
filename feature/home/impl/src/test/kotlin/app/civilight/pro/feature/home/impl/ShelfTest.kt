@@ -49,6 +49,20 @@ class ShelfTest {
         assertEquals(listOf("a", "d", "c", "b"), homeOrder(live, listOf("a")).map { it.id })
     }
 
+    @Test fun `즐겨찾기를 앞뒤로 옮기면 그 차례로 보인다`() {
+        val live = shelfOf(listOf(project("a", 1, star = true), project("b", 9), project("c", 5, star = true), project("d", 7, star = true)), emptyList(), emptyList()).live
+        // 정한 적 없음 · 옛 버전이 남긴 것(지운 것, 즐겨찾기가 아닌 것, 숨긴 것이 섞임).
+        for (old in listOf(emptyList(), listOf("gone", "c", "b", "a", "secret"))) {
+            val stars = homeOrder(live, old).filter { it.favorite }.map { it.id }
+            for (i in stars.indices) for (by in listOf(-1, 1)) {
+                val next = movedTo(stars, stars[i], i + by) ?: continue
+                val saved = keptOrder(next, old)
+                assertEquals(next + "b", homeOrder(live, saved).map { it.id })
+                assertTrue(saved.containsAll(old))
+            }
+        }
+    }
+
     @Test fun `이어 쓰기 - 세지 않았으면 기다리고 쓴 장이 없으면 다음 프로젝트`() {
         val live = listOf(project("a", 9), project("b", 5))
         assertEquals(Resume.Counting, resumeOf(live, emptyMap()))
@@ -94,8 +108,8 @@ class ShelfTest {
         val c = Chapter("c", "북항의 밤", updatedAt = now)
         assertEquals("비어 있음", chapterEnd(c, ChapterStats(0, 0, null, emptyList()), now))
         assertEquals("오늘", chapterEnd(c, null, now))
-        assertEquals("하늬 「제 발자국이 아니에요.」", lastWords(sum("c")))
-        assertEquals("아직 비어 있음", lastWords(sum("c", null, null)))
+        assertEquals("유리등 항로 · 하늬 「제 발자국이 아니에요.」", lastWords("유리등 항로", sum("c")))
+        assertEquals("유리등 항로 · 아직 비어 있음", lastWords("유리등 항로", sum("c", null, null)))
     }
 
     @Test fun `위키 묶음은 페이지가 있는 종류와 직접 만든 종류`() {

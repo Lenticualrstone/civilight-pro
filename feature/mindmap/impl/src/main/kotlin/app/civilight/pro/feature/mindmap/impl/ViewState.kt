@@ -34,6 +34,10 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
     /** 사람이 옮기지 않은 「맞춤」 그대로인지. 그러면 접고 펼 때 다시 맞춘다. */
     private var fitted = false
     private var job: Job? = null
+    /** 던진 판이 미끄러져 갈 곳. */
+    private var slide: View? = null
+    /** 저절로 가고 있거나 간 곳. 그 뒤에 손이 닿았으면 null. */
+    private var gliding: View? = null
 
     val now get() = View(x, y, zoom)
     fun worldX(px: Float) = (px - x) / (zoom * density)
@@ -79,11 +83,33 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
     /** 밀어 올린 뒤로 사람이 옮기지 않았으면 제자리로. */
     fun unlift() { val v = lifted ?: return; glide(v); lifted = null }
 
+    // ── 사이드 보기에 자리를 내준다 ──
+    private class Lean(val from: View, val to: View, val fitted: Boolean)
+    private var leaned: Lean? = null
+    /** 가운데에서 100 넘게 벗어난 카드(가로 [wx])를 옆 칸에 열면 판이 32만큼 가운데로 다가온다. */
+    fun lean(wx: Float) {
+        val off = screenX(wx) - w / 2
+        if (abs(off) <= 100f * density) return
+        val base = lifted ?: now; val was = fitted
+        val to = base.copy(x = base.x - 32f * density * (if (off < 0f) -1f else 1f))
+        glide(to); leaned = Lean(base, to, was)
+    }
+    /** 닫으면 제자리로. 그 사이 사람이 판을 옮겼으면 그대로 둔다. */
+    fun unlean() {
+        val l = leaned ?: return
+        leaned = null
+        if (gliding === l.to) { glide(l.from); fitted = l.fitted }
+    }
+
     /** 기억한 자리에 카드가 하나도 없으면(그 사이 옮기거나 지움) 전체를 본다. */
     private fun bring() { val s = seen(); val all = boxes(); if (all.isNotEmpty() && all.none { it.overlaps(s, 0f) }) fit(false) }
 
-    /** 움직이던 것을 멈춘다. 움직이고 있었으면 true. */
-    fun stop(): Boolean { val live = job?.isActive == true; job?.cancel(); job = null; return live }
+    /** 움직이던 것을 멈춘다. 던진 판이 아직 눈에 띄게 미끄러지고 있었으면 true — 그 손은 누름이 아니라 멈춤이다. 맞추기처럼 저절로 가던 중이면 누름을 막지 않는다. */
+    fun stop(): Boolean {
+        val to = slide?.takeIf { job?.isActive == true }
+        job?.cancel(); job = null; slide = null; gliding = null
+        return to != null && abs(to.x - x) + abs(to.y - y) > 16f * density
+    }
 
     fun fit(smooth: Boolean = true) {
         val b = boundsOf(boxes())
@@ -99,16 +125,30 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
         glide(v.copy(y = v.y + (at - 0.5f) * h))
     }
 
-    /** 두 배율 사이를 고르게 지나며, 도착할 화면 한가운데의 점이 곧게 옮겨 온다. */
-    private fun glide(to: View) {
+    /** [b]가 왼쪽 아래의 막대(폭 [wide], 높이 [room], px)에 덮이면 그만큼만 올린다. 키보드 때문에 밀어 올려 둔 판은 제자리로 돌아간 모습으로 셈한다. */
+    fun uncover(b: CardBox, wide: Float, room: Float) {
+        val v = lifted ?: now; val k = v.zoom * density
+        val over = v.y + b.bottom * k - (h - room)
+        if (over > 0f && v.x + b.left * k < wide) glide(v.copy(y = v.y - over))
+    }
+
+    /** 빈 곳이나 카드를 두 번 누름: 누른 자리([fx], [fy], px)를 붙든 채 1.6배. 다 커졌으면 제 크기로. 붙든 자리는 판의 끝을 넘을 때만 비켜난다. */
+    fun magnify(fx: Float, fy: Float) {
+        val v = now.zoomTo(if (zoom > 1.9f) 1f else zoom * 1.6f, fx, fy)
+        glide(range(v.zoom)?.clamp(v) ?: v, (fx - x) / zoom, (fy - y) / zoom, 260f)
+    }
+
+    /** 두 배율 사이를 고르게 지나며, 판의 한 점([wx], [wy], 배율 1의 px — 따로 없으면 도착할 화면의 한가운데)이 곧게 옮겨 온다. */
+    private fun glide(to: View, wx: Float = (w / 2 - to.x) / to.zoom, wy: Float = (h / 2 - to.y) / to.zoom, stiff: Float = 240f) {
         stop(); fitted = false; lifted = null
+        gliding = to
         if (reduced || w == 0f) { put(to); return }
         val from = now
-        val wx = (w / 2 - to.x) / to.zoom; val wy = (h / 2 - to.y) / to.zoom
         val ax = from.x + wx * from.zoom; val ay = from.y + wy * from.zoom
-        run(spring(1f, 240f, 0.0005f)) { p ->
+        val bx = to.x + wx * to.zoom; val by = to.y + wy * to.zoom
+        run(spring(1f, stiff, 0.0005f)) { p ->
             val z = exp(ln(from.zoom) + (ln(to.zoom) - ln(from.zoom)) * p)
-            put(View(ax + (w / 2 - ax) * p - wx * z, ay + (h / 2 - ay) * p - wy * z, z))
+            put(View(ax + (bx - ax) * p - wx * z, ay + (by - ay) * p - wy * z, z))
         }
     }
     private fun run(spec: AnimationSpec<Float>, step: (Float) -> Unit) { job = scope.launch { animate(0f, 1f, animationSpec = spec) { p, _ -> step(p) } } }
@@ -143,6 +183,7 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
         val gx = goal(x, vx, r.minX, r.maxX); val gy = goal(y, vy, r.minY, r.maxY)
         if (abs(gx - x) < 1f && abs(gy - y) < 1f) return
         if (reduced) { put(View(gx, gy, zoom)); return }
+        slide = View(gx, gy, zoom)
         job = scope.launch {
             coroutineScope {
                 launch { animate(x, gx, if (x < r.minX || x > r.maxX) 0f else vx, spring(1f, 110f, 0.5f)) { p, _ -> x = p } }

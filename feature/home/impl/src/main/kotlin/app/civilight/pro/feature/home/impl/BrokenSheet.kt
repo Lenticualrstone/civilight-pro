@@ -55,7 +55,7 @@ internal fun BrokenSheet(project: DamagedProject?, door: ProjectDoor, onDismiss:
                     }
                 }
             }, Modifier.fillMaxWidth(), busy = busy)
-            SecondaryButton("원본 파일 내보내기", { last?.let { door.exporter.raw(it.id, title ?: copy.project) } }, Modifier.fillMaxWidth(), busy = last?.let { door.exporter.busy(it.id) } == true)
+            SecondaryButton("원본 파일 내보내기", { last?.let { door.exporter.raw(it.id, title ?: copy.project) } }, Modifier.fillMaxWidth(), busy = last?.let { door.exporter.busy(it.id) } == true, busyText = "내보내는 중")
         }
     }
 }

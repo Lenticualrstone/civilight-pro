@@ -67,9 +67,13 @@ internal fun rememberGraph(store: ProjectStore, mapId: String?, kept: Kept): Gra
     val notice = LocalNotice.current; val confirm = LocalConfirm.current
     val haptic by rememberUpdatedState(LocalHapticFeedback.current)
     val sizer = rememberCardSizer()
-    val desk = remember(store, mapId) { GraphDesk(store, mapId) }
+    val desk = remember(store, mapId) { GraphDesk(StoreShelf(store, mapId)) }
     val g = remember(desk, density, kept) {
-        Graph(store, desk, GraphState(density, scope), kept, scope, notice, confirm) { strong -> haptic.performHapticFeedback(if (strong) HapticFeedbackType.GestureEnd else HapticFeedbackType.SegmentFrequentTick) }
+        Graph(desk, GraphState(density, scope), kept, scope, object : Outside {
+            override fun tell(text: String, action: String?, onAction: () -> Unit) = notice.show(text, action, onAction)
+            override fun ask(title: String, body: String, action: String, danger: Boolean, onConfirm: () -> Unit) = confirm.ask(title, body, action, danger, onConfirm = onConfirm)
+            override fun buzz(strong: Boolean) = haptic.performHapticFeedback(if (strong) HapticFeedbackType.GestureEnd else HapticFeedbackType.SegmentFrequentTick)
+        })
     }
     g.sizer = sizer
     val still = Cv.reducedMotion
@@ -87,14 +91,23 @@ internal fun GraphKeeping(g: Graph, parts: Parts, store: ProjectStore, place: St
     // 앱의 기억에서 지워졌을 때를 위한 여벌(이름 · 배율까지 화면과 함께 남는다).
     var spare by rememberSaveable(place) { mutableStateOf<List<Float>?>(null) }
 
-    DisposableEffect(state, parts, sizer) {
+    DisposableEffect(state, parts, sizer, loaded) {
         if (loaded) {
-            state.sync(parts.cards, sizer::of, parts.lines, sizer::label, g.takeGive(), jump = !view.ready)
-            if (parts.cards.isEmpty()) view.close()
+            state.sync(parts.cards, sizer::of, parts.lines, { s, strong -> Label(sizer.label(s, strong)) }, g.takeGive(), jump = !view.ready)
+            g.settle()
+            // 다 비우면 보던 자리도 잊는다. 다음에 놓는 카드는 처음부터 다 보이게.
+            if (parts.cards.isEmpty()) { if (view.ready) { app.session.setMapView(place, null); spare = null }; view.close() }
         }
         onDispose {}
     }
+    // 웹 편집이 시작되면 쓰던 자리를 거둔다. 남겨 두면 적히지 않을 글을 계속 쓰게 된다.
+    LaunchedEffect(state, loaded, g.canEdit) { if (loaded && !g.canEdit) g.halt() }
+    // 떠날 때는 이름 · 글을 끝맺는다(아무것도 쓰지 않은 글 카드는 남지 않는다).
+    val last by rememberUpdatedState(g)
+    DisposableEffect(Unit) { onDispose { last.endText() } }
     LaunchedEffect(state) { state.run() }
+    // 고른 카드와 이어진 것만 또렷하게, 양 끝에는 점.
+    LaunchedEffect(state) { snapshotFlow { g.kept.picked to g.grips }.collect { (id, grips) -> state.focusOn(id, grips) } }
     // 위키에서 바뀐 관계를 선에 맞춘다.
     if (!g.isNote) LaunchedEffect(parts.pages, parts.map, g.canEdit) { if (g.canEdit) g.follow() }
 
@@ -124,7 +137,9 @@ internal fun GraphKeeping(g: Graph, parts: Parts, store: ProjectStore, place: St
     // 쓰는 카드나 이름표가 키보드에 가리면 판을 밀어 올리고, 다 쓰면 돌아온다.
     val ime = WindowInsets.ime; val density = LocalDensity.current
     LaunchedEffect(state) {
-        snapshotFlow { Triple(ime.getBottom(density), g.kept.writing ?: g.kept.line.takeIf { g.kept.renaming }, view.h) }.collectLatest { (key, what, h) ->
+        // 쓰는 동안 카드가 자라면 그만큼 더 올린다.
+        snapshotFlow { Triple(ime.getBottom(density), (g.kept.writing ?: g.kept.line.takeIf { g.kept.renaming })?.let { it to state.node(it)?.hh }, view.h) }.collectLatest { (key, who, h) ->
+            val what = who?.first
             if (what == null || key == 0) { view.unlift(); return@collectLatest }
             delay(80)
             val n = state.node(what); val e = if (n == null) state.line(what) else null
@@ -151,8 +166,9 @@ internal fun choicesOf(parts: Parts, words: CardWords): List<Choice> {
     val sorts = parts.categories.associateBy { it.id }
     val by = koreanCollator()
     val pages = parts.pages.values.filter { !it.archived || it.id in at }.sortedWith { a, b -> compareValues(order[a.kind] ?: 99, order[b.kind] ?: 99).takeIf { it != 0 } ?: by.compare(a.title, b.title) }
+    val names = chapterNames(parts.chapters)
     return pages.map { p -> Choice(pageInfo(p, sorts[p.kind], words), Item.Page(p), at[p.id]) } +
-        parts.chapters.filter { !it.archived || it.id in at }.map { c -> Choice(CardInfo("", CardInfo.Kind.Chapter, 0f, 0f, c.title.ifBlank { "제목 없음" }, words.manuscript, chapterId = c.id), Item.Ch(c), at[c.id]) }
+        parts.chapters.filter { !it.archived || it.id in at }.map { c -> Choice(CardInfo("", CardInfo.Kind.Chapter, 0f, 0f, names.getValue(c.id), words.manuscript, chapterId = c.id), Item.Ch(c), at[c.id]) }
 }
 
 /** 검색에는 관계도 안의 글 카드도 나온다. */

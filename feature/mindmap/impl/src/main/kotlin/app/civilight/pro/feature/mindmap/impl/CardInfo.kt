@@ -6,6 +6,8 @@ import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.NodeRole
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.ui.chapterLabel
+import app.civilight.pro.core.ui.chapterName
 
 /** 카드 한 장에 보일 것. [x] · [y]는 저장된 상자의 가운데(dp). */
 internal data class CardInfo(
@@ -32,13 +34,20 @@ internal data class CardInfo(
 /** 화면 이름 가운데 카드에 적히는 것(설정 › 용어). */
 internal class CardWords(val manuscript: String, val memo: String, val archived: String)
 
+/** 장마다 보일 이름. 번호는 보관하지 않은 장의 차례에서 나온다(「1장 · 첫 번째 등」). [chapters]는 차례대로. */
+internal fun chapterNames(chapters: Collection<Chapter>): Map<String, String> {
+    var i = 0
+    return chapters.associate { c -> c.id to if (c.archived) chapterName(c.title).ifEmpty { "제목 없음" } else chapterLabel(i++, c.title) }
+}
+
 internal fun cardsOf(map: NodeMap, pages: Map<String, WikiPage>, chapters: Map<String, Chapter>, categories: List<Category>, words: CardWords): List<CardInfo> {
     val kinds = categories.associateBy { it.id }
+    val names = chapterNames(chapters.values)
     return map.canvas.nodes.map { n ->
         val info = map.infoOf(n)
         when (info.role) {
             NodeRole.Page -> pages[info.pageId]?.let { p -> pageCard(n, p, kinds[p.kind], words) } ?: lost(n, "삭제된 페이지")
-            NodeRole.Chapter -> chapters[info.chapterId]?.let { c -> card(n, CardInfo.Kind.Chapter, c.title.ifBlank { "제목 없음" }, kept(words.manuscript, c.archived, words)).copy(chapterId = c.id) } ?: lost(n, "삭제된 장")
+            NodeRole.Chapter -> chapters[info.chapterId]?.let { c -> card(n, CardInfo.Kind.Chapter, names.getValue(c.id), kept(words.manuscript, c.archived, words)).copy(chapterId = c.id) } ?: lost(n, "삭제된 장")
             else -> card(n, CardInfo.Kind.Text, n.text.orEmpty(), when (info.role) { NodeRole.Footnote -> "각주"; NodeRole.Branch -> "분기"; else -> "" })
         }
     }

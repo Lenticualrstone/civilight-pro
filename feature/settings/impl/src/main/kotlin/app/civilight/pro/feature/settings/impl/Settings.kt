@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,17 +57,19 @@ import app.civilight.pro.core.model.DarkMode
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalDetailPane
 import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalPaperBottom
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.rememberExporter
+import app.civilight.pro.core.ui.trashOf
 import app.civilight.pro.feature.home.api.TrashKey
 
 /** 설정의 속 화면. [title] = 위 막대의 이름. 밝기와 테마는 한 화면이라 [Look] 하나로 그린다. */
 internal enum class Place(val title: String) {
-    Bright("테마"), Font("글꼴"), Theme("테마"), Icon("앱 아이콘"), Terms("용어"), Web("웹 연결"), About("정보"), License("오픈소스 라이선스");
+    Bright("테마"), Font("글꼴"), Theme("테마"), Icon("앱 아이콘"), Terms("용어"), Web("웹 연결"), Trash("휴지통"), About("정보"), License("오픈소스 라이선스");
 
     /** 같은 화면은 같은 이름(옮겨 가도 다시 그리지 않는다). */
     val face: String get() = if (this == Bright) Theme.name else name
@@ -83,17 +86,20 @@ internal fun Settings(start: Place? = null) {
     val nav = LocalNavigator.current
     val wide = LocalShell.current.wide
     var name by rememberSaveable { mutableStateOf(start?.name) }
-    val at = name?.let { n -> Place.entries.firstOrNull { it.name == n } }
+    val chosen = name?.let { n -> Place.entries.firstOrNull { it.name == n } }
+    // 휴지통은 제 위 막대를 가진 화면이라 좁을 때는 그 화면으로 간다. 넓을 때 옆 칸에 열어 둔 채 접으면 보던 것이 이어지게 옮겨 준다.
+    val at = chosen.takeIf { wide || it != Place.Trash }
     fun go(p: Place?) { name = p?.name }
+    LaunchedEffect(chosen == Place.Trash && !wide) { if (chosen == Place.Trash && !wide) { go(null); nav.go(TrashKey(null)) } }
     val shown = at ?: if (wide) Place.Bright else null
     val steps = if (wide) at?.up != null else at != null && at != start
     fun back() { if (steps) go(at?.up) else nav.back() }
-    CvBack(steps, ::back)
+    CvBack(steps) { back() }
 
     Column(Modifier.fillMaxSize()) {
         CvSwap(if (wide) null else at, key = { it?.face }) { p ->
             val crumbs = if (wide && shown?.up != null) listOf(Crumb(shown.up!!.title) { go(shown.up) }, Crumb(shown.title)) else emptyList()
-            PageBar(p?.title.orEmpty(), root = p == null, crumbs = crumbs, onBack = ::back)
+            PageBar(p?.title.orEmpty(), root = p == null, crumbs = crumbs, onBack = { back() })
         }
         val items = rememberItems(wide) { go(it) }
         val line = Cv.colors.line
@@ -110,8 +116,12 @@ internal fun Settings(start: Place? = null) {
                     val enter = fadeIn(tween<Float>(CvMotion.IN, 80, LinearEasing).orSnap())
                     val exit = fadeOut(tween<Float>(90, easing = LinearEasing).orSnap())
                     AnimatedContent(shown, Modifier.fillMaxSize(), { ContentTransform(enter, exit, sizeTransform = null) }, contentKey = { it?.face }, label = "설정의 속") { p ->
-                        if (p == null) Page(listScroll, top = 8.dp) { CardList(items) }
-                        else holder.SaveableStateProvider(p.face) { Page(rememberScrollState(), top = 16.dp) { Content(p, ::go) } }
+                        when (p) {
+                            null -> Page(listScroll, top = 8.dp) { CardList(items) }
+                            // 저 혼자 넘기는 목록이라 [Page]에 넣지 않는다.
+                            Place.Trash -> holder.SaveableStateProvider(p.face) { LocalDetailPane.current?.invoke(TrashKey(null)) }
+                            else -> holder.SaveableStateProvider(p.face) { Page(rememberScrollState(), top = 16.dp) { Content(p) { go(it) } } }
+                        }
                     }
                 }
             }
@@ -128,6 +138,7 @@ private fun Content(p: Place, go: (Place) -> Unit) = when (p) {
     Place.Web -> LocalLinkDoor.current?.Settings() ?: Unit
     Place.About -> AboutContent { go(Place.License) }
     Place.License -> LicenseContent()
+    Place.Trash -> Unit
 }
 
 /** 넘기는 한 단. 아래 여백은 제스처 막대와 떠 있는 웹 연결 막대를 비켜 준다. */
@@ -151,19 +162,21 @@ private fun rememberItems(wide: Boolean, go: (Place) -> Unit): List<List<Item>> 
     val themes by app.themes.themes.collectAsState()
     val trash by app.projects.trash.collectAsState()
     val exporter = rememberExporter(app)
+    val turnsIcon = rememberAppIconTurn() != null
     fun item(p: Place, label: String, icon: ImageVector, value: String?) = Item(label, icon, value, p) { go(p) }
     return listOf(
-        listOf(
+        listOfNotNull(
             item(Place.Bright, "밝기", Ic.Theme, brightName(settings.darkMode)),
             item(Place.Font, "글꼴", Ic.Text, fontName(settings.scriptFont)),
             item(Place.Theme, "테마", Ic.Drop, (themes.firstOrNull { it.id == settings.themeId } ?: app.themes.default).nameKo),
-            item(Place.Icon, "앱 아이콘", Ic.Home, AppIcons.byId(settings.appIcon).label),
+            if (turnsIcon) item(Place.Icon, "앱 아이콘", Ic.Home, AppIcons.byId(settings.appIcon).label) else null,
             item(Place.Terms, "용어", Ic.Lines, copy.terminologyName),
         ),
         listOfNotNull(
             door?.let { item(Place.Web, it.title, Ic.Globe, it.label ?: "연결 안 됨") },
             Item("모두 내보내기", Ic.Download, null, null, exporter.busy) { exporter.all() },
-            Item("휴지통", Ic.Trash, trash.size.takeIf { it > 0 }?.toString(), null) { nav.go(TrashKey(null)) },
+            // 숨긴 프로젝트의 것은 이 휴지통에 보이지 않으므로 세지 않는다.
+            Item("휴지통", Ic.Trash, trashOf(trash, settings.hiddenProjects).size.takeIf { it > 0 }?.toString(), Place.Trash) { if (wide) go(Place.Trash) else nav.go(TrashKey(null)) },
         ),
         listOf(item(Place.About, "정보", Ic.Book, rememberAppVersion().substringBefore('-'))),
     ).let { if (wide) listOf(it.flatten()) else it }

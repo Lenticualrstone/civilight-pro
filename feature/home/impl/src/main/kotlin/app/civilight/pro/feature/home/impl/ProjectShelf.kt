@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import app.civilight.pro.core.data.DamagedProject
 import app.civilight.pro.core.data.ProjectSummary
-import app.civilight.pro.core.model.AppSettings
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.LocalAppContainer

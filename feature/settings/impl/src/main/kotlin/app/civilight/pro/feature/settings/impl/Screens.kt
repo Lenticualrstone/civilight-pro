@@ -14,5 +14,3 @@ import androidx.compose.runtime.Composable
 @Composable fun AboutScreen() = Settings(Place.About)
 @Composable fun LicenseScreen() = Settings(Place.License)
 
-/** 옛 「화면 효과」. 새 설정에는 없다. 되살린 자리에 남아 있으면 설정을 보인다. */
-@Composable fun EffectsScreen() = Settings()

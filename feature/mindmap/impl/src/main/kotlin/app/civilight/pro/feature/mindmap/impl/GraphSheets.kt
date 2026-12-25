@@ -38,6 +38,7 @@ import app.civilight.pro.core.designsystem.LabeledField
 import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.designsystem.RowCheck
 import app.civilight.pro.core.designsystem.RowIcon
+import app.civilight.pro.core.format.SearchText
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.gwaWa
 
@@ -84,7 +85,7 @@ internal fun AddSheet(open: Boolean, onDismiss: () -> Unit, title: String, all: 
         PrimaryButton(if (chosen.size > 1) "${chosen.size}개 추가" else "추가", { onAdd(chosen.map { it.item }) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty(), alternatives = listOf("추가", "00개 추가"))
     })) {
         val q = find.trim()
-        val shown = if (q.isEmpty()) rest else rest.filter { it.card.title.contains(q, true) || it.card.desc.contains(q, true) }
+        val shown = SearchText.pick(rest, q, { it.card.title }, { it.card.desc })
         if (rest.size > 6) CvSearch(find, { find = it }, "이름으로 검색")
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             if (q.isEmpty()) {
@@ -110,7 +111,7 @@ internal fun FindSheet(open: Boolean, onDismiss: () -> Unit, title: String, all:
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val q = find.trim()
-    val hits = if (q.isEmpty()) all else all.filter { it.card.name.contains(q, true) || it.card.desc.contains(q, true) }
+    val hits = SearchText.pick(all, q, { it.card.name }, { it.card.desc })
     val here = hits.filter { it.on != null }; val away = if (canAdd) hits.filter { it.on == null } else emptyList()
     CvSearch(find, { find = it }, "이름으로 검색", Modifier.focusRequester(focus), onSearch = { here.firstOrNull()?.let { onShow(it.on!!) } ?: away.singleOrNull()?.let { onAdd(it.item) } })
     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {

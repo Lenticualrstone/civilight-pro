@@ -62,7 +62,7 @@ internal fun AppIconContent() {
         flusher.flush()
         // 바꾸는 순간 앱이 닫히므로 설정을 먼저 적는다. 별칭이 바뀌지 않았으면 되돌린다.
         app.settings.setAppIcon(target.id)
-        if (!turn(now, target)) {
+        if (turn?.invoke(now, target) != true) {
             app.settings.setAppIcon(now.id)
             notice.show("앱 아이콘을 바꾸지 못함 · 다시 시도")
         }
