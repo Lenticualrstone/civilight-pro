@@ -126,11 +126,12 @@ private fun BoxScope.LinkFloat(door: AppLinkDoor) {
     Box(Modifier.matchParentSize().onGloballyPositioned { host.paper = IntRect(it.positionInWindow().round(), it.size) })
 
     Told(door)
+    // 이어져 있지도, 판이 움직이고 있지도 않으면 글을 재지 않는다(앱을 켤 때마다 드는 일).
+    if (!stage.held && !motion.present) { SideEffect { door.room = 0.dp }; return }
     val sizes = rememberPlateSizes(IntSize(host.paper.width, host.paper.height), inScript)
     val taken = if (stage.held) sizes.barHeightDp + sizes.barBottomDp else 0.dp
     SideEffect { door.room = if (!stage.held) 0.dp else if (inScript) (taken + sizes.barBottomDp - 116.dp).coerceAtLeast(0.dp) else taken }
     if (stage.held) NoticeRoom(taken)
-    if (!motion.present) return
 
     val look = rememberLook(door, stage)
     val act = rememberActions(door)
@@ -174,9 +175,10 @@ private fun rememberLook(door: AppLinkDoor, stage: LinkStage): PlateLook {
         val near = door.nearby.granted
         val vault = vaultWords(settings.hiddenProjects.isNotEmpty(), s.vaultOpen, s.vaultSending)
         last[0] = PlateLook(
-            stage, wordsOf(stage, s.browser, door.nearby.first, s.fail, (flow.before as? BeforeLink.NoScanner)?.why),
+            stage, wordsOf(stage, s.browser, door.nearby.first, s.fail, (flow.before as? BeforeLink.NoScanner)?.why, s.kept != null),
             DetailRow("연결 방법", wayText(s.via, near, timeLabel(flow.savedAt)), if (needsNearby(s.via, near)) "켜기" else null, label = "주변 기기 권한 켜기"),
             DetailRow(hidden, vault.desc, vault.action, vault.busy, label = vault.action?.let { "$hidden ${if (s.vaultOpen) "웹에서 잠그기" else it}" }),
+            flow.keep,
         )
     }
     return last[0]!!
@@ -214,7 +216,8 @@ private fun rememberActions(door: AppLinkDoor): PlateActions {
             override fun right() {
                 if (early()) return
                 when (flow.stage) {
-                    LinkStage.Address, LinkStage.NoScanner -> flow.scan()
+                    // 찾는 중에는 기억한 컴퓨터일 때만 눌린다: 기다리지 않고 스캔으로.
+                    LinkStage.Address, LinkStage.NoScanner, LinkStage.Find -> flow.scan()
                     LinkStage.Failed -> flow.retry()
                     LinkStage.Ask -> door.accept()
                     LinkStage.Live, LinkStage.More -> flow.disconnect()
@@ -225,6 +228,7 @@ private fun rememberActions(door: AppLinkDoor): PlateActions {
             override fun dismiss() { if (!early()) flow.dismiss() }
             override fun way() = door.nearby.turnOn()
             override fun vault() = openVault()
+            override fun keep(on: Boolean) = flow.turnKeep(on)
         }
     }
 }

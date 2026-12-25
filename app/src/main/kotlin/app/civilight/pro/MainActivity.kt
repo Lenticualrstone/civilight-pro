@@ -2,16 +2,21 @@ package app.civilight.pro
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.civilight.pro.core.brand.AppIconSwitch
 import app.civilight.pro.core.data.AppContainer
+import app.civilight.pro.core.designsystem.isDark
 import app.civilight.pro.core.ui.DocRef
 import app.civilight.pro.core.ui.ShareToNote
 import android.widget.Toast
@@ -44,6 +49,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) { receiveFile(intent); receiveShare(intent, container) }
         val firstLaunch = savedInstanceState == null
         setContent {
+            val settings by container.settings.settings.collectAsState()
+            val dark = isDark(settings.darkMode)
+            LaunchedEffect(dark) { barsFor(dark) }
             CivilightRoot(
                 container = container,
                 playIntro = firstLaunch,
@@ -54,6 +62,12 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+
+    /** 시계와 배터리의 색은 기기가 아니라 앱의 밝기를 따른다(기기는 밝게, 앱은 어둡게 둔 때에도 보이도록). */
+    private fun barsFor(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+        navigationBarStyle = SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

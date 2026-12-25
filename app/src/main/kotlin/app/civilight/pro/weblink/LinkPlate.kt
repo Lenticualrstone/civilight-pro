@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -58,10 +61,13 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvSwap
+import app.civilight.pro.core.designsystem.CvSwitch
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.PanelShape
 import app.civilight.pro.core.designsystem.RowAction
+import app.civilight.pro.core.designsystem.RowShape
 import app.civilight.pro.core.designsystem.SecondaryButton
+import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.floating
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.effects.light.LinkGlow
@@ -74,7 +80,7 @@ internal data class DetailRow(val name: String, val desc: String, val action: St
 
 /** 판이 지금 보일 것 한 장. 판이 내려가는 동안에는 마지막 것을 그대로 쓴다. */
 @Immutable
-internal data class PlateLook(val stage: LinkStage, val words: LinkWords, val way: DetailRow, val vault: DetailRow)
+internal data class PlateLook(val stage: LinkStage, val words: LinkWords, val way: DetailRow, val vault: DetailRow, val keep: Boolean = false)
 
 /** 판에서 누르는 것. */
 internal interface PlateActions {
@@ -84,6 +90,7 @@ internal interface PlateActions {
     fun dismiss()
     fun way()
     fun vault()
+    fun keep(on: Boolean)
 }
 
 private fun glowOf(s: LinkStage): LinkGlow = when (s) {
@@ -128,7 +135,7 @@ internal fun LinkPlate(look: PlateLook, sizes: PlateSizes, motion: PlateMotion, 
         val m = motion.bar.value
         val t = motion.tall.value
         val w = mix(sizes.panelW, sizes.barW, m)
-        val panelH = mix(sizes.panelH, sizes.moreH, t).coerceAtMost(p.height - 16.dp.toPx())
+        val panelH = mix(mix(sizes.panelH, sizes.askH, motion.ask.value), sizes.moreH, t).coerceAtMost(p.height - 16.dp.toPx())
         val h = mix(panelH, sizes.barH, m)
         val bottom = floor(m) + mix(8.dp.toPx(), sizes.barBottom, m)
         val it = ms.first().measure(Constraints.fixed(w.roundToInt().coerceAtLeast(0), h.roundToInt().coerceAtLeast(0)))
@@ -159,17 +166,18 @@ private fun PlateBody(look: PlateLook, sizes: PlateSizes, motion: PlateMotion, a
     }
 }
 
-/** 이름 · 한 줄 · 설명(또는 자세히의 두 줄). 판이 줄어드는 동안에도 줄이 다시 나뉘지 않게 폭을 고정한다. */
+/** 이름 · 한 줄 · 설명(확인에서는 그 아래에 「이 컴퓨터 기억」, 자세히에서는 대신 두 줄). 판이 줄어드는 동안에도 줄이 다시 나뉘지 않게 폭을 고정한다. */
 @Composable
 private fun PanelText(look: PlateLook, sizes: PlateSizes, act: PlateActions) {
     val c = Cv.colors
     val t = Cv.type
     val more = look.stage == LinkStage.More
+    val ask = look.stage == LinkStage.Ask
     val lines = if (sizes.big) 2 else 1
     Box(
         Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).layout { m, _ ->
             val w = sizes.panelW.roundToInt()
-            val h = (if (more) sizes.moreH else sizes.panelH).coerceAtMost(sizes.roomH).roundToInt()
+            val h = (if (more) sizes.moreH else if (ask) sizes.askH else sizes.panelH).coerceAtMost(sizes.roomH).roundToInt()
             val p = m.measure(Constraints.fixed(w, h))
             layout(w, h) { p.place(0, 0) }
         },
@@ -185,7 +193,8 @@ private fun PanelText(look: PlateLook, sizes: PlateSizes, act: PlateActions) {
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (more) { InfoRow(look.way, lines, act::way); InfoRow(look.vault, lines, act::vault) }
-                else Text(rememberParted(look.words.note, t.note, sizes.panelW), Modifier.fillMaxWidth(), style = t.note, color = c.sub)
+                else Text(rememberParted(look.words.note, t.note, sizes.panelW), Modifier.fillMaxWidth().heightIn(min = if (ask) NOTE_MIN else 0.dp), style = t.note, color = c.sub)
+                if (ask && WEB_KEEPS) { Spacer(Modifier.size(16.dp)); KeepRow(look.keep, act::keep) }
             }
         }
     }
@@ -212,6 +221,23 @@ private fun InfoRow(row: DetailRow, lines: Int, onClick: () -> Unit) {
             Text(row.desc, style = Cv.type.caption, color = Cv.colors.sub, maxLines = lines, overflow = TextOverflow.Ellipsis)
         }
         if (row.action != null) RowAction(row.action, onClick, enabled = !row.busy, description = row.label)
+    }
+}
+
+/** 확인 판의 스위치. 켠 컴퓨터만 기억한다. 글이 커도 까닭이 잘리지 않게 줄을 나눈다. */
+@Composable
+private fun KeepRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Row(
+        Modifier.bleed(12.dp).fillMaxWidth().tap(RowShape, { onChange(!on) }, role = Role.Switch, source = source).semantics { stateDescription = if (on) "켜짐" else "꺼짐" }
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(KEEP, style = Cv.type.item, color = Cv.colors.on)
+            Text(KEEP_NOTE, style = Cv.type.caption, color = Cv.colors.sub)
+        }
+        CvSwitch(on, source = source, onChange = onChange)
     }
 }
 
@@ -245,14 +271,14 @@ private fun LeftButton(look: PlateLook, sizes: PlateSizes, live: Boolean, motion
     }
 }
 
-/** 할 일 하나. 판에서는 오른쪽 절반, 막대에서는 「연결 끊기」만 한 폭. 누를 수 없을 때는 옅은 면. */
+/** 할 일 하나. 판에서는 오른쪽 절반, 막대에서는 「연결 끊기」만 한 폭. 누를 수 없을 때와, 기다리면 되는 단계(찾는 중 · 막대)에서는 옅은 면. */
 @Composable
 private fun RightButton(look: PlateLook, sizes: PlateSizes, live: Boolean, motion: PlateMotion, onClick: () -> Unit) {
     val c = Cv.colors
     val ready = look.words.ready
-    val ink = ready && !live
+    val ink = ready && !live && look.stage != LinkStage.Find
     val bg by animateColorAsState(if (ink) c.on else c.fill, tween(CvMotion.IN), label = "오른쪽 버튼의 면")
-    val fg by animateColorAsState(if (ink) c.inv else if (live) c.on else c.sub, tween(CvMotion.IN), label = "오른쪽 버튼의 글")
+    val fg by animateColorAsState(if (ink) c.inv else if (ready) c.on else c.sub, tween(CvMotion.IN), label = "오른쪽 버튼의 글")
     Foot(sizes, motion, end = true) {
         Box(Modifier.fillMaxSize().clip(CircleShape).drawBehind { drawRect(bg) }.tap(CircleShape, onClick, ready, onInk = ink), contentAlignment = Alignment.Center) {
             CvSwap(look.words.right to ink) { (text, strong) ->

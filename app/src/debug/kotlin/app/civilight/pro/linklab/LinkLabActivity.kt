@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -72,7 +73,8 @@ class LinkLabActivity : ComponentActivity() {
                         getSystemService(ClipboardManager::class.java)?.primaryClip
                             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
                     },
-                    connect = { web.connectNow(it) },
+                    connect = { code, keep -> web.connectNow(code, keep) },
+                    again = { code, keep -> web.again(code, keep) },
                 )
             }
         }
@@ -81,11 +83,13 @@ class LinkLabActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, connect: (String) -> Unit) {
+private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, connect: (String, Boolean) -> Unit, again: (String, Boolean) -> Unit) {
     val status by link.status.collectAsState()
     val log by link.log.collectAsState()
     var code by rememberSaveable { mutableStateOf(initialCode) }
-    val busy = status.phase in setOf(LinkPhase.Relay, LinkPhase.Knocking, LinkPhase.Answering, LinkPhase.Open)
+    var keep by rememberSaveable { mutableStateOf(false) }
+    val kept by link.kept.collectAsState()
+    val busy = status.phase in setOf(LinkPhase.Relay, LinkPhase.Knocking, LinkPhase.Confirming, LinkPhase.Answering, LinkPhase.Open)
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF111111)).safeDrawingPadding().padding(16.dp),
@@ -95,7 +99,7 @@ private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, c
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("연결 시험(개발용)", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Text(
-                "웹의 QR 글을 붙여 넣고 연결해요. 이 디버그 앱의 서재를 웹에 보내고, 웹에서 고친 것을 저장해요.",
+                "웹의 QR 글을 붙여 넣고 연결 · 이 디버그 앱의 서재를 웹에 보내고 웹에서 고친 것을 저장",
                 fontSize = 14.sp, color = Color(0xFFB0B0B0),
             )
             OutlinedTextField(
@@ -109,8 +113,14 @@ private fun LinkLab(link: PhoneLink, initialCode: String, paste: () -> String, c
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { code = paste().trim() }) { Text("붙여넣기") }
-                Button(onClick = { connect(code) }, enabled = code.isNotBlank()) { Text(if (busy) "다시 연결" else "연결") }
+                // 이어진 동안에는 끊고 다시. 기억한 컴퓨터면 QR 글 없이도 된다.
+                Button(onClick = { if (busy) again(code, keep) else connect(code, keep) }, enabled = code.isNotBlank() || (busy && status.kept != null)) { Text(if (busy) "다시 연결" else "연결") }
                 OutlinedButton(onClick = { link.disconnect() }, enabled = busy) { Text("끊기") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(keep, { keep = it })
+                Text("이 컴퓨터 기억", fontSize = 14.sp, color = Color.White, modifier = Modifier.weight(1f))
+                kept.firstOrNull()?.let { k -> OutlinedButton(onClick = { link.connectKept(k.id, "연결 시험") }, enabled = !busy) { Text("기억한 컴퓨터로") } }
             }
             StatusCard(status)
             Text("기록", fontSize = 13.sp, color = Color(0xFF8A8A8A))

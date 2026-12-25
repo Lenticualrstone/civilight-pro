@@ -14,14 +14,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.FillCard
 import app.civilight.pro.core.designsystem.Ic
+import app.civilight.pro.core.designsystem.LocalConfirm
 import app.civilight.pro.core.designsystem.RowAction
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.SecondaryButton
+import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.dayLabel
 
-/** 설정 › 웹 연결의 속. 설정에 남는 것은 방법과 권한뿐이고, 연결은 어디서든 한다. 좌우 여백과 스크롤은 부르는 화면이 정한다. */
+/** 설정 › 웹 연결의 속. 설정에 남는 것은 방법 · 권한 · 기억한 컴퓨터뿐이고, 연결은 어디서든 한다. 좌우 여백과 스크롤은 부르는 화면이 정한다. */
 @Composable
 internal fun LinkSettings(door: AppLinkDoor) {
     val copy = LocalAppCopy.current
@@ -40,6 +44,24 @@ internal fun LinkSettings(door: AppLinkDoor) {
         }
         SecondaryButton(door.title, door::start, Modifier.fillMaxWidth(), Ic.Globe)
         Text("메인 홈의 위 막대와 ${copy.project}의 더 보기에서도 연결", style = Cv.type.note, color = Cv.colors.sub)
+        if (door.flow.kept.isNotEmpty()) Kept(door)
+    }
+}
+
+/** 기억한 컴퓨터: 이름 · 마지막으로 이은 날 · 「지우기」. 하나도 없으면 묶음째 그리지 않는다. */
+@Composable
+private fun Kept(door: AppLinkDoor) = Column {
+    val confirm = LocalConfirm.current
+    val flow = door.flow
+    Section("기억한 컴퓨터")
+    flow.kept.forEachIndexed { i, x ->
+        val name = browserName(x.name)
+        val on = door.live && flow.status.kept == x.id
+        CvRow(name, lead = { RowIcon(Ic.Globe) }, desc = if (on) "연결됨" else "마지막 연결 · ${dayLabel(x.lastUsed)}", line = i > 0, end = {
+            RowAction("지우기", {
+                confirm.ask("「$name」 지우기", if (on) "지금 연결은 그대로 · 다음부터 QR 스캔" else "다음부터 QR 스캔", "지우기", danger = true) { flow.forget(x.id) }
+            }, description = "$name 지우기")
+        })
     }
 }
 

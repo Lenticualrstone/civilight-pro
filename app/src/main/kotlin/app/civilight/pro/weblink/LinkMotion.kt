@@ -25,6 +25,8 @@ internal class PlateMotion(first: LinkStage) {
     val bar = Animatable(if (first == LinkStage.Live) 1f else 0f, 0.0005f)
     /** 자세히인 만큼(판의 높이). */
     val tall = Animatable(if (first == LinkStage.More) 1f else 0f, 0.0005f)
+    /** 확인인 만큼(스위치 줄의 높이). */
+    val ask = Animatable(if (first == LinkStage.Ask) 1f else 0f, 0.0005f)
     /** 화면 아래로 내려가 있는 만큼. */
     val sink = Animatable(if (first == LinkStage.Off) 1f else 0f, 0.0005f)
     val alpha = Animatable(1f, 0.002f)
@@ -54,19 +56,23 @@ internal class PlateMotion(first: LinkStage) {
         } else {
             val b = if (to == LinkStage.Live) 1f else 0f
             val t = if (to == LinkStage.More) 1f else 0f
+            val a = if (to == LinkStage.Ask) 1f else 0f
             if (fresh) {
                 fresh = false
-                bar.snapTo(b); tall.snapTo(t); veil.snapTo(0f)
+                bar.snapTo(b); tall.snapTo(t); ask.snapTo(a); veil.snapTo(0f)
                 sink.snapTo(if (reduced) 0f else 1f)
                 alpha.snapTo(if (reduced) 0f else 1f)
-            } else if (bar.value > 0.99f && to != LinkStage.Live) tall.snapTo(t)
+            } else if (bar.value > 0.99f && to != LinkStage.Live) { tall.snapTo(t); ask.snapTo(a) }
             coroutineScope {
                 launch { veil.animateTo(if (to.modal) 1f else 0f, tween(CvMotion.IN)) }
                 launch { alpha.animateTo(1f, tween(CvMotion.IN)) }
                 launch { sink.animateTo(0f, if (reduced) snap() else CvMotion.slow()) }
                 launch { bar.animateTo(b, if (reduced) snap() else CvMotion.slow()) }
                 // 막대로 줄 때는 지금 높이에서 바로 줄어든다.
-                if (to != LinkStage.Live) launch { tall.animateTo(t, if (reduced) snap() else CvMotion.slow()) }
+                if (to != LinkStage.Live) {
+                    launch { tall.animateTo(t, if (reduced) snap() else CvMotion.slow()) }
+                    launch { ask.animateTo(a, if (reduced) snap() else CvMotion.slow()) }
+                }
             }
         }
         moving = false

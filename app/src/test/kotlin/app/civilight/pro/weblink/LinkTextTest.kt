@@ -58,7 +58,9 @@ class LinkTextTest {
         assertEquals("다시 스캔", right[LinkFail.OtherQr])
         assertEquals("다시 시도", right[LinkFail.NoInternet])
         assertEquals("다시 스캔", right[LinkFail.ConfirmTimeout])
-        assertEquals("다시 시도", right[LinkFail.ConnectFailed])
+        // 웹이 새 QR을 띄우므로 앞의 QR로는 다시 이을 수 없다
+        assertEquals("다시 스캔", right[LinkFail.ConnectFailed])
+        assertEquals("다시 스캔", right[LinkFail.Lost])
         assertEquals(LinkFail.entries.size - 1, LinkFail.entries.map { wordsOf(LinkStage.Failed, fail = it).title }.toSet().size) // Lost는 ConnectFailed와 같은 글
     }
 
@@ -74,13 +76,25 @@ class LinkTextTest {
         val texts = buildList {
             for (s in LinkStage.entries) add(wordsOf(s, first = true))
             for (f in LinkFail.entries) add(wordsOf(LinkStage.Failed, fail = f))
+            add(wordsOf(LinkStage.Find, kept = true)); add(wordsOf(LinkStage.Failed, fail = LinkFail.NotFound, kept = true))
             for (n in NoScannerWhy.entries) add(wordsOf(LinkStage.NoScanner, noScanner = n))
         }.flatMap { listOf(it.title, it.who, it.note, it.left, it.right) } +
-            LinkVia.entries.flatMap { listOf(wayText(it, true), wayText(it, false)) } + vaultWords(true, false, false).desc
+            LinkVia.entries.flatMap { listOf(wayText(it, true), wayText(it, false)) } + vaultWords(true, false, false).desc + KEEP + KEEP_NOTE
         for (t in texts) {
             assertFalse(t, Regex("WebRTC|STUN|TURN|MQTT|ICE|릴레이|중계|피어|SDP|채널", RegexOption.IGNORE_CASE).containsMatchIn(t))
             assertFalse(t, Regex("((?<!필)요|니다)([ .·]|$)").containsMatchIn(t))
         }
+    }
+
+    @Test fun `기억한 컴퓨터로 이을 때는 스캔했다고 말하지 않고 스캔할 길을 연다`() {
+        val find = wordsOf(LinkStage.Find, "Chrome · macOS", kept = true)
+        assertEquals(listOf("크롬 · 맥", "취소", "QR 스캔"), listOf(find.who, find.left, find.right))
+        assertTrue(find.ready)
+        val lost = wordsOf(LinkStage.Failed, "Chrome · macOS", fail = LinkFail.NotFound, kept = true)
+        assertEquals(listOf("브라우저를 찾지 못함", "크롬 · 맥", "QR 스캔"), listOf(lost.title, lost.who, lost.right))
+        for (w in listOf(find, lost)) assertFalse(w.note, "방금 스캔한" in w.who + w.note)
+        // 그 밖의 실패는 스캔했을 때와 같은 글
+        assertEquals(wordsOf(LinkStage.Failed, fail = LinkFail.NoInternet), wordsOf(LinkStage.Failed, fail = LinkFail.NoInternet, kept = true))
     }
 
     @Test fun `브라우저 이름`() {
@@ -101,6 +115,8 @@ class LinkTextTest {
         assertEquals("같은 와이파이", wayText(LinkVia.SameWifi, nearby = false))
         assertEquals("같은 와이파이 · 오늘 14:20 받음", wayText(LinkVia.SameWifi, nearby = true, savedAt = "오늘 14:20"))
         assertEquals("모바일 데이터 · 「주변 기기」 권한 없음", wayText(LinkVia.MobileData, nearby = false, savedAt = "오늘 14:20"))
+        // 와이파이에 있어도 바깥을 돌아 이어졌으면 같은 와이파이라고 하지 않는다
+        assertEquals("인터넷으로 연결 · 오늘 14:20 받음", wayText(LinkVia.Internet, nearby = true, savedAt = "오늘 14:20"))
         assertTrue(needsNearby(LinkVia.MobileData, nearby = false))
         assertFalse(needsNearby(LinkVia.MobileData, nearby = true))
         assertFalse(needsNearby(LinkVia.SameWifi, nearby = false))

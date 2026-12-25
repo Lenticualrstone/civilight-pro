@@ -10,9 +10,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -23,18 +23,18 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation3.runtime.NavKey
-import app.civilight.pro.feature.scenario.api.ChapterKey
-import app.civilight.pro.feature.wiki.api.PageKey
-import app.civilight.pro.feature.mindmap.api.NoteMapKey
-import app.civilight.pro.core.data.ProjectRepository
-import app.civilight.pro.core.data.RestoreTarget
 import app.civilight.pro.core.brand.BookSplash
 import app.civilight.pro.core.data.AppContainer
+import app.civilight.pro.core.data.ProjectRepository
+import app.civilight.pro.core.data.ProjectStore
+import app.civilight.pro.core.data.RestoreTarget
 import app.civilight.pro.core.designsystem.CivilightTheme
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvChangeover
 import app.civilight.pro.core.designsystem.CvFontChoice
 import app.civilight.pro.core.designsystem.LocalConfirm
 import app.civilight.pro.core.designsystem.LocalNotice
@@ -47,21 +47,25 @@ import app.civilight.pro.core.effects.light.PaperLight
 import app.civilight.pro.core.effects.light.rememberPaperLight
 import app.civilight.pro.core.model.LightColor
 import app.civilight.pro.core.model.ScriptFont
+import app.civilight.pro.core.model.ThemeTokens
 import app.civilight.pro.core.navigation.LocalNavigator
-import app.civilight.pro.core.navigation.ProjectKey
+import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.DocRef
+import app.civilight.pro.core.ui.DropSeats
 import app.civilight.pro.core.ui.Flusher
 import app.civilight.pro.core.ui.HiddenSession
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalDetailPane
+import app.civilight.pro.core.ui.LocalDropSeats
 import app.civilight.pro.core.ui.LocalFlusher
 import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalLinkDoor
-import app.civilight.pro.core.ui.LocalProjectChrome
+import app.civilight.pro.core.ui.LocalPeekFlight
 import app.civilight.pro.core.ui.LocalShell
-import app.civilight.pro.core.ui.ProjectChrome
+import app.civilight.pro.core.ui.PeekFlight
+import app.civilight.pro.core.ui.PeekReturns
 import app.civilight.pro.core.ui.Shell
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -69,11 +73,16 @@ import app.civilight.pro.feature.home.api.HomeKey
 import app.civilight.pro.feature.home.api.OverviewKey
 import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.home.impl.ImportSheet
+import app.civilight.pro.feature.mindmap.api.NoteMapKey
+import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.NoteKey
+import app.civilight.pro.feature.wiki.api.PageKey
+import app.civilight.pro.feature.wiki.api.WikiKey
 import app.civilight.pro.weblink.rememberLinkDoor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 앱의 뿌리. 틀([Frame])에 사이드바 · 종이 · 떠 있는 웹 연결 막대를 놓고, 화면들이 부르는 것([Shell] · Navigator · 저장소)을 채운다.
@@ -102,22 +111,31 @@ fun CivilightRoot(
         ScriptFont.Serif -> CvFontChoice.Serif
         ScriptFont.Device -> CvFontChoice.Device
     }
-    CivilightTheme(tokens, isDark(settings.darkMode), font) {
-        CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy, LocalLightPalette provides palette) {
-            Box(Modifier.fillMaxSize().background(Cv.colors.bg)) {
-                var introDone by rememberSaveable { mutableStateOf(!playIntro) }
-                Places(container, pendingOpen, onOpenHandled, pendingNote, onNoteHandled)
-                if (!introDone) BookSplash(onDone = { introDone = true })
+    CvChangeover(Look(tokens, isDark(settings.darkMode), font, palette)) { look ->
+        CivilightTheme(look.tokens, look.dark, look.font) {
+            CompositionLocalProvider(LocalAppContainer provides container, LocalAppCopy provides copy, LocalLightPalette provides look.light) {
+                Box(Modifier.fillMaxSize().background(Cv.colors.bg)) {
+                    var introDone by rememberSaveable { mutableStateOf(!playIntro) }
+                    Places(container, pendingOpen, onOpenHandled, pendingNote, onNoteHandled, intro = !introDone) { introDone = true }
+                }
             }
         }
     }
 }
 
+/** 화면 전체의 모양. 하나라도 바뀌면 앞 모습이 옅어지며 바뀐다. */
+private data class Look(val tokens: ThemeTokens, val dark: Boolean, val font: CvFontChoice, val light: LightPalette?)
+
 @Composable
-private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled: () -> Unit, pendingNote: String?, onNoteHandled: () -> Unit) {
-    val stack = rememberPlaces()
+private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled: () -> Unit, pendingNote: String?, onNoteHandled: () -> Unit, intro: Boolean, onIntroDone: () -> Unit) {
+    val stack = rememberPlaces { container.session.place }
     val nav = remember { StackNavigator(stack) }
-    val session = remember { HiddenSession() }
+    // 새로 켜면 늘 잠겨 있다. 화면 · 사이드바 · 저장소가 숨긴 프로젝트를 만지기 전에 그 자리부터 끊는다.
+    val session = remember {
+        val hidden = if (container.settings.settingsLost) null else container.settings.settings.value.hiddenProjects.toSet()
+        stack.cut(unlocked(stack, hidden))
+        HiddenSession()
+    }
     val flusher = remember { Flusher() }
     val light = rememberPaperLight()
     val drawer = rememberSideDrawer()
@@ -131,20 +149,31 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
     val ready = rememberTrimmed(container, stack, session)
     val top = stack.last()
     val here = project(stack)
+    shell.project = here
     val hidden = here != null && here in settings.hiddenProjects
 
     // 화면을 옮기면 사이드 보기는 닫힌다.
-    LaunchedEffect(top) { peek = null }
-    HiddenGuard(here.takeIf { hidden }, session, nav)
+    val flight = remember { PeekFlight() }
+    LaunchedEffect(top) {
+        flight.cut = true; peek = null
+        try { delay(200) } finally { flight.cut = false }
+    }
+    LaunchedEffect(peek != null) { if (peek != null) flight.cut = false }
+    HiddenGuard(here.takeIf { hidden }, here, session, nav)
     SecureScreen(hidden || top == HiddenKey)
     Saving(container, flusher)
+    // 다음에 켤 때 돌아올 자리. 되살린 것을 거른 뒤부터 적는다.
+    if (ready) LaunchedEffect(stack) { snapshotFlow { placeText(stack) }.collect { container.session.place = it } }
 
-    val chrome = remember(wide) { ProjectChrome(wide) { drawer.open() } }
     val door = rememberLinkDoor()
-    LightPlaces(light, top, here, linked = door.up)
+    // 시작 장면에서는 빛방울이 바닥에 닿을 때 메인 홈의 빛이 켜진다.
+    var landed by remember { mutableStateOf(false) }
+    LightPlaces(light, top, here, linked = door.up, waiting = intro && !landed)
+    val seat = remember { PaperSeat() }
     CompositionLocalProvider(
         LocalNavigator provides nav, LocalShell provides shell, LocalHiddenSession provides session, LocalFlusher provides flusher,
-        LocalPaperLight provides light, LocalLinkDoor provides door, LocalDetailPane provides DetailPane, LocalProjectChrome provides chrome,
+        LocalPaperLight provides light, LocalLinkDoor provides door, LocalDetailPane provides DetailPane, LocalPeekFlight provides flight,
+        LocalDropSeats provides remember { DropSeats() },
     ) {
         OverlayHost(
             Modifier
@@ -160,15 +189,16 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                 },
         ) {
             Frame(
-                drawer, light, drag = canSwipe(top), floatRoom = door.room,
-                side = { PeekSide(peek.takeIf { wide }, onOpen = { peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
+                drawer, light, drag = canSwipe(top), floatRoom = door.room, seat = seat,
+                side = { PeekSide(peek.takeIf { wide }, onOpen = { flight.cut = true; peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
                 float = { with(door) { Float() } },
             ) { if (ready) Screens(stack, nav) }
             PeekSheet(peek.takeIf { !wide }) { peek = null }
+            PeekReturns(flight)
             SettingsWatch(container, nav)
             if (ready) {
                 // 밖에서 연 .cvlt 파일. 무엇이 들어오는지 보여 주고 묻는다. 쓰던 화면은 그대로 둔다.
-                ImportSheet(pendingOpen, onDone = { id -> onOpenHandled(); if (id != null) shell.openProject(id) })
+                ImportSheet(pendingOpen, onDone = { onOpenHandled() })
                 // 공유하기로 받은 메모: 쓰던 화면 위에 연다(뒤로 가면 하던 자리로).
                 LaunchedEffect(pendingNote) {
                     val id = pendingNote ?: return@LaunchedEffect
@@ -179,12 +209,17 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
             }
         }
     }
+    if (intro) BookSplash(
+        onIntroDone, home = top == HomeKey && pendingOpen == null && pendingNote == null, paper = { seat.at }, corner = if (wide) PAPER else 0.dp,
+        drop = LocalLightPalette.current != null && !door.up && top == HomeKey, onLand = { if (stack.last() == HomeKey) light.pour(); landed = true },
+    )
 }
 
 @androidx.compose.runtime.Stable
 private class RootShell(private val nav: StackNavigator, private val light: PaperLight, private val drawer: SideDrawer, private val onPeek: (NavKey?) -> Unit) : Shell {
     override var wide by mutableStateOf(false)
     override var peek by mutableStateOf<NavKey?>(null)
+    override var project by mutableStateOf<String?>(null)
     override fun openSidebar() = drawer.open()
     override fun openProject(projectId: String, x: Float) {
         if (nav.current == HomeKey) light.enter(x)
@@ -206,40 +241,58 @@ private class RootShell(private val nav: StackNavigator, private val light: Pape
 }
 
 /**
- * 되살린 자리 가운데 없어졌거나 숨긴 프로젝트가 있으면 그 앞에서 자른다(숨긴 것은 앱을 다시 켜면 늘 잠겨 있다).
- * 프로젝트 목록을 읽기 전에는 false — 그동안은 빈 종이.
+ * 되살린 자리를 거른다: 없어졌거나 숨긴 프로젝트(앱을 다시 켜면 늘 잠겨 있다), 지운 장 · 페이지 · 메모가 있으면 그 앞에서 자른다.
+ * 다 거르기 전에는 false — 그동안은 빈 종이. 잠긴 프로젝트의 저장소는 열어 보지도 않는다.
  */
 @Composable
 private fun rememberTrimmed(container: AppContainer, stack: MutableList<NavKey>, session: HiddenSession): Boolean {
-    var done by remember { mutableStateOf(stack.none { it is ProjectKey }) }
+    var done by remember { mutableStateOf(stack.size <= 1) }
     if (!done) LaunchedEffect(Unit) {
-        container.projects.loaded.first { it }
-        val alive = container.projects.projects.value.mapTo(HashSet()) { it.id }
-        val hidden = container.settings.settings.value.hiddenProjects
-        val cut = stack.indexOfFirst { it is ProjectKey && (it.projectId !in alive || (it.projectId in hidden && !session.unlocked)) }
-        if (cut > 0) while (stack.size > cut) stack.removeAt(stack.lastIndex)
+        val projects = container.projects
+        projects.loaded.first { it }
+        stack.cut(openable(stack, projects.projects.value.mapTo(HashSet()) { it.id }, if (session.unlocked) emptySet() else container.settings.settings.value.hiddenProjects.toSet()))
+        stack.cut(living(stack.toList()) { key ->
+            when (key) {
+                is ChapterKey -> projects.has(key.projectId) { it.chapter(key.chapterId) }
+                is PageKey -> projects.has(key.projectId) { it.page(key.pageId) }
+                // 지운 종류의 목록은 위키의 첫 화면으로. 타임라인은 종류가 없어도 있다.
+                is WikiKey -> key.categoryId == null || key.categoryId == Category.Event || projects.has(key.projectId) { s -> s.meta.value?.categories?.firstOrNull { it.id == key.categoryId } }
+                is NoteKey -> projects.has(ProjectRepository.NOTES_ID) { it.page(key.noteId) }
+                is NoteMapKey -> projects.has(ProjectRepository.NOTES_ID) { it.namedMap(key.mapId) }
+                else -> true
+            }
+        })
         done = true
     }
     return done
 }
 
-/** 메인 홈의 빛: 홈에서만 켜지고, 프로젝트에서 돌아오면 온 길로 내려온다. 웹 연결의 판 · 막대([linked])가 떠 있으면 꺼진다 — 빛은 한 화면에 하나. */
+/** 저장소를 다 읽은 뒤 [find]가 있는지. 5초 안에 읽지 못하면 없는 것으로 친다 — 읽지 못하는 프로젝트 때문에 빈 종이에 머물지 않게. */
+private suspend fun ProjectRepository.has(id: String, find: (ProjectStore) -> Any?): Boolean =
+    withTimeoutOrNull(5_000) { open(id).let { s -> s.loaded.first { it }; find(s) != null } } ?: false
+
+private fun MutableList<NavKey>.cut(count: Int) { while (size > count) removeAt(lastIndex) }
+
+/** 메인 홈의 빛: 홈에서만 켜지고, 프로젝트에서 돌아오면 온 길로 내려온다. 웹 연결의 판 · 막대([linked])가 떠 있으면 꺼진다 — 빛은 한 화면에 하나. [waiting] = 시작 장면의 빛방울이 닿기 전. */
 @Composable
-private fun LightPlaces(light: PaperLight, top: NavKey, project: String?, linked: Boolean) {
+private fun LightPlaces(light: PaperLight, top: NavKey, project: String?, linked: Boolean, waiting: Boolean) {
     var from by remember { mutableStateOf(project) }
-    LaunchedEffect(top, project, linked) {
+    LaunchedEffect(top, project, linked, waiting) {
+        light.covered = linked
         if (top == HomeKey && from != null) light.back()
-        light.home = top == HomeKey && !linked
+        light.home = top == HomeKey && !waiting
         from = project
     }
 }
 
 /** 숨긴 프로젝트: 5분 동안 쓰지 않으면 잠그고, 잠기면 숨긴 프로젝트 화면으로 돌아가 다시 인증한다. */
 @Composable
-private fun HiddenGuard(project: String?, session: HiddenSession, nav: StackNavigator) {
-    LaunchedEffect(project, session.unlocked) { if (project != null && !session.unlocked) { nav.toHome(); nav.go(HiddenKey) } }
-    LaunchedEffect(session.unlocked) {
-        while (session.unlocked) {
+private fun HiddenGuard(project: String?, here: String?, session: HiddenSession, nav: StackNavigator) {
+    val shut = project != null && !session.opens(project)
+    LaunchedEffect(project, shut) { if (shut) { nav.toHome(); nav.go(HiddenKey) } }
+    LaunchedEffect(here) { session.at(here) }
+    LaunchedEffect(session.awake) {
+        while (session.awake) {
             delay(5_000)
             if (session.expired()) session.lock()
         }

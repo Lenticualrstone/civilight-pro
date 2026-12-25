@@ -58,6 +58,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // 글꼴은 압축하지 않고 담는다 — 파일째로 이어 써서 첫 글을 그릴 때 화면 스레드에서 풀지 않는다(APK가 2MB쯤 커짐).
+    androidResources { noCompress += "otf" }
 }
 
 dependencies {
@@ -83,7 +85,6 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.animation)
-    implementation(libs.compose.material.icons)
     implementation(libs.compose.adaptive)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)

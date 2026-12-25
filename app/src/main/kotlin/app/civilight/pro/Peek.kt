@@ -25,6 +25,7 @@ import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
 import app.civilight.pro.core.ui.LocalInPane
+import app.civilight.pro.core.ui.LocalPeekLeft
 
 /** 넓은 화면의 사이드 보기: 사이드바와 같은 칸에서 바뀐다. 종이는 움직이지 않는다. */
 @Composable
@@ -32,13 +33,18 @@ internal fun PeekSide(key: NavKey?, onOpen: (NavKey) -> Unit, onClose: () -> Uni
     CvSwap(key, Modifier.fillMaxSize(), align = androidx.compose.ui.Alignment.TopStart, key = { it != null }) { now ->
         if (now == null) side()
         else Column(Modifier.fillMaxSize().semantics { paneTitle = "사이드 보기" }) {
-            CvBack(true) { onClose() }
+            CvBack(key != null) { onClose() }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconBtn(Ic.Full, "크게 열기", { onOpen(now) })
-                IconBtn(Ic.Close, "사이드 보기 닫기", onClose)
+                IconBtn(Ic.Full, "전체 페이지 보기", { onOpen(now) })
+                IconBtn(Ic.Close, "닫기", onClose)
             }
             CompositionLocalProvider(LocalInPane provides true) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 24.dp)) { PeekContent(now) }
+                // 다른 페이지로 갈아타면 맨 위에서 다시 본다. 앞 페이지의 얼굴은 바로 제 카드로 돌아간다.
+                CvSwap(now, Modifier.weight(1f).fillMaxWidth(), align = androidx.compose.ui.Alignment.TopStart) { page ->
+                    CompositionLocalProvider(LocalPeekLeft provides (page != key)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 24.dp)) { PeekContent(page) }
+                    }
+                }
             }
         }
     }
@@ -50,7 +56,7 @@ internal fun PeekSheet(key: NavKey?, onClose: () -> Unit) {
     // 닫히는 동안에도 보던 것이 남아 있게.
     var last by remember { mutableStateOf(key) }
     if (key != null) last = key
-    CvSheet(key != null, onClose, title = "사이드 보기", titleShown = false) {
-        CompositionLocalProvider(LocalInPane provides true) { last?.let { PeekContent(it) } }
+    CvSheet(key != null, onClose, title = "사이드 보기", titleShown = false, half = true, scrollKey = last) {
+        CompositionLocalProvider(LocalInPane provides true) { CvSwap(last, Modifier.fillMaxWidth(), align = androidx.compose.ui.Alignment.TopStart) { page -> page?.let { PeekContent(it) } } }
     }
 }

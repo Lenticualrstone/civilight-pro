@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.civilight.pro.CivilightApp
 import app.civilight.pro.core.data.WebEditor
 import app.civilight.pro.core.link.FolderLinkFiles
+import app.civilight.pro.core.link.LinkFiles
 import app.civilight.pro.core.link.LinkStatus
 import app.civilight.pro.core.link.PhoneLink
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,10 +22,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 앱에 하나인 웹 연결(QR 무선 연결).
@@ -39,15 +43,35 @@ internal class WebLink private constructor(app: CivilightApp) {
     private val container = app.container
     private val scope = MainScope()
 
-    val link = PhoneLink(app, FolderLinkFiles(app.filesDir) { container.settings.settings.value.hiddenProjects.toSet() })
+    private val folder = FolderLinkFiles(app.filesDir) { container.settings.settings.value.hiddenProjects.toSet() }
+
+    /**
+     * 서재를 읽기 전에, 쓰던 글이 디스크에 다 닿기를 기다린다: 화면이 쓰던 글을 넘기면 잠금이 걸리고([app.civilight.pro.core.data.WebEditLock.settle]),
+     * 넘긴 글은 디스크 줄에 서므로 그 줄이 비고 저장이 끝난 다음에 읽는다. 앱이 뒤에 있으면 이미 넘긴 뒤라 3초만 기다린다.
+     */
+    private val files = object : LinkFiles by folder {
+        override fun list(): Map<String, ByteArray> {
+            runBlocking {
+                withTimeoutOrNull(3_000) { container.webEdit.active.first { it != null } }
+                container.session.flush()
+                withTimeoutOrNull(3_000) { container.projects.settled() }
+            }
+            return folder.list()
+        }
+    }
+
+    val link = PhoneLink(app, files)
 
     /** 이 기기의 이름(웹에 보이는 것). */
     private val device: String = "${Build.MANUFACTURER} ${Build.MODEL}"
 
     private val real = object : LinkEngine {
         override val status = link.status
+        override val kept = link.kept
         override fun connect(code: String) = link.connect(code, device, confirm = true)
-        override fun accept() = link.accept()
+        override fun connectKept(id: String) = link.connectKept(id, device)
+        override fun accept(keep: Boolean) = link.accept(keep)
+        override fun forget(id: String) = link.forget(id)
         override fun cancel() = link.cancel()
         override fun openVault() = link.openVault()
         override fun closeVault(why: String) = link.closeVault(why)
@@ -64,6 +88,7 @@ internal class WebLink private constructor(app: CivilightApp) {
 
     init {
         scope.launch { status.collect(flow::see) }
+        scope.launch { engine.flatMapLatest { it.kept }.collect(flow::know) }
         scope.launch {
             status.map { it.channelOpen to it.browser }.distinctUntilChanged().collect { (open, browser) ->
                 if (open) {
@@ -88,8 +113,18 @@ internal class WebLink private constructor(app: CivilightApp) {
         }
     }
 
-    /** 연결 시험 화면(디버그 빌드): 확인 없이 바로 잇는다. */
-    fun connectNow(code: String) = link.connect(code, device)
+    /** 연결 시험 화면(디버그 빌드): 확인 없이 바로 잇는다. [keep] = 이 컴퓨터를 기억. */
+    fun connectNow(code: String, keep: Boolean = false) = link.connect(code, device, keep = keep)
+
+    /**
+     * 연결 시험 화면의 「다시 연결」: 지금 것을 끊고 다시. 같은 QR은 이어진 동안 무시되므로 먼저 끊는다(부른 차례대로 처리된다).
+     * 기억한 컴퓨터면 그 열쇠로 — 끊긴 웹은 새 QR을 띄우므로 앞의 QR은 아직 쓰이지 않았을 때만 통한다.
+     */
+    fun again(code: String, keep: Boolean = false) {
+        val known = link.status.value.kept
+        link.disconnect()
+        if (known != null) link.connectKept(known, device) else connectNow(code, keep)
+    }
 
     /** 가짜를 빼고 진짜로 되돌린다(디버그 빌드의 연결 시험). */
     fun unplug() { scanner = play; engine.value = real }

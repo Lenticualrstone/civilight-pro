@@ -63,16 +63,18 @@ internal fun stageOf(status: LinkStatus, before: BeforeLink?, more: Boolean, ask
 internal data class LinkWords(val title: String, val who: String, val note: String, val left: String, val right: String, val ready: Boolean)
 
 /**
- * 단계의 글. [browser]는 웹이 보낸 이름 그대로, [first]는 「연결」을 누르면 「주변 기기」 권한 창이 뜨는지.
+ * 단계의 글. [browser]는 웹이 보낸 이름 그대로, [first]는 「연결」을 누르면 「주변 기기」 권한 창이 뜨는지, [kept]는 기억한 컴퓨터로 잇는 중인지.
  */
-internal fun wordsOf(stage: LinkStage, browser: String? = null, first: Boolean = false, fail: LinkFail? = null, noScanner: NoScannerWhy? = null): LinkWords = when (stage) {
+internal fun wordsOf(stage: LinkStage, browser: String? = null, first: Boolean = false, fail: LinkFail? = null, noScanner: NoScannerWhy? = null, kept: Boolean = false): LinkWords = when (stage) {
     LinkStage.Off, LinkStage.Address ->
         LinkWords("컴퓨터에서 웹 버전 열기", WEB_ADDRESS, "열린 화면의 QR을 스캔하면 연결 · 글은 이 기기에만 저장", "주소 보내기", "QR 스캔", true)
     LinkStage.Fetching ->
         LinkWords("QR 스캐너를 받는 중", "처음 한 번", "다 받으면 바로 열림 · 그동안 컴퓨터에서 웹 버전 열기", "취소", "QR 스캔", false)
     LinkStage.NoScanner -> LinkWords("QR 스캐너를 열지 못함", WEB_ADDRESS, noScannerNote(noScanner ?: NoScannerWhy.Other), "주소 보내기", "다시 시도", true)
     LinkStage.Find ->
-        LinkWords("브라우저를 찾는 중", "방금 스캔한 QR", "최대 30초 · 컴퓨터의 웹 버전은 열어 둔 채로", "취소", "연결", false)
+        // 스캔 없이 찾는 중이라, 웹이 닫혀 있거나 다른 컴퓨터면 기다리지 않고 바로 스캔할 수 있게 한다.
+        if (kept) LinkWords("브라우저를 찾는 중", browserName(browser), "컴퓨터에 웹 버전이 열려 있으면 바로 연결 · 다른 컴퓨터는 QR 스캔", "취소", "QR 스캔", true)
+        else LinkWords("브라우저를 찾는 중", "방금 스캔한 QR", "최대 30초 · 컴퓨터의 웹 버전은 열어 둔 채로", "취소", "연결", false)
     LinkStage.Ask -> LinkWords(
         "이 브라우저와 연결", browserName(browser),
         if (first) "다음 창에서 「주변 기기」를 허용하면 같은 와이파이로 연결 · 직접 띄운 QR이 아니면 취소"
@@ -80,9 +82,20 @@ internal fun wordsOf(stage: LinkStage, browser: String? = null, first: Boolean =
         "취소", "연결", true,
     )
     LinkStage.Join -> LinkWords("연결하는 중", browserName(browser), "같은 와이파이부터 · 안 되면 모바일 데이터", "취소", "연결", false)
-    LinkStage.Failed -> failWords(fail ?: LinkFail.ConnectFailed)
+    LinkStage.Failed ->
+        if (kept && fail == LinkFail.NotFound) LinkWords("브라우저를 찾지 못함", browserName(browser), "컴퓨터에 웹 버전이 열려 있는지 확인 · 화면의 QR을 스캔해도 연결", "닫기", "QR 스캔", true)
+        else failWords(fail ?: LinkFail.ConnectFailed)
     LinkStage.Live, LinkStage.More -> LinkWords("웹에서 편집 중", "${browserName(browser)} · 여기서는 읽기 전용", "", "닫기", "연결 끊기", true)
 }
+
+/**
+ * 배포된 웹 버전이 휴대폰을 기억할 줄 아는지. 옛 웹은 이 말을 모르고 지나쳐, 스위치를 켜도 아무 일이 없다.
+ * 그 웹을 새 판으로 배포하면 true로 바꾼다(다른 곳은 고칠 것이 없다).
+ */
+internal const val WEB_KEEPS = false
+/** 확인 판의 스위치. 공용 컴퓨터에서 켜지 않게 까닭을 함께 적는다. */
+internal const val KEEP = "이 컴퓨터 기억"
+internal const val KEEP_NOTE = "다음부터 스캔 없음 · 30일 안 쓰면 지워짐"
 
 /** 실패마다 까닭 한 줄과 할 일 하나. */
 private fun failWords(why: LinkFail): LinkWords = when (why) {
@@ -90,7 +103,7 @@ private fun failWords(why: LinkFail): LinkWords = when (why) {
     LinkFail.NoInternet -> LinkWords("인터넷 연결 없음", "이 기기의 와이파이나 모바일 데이터 필요", "인터넷에 연결한 뒤 다시 시도", "닫기", "다시 시도", true)
     LinkFail.NotFound -> LinkWords("브라우저를 찾지 못함", "컴퓨터의 QR이 바뀌었을 수 있음", "QR은 5분마다 새로 바뀜 · 컴퓨터 화면의 새 QR로 다시", "닫기", "다시 스캔", true)
     LinkFail.ConfirmTimeout -> LinkWords("확인 시간이 지남", "컴퓨터에 새 QR 표시", "컴퓨터 화면의 새 QR을 스캔하면 다시 연결", "닫기", "다시 스캔", true)
-    LinkFail.ConnectFailed, LinkFail.Lost -> LinkWords("연결하지 못함", "같은 와이파이인지 확인", "두 기기를 같은 와이파이에 연결한 뒤 컴퓨터 화면의 새 QR로 다시", "닫기", "다시 시도", true)
+    LinkFail.ConnectFailed, LinkFail.Lost -> LinkWords("연결하지 못함", "같은 와이파이인지 확인", "두 기기를 같은 와이파이에 연결한 뒤 컴퓨터 화면의 새 QR로 다시", "닫기", "다시 스캔", true)
     LinkFail.Declined -> LinkWords("컴퓨터에서 연결을 취소함", "컴퓨터에 새 QR 표시", "컴퓨터 화면의 새 QR을 스캔하면 다시 연결", "닫기", "다시 스캔", true)
 }
 
@@ -120,7 +133,8 @@ internal fun wayText(via: LinkVia?, nearby: Boolean, savedAt: String = ""): Stri
     val way = when (via) {
         LinkVia.SameWifi -> "같은 와이파이"
         LinkVia.MobileData -> "모바일 데이터"
-        LinkVia.Internet -> "인터넷"
+        // 와이파이에 있어도 공유기 바깥을 돌아 이어진 것.
+        LinkVia.Internet -> "인터넷으로 연결"
         null -> "확인하는 중"
     }
     return when {
