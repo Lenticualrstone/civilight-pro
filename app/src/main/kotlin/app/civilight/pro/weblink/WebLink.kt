@@ -9,10 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import app.civilight.pro.CivilightApp
 import app.civilight.pro.core.data.WebEditor
+import app.civilight.pro.core.data.WebIntake
+import app.civilight.pro.core.data.WebPut
+import app.civilight.pro.core.data.WebTaken
 import app.civilight.pro.core.link.FolderLinkFiles
 import app.civilight.pro.core.link.LinkFiles
 import app.civilight.pro.core.link.LinkStatus
 import app.civilight.pro.core.link.PhoneLink
+import app.civilight.pro.core.link.Resent
+import app.civilight.pro.core.link.ResentAnswer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.MainScope
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /**
  * 앱에 하나인 웹 연결(QR 무선 연결).
@@ -45,18 +51,43 @@ internal class WebLink private constructor(app: CivilightApp) {
 
     private val folder = FolderLinkFiles(app.filesDir) { container.settings.settings.value.hiddenProjects.toSet() }
 
+    /** 웹이 고친 것을 넣는 곳. 기억하는 것은 웹에 보내는 저장 폴더 밖, 백업에서 빠지는 자리에 둔다. */
+    private val intake by lazy {
+        WebIntake(app.filesDir, File(app.noBackupFilesDir, "web-link"), container.projects, folder::hiddenIds, folder::write)
+    }
+
     /**
      * 서재를 읽기 전에, 쓰던 글이 디스크에 다 닿기를 기다린다: 화면이 쓰던 글을 넘기면 잠금이 걸리고([app.civilight.pro.core.data.WebEditLock.settle]),
      * 넘긴 글은 디스크 줄에 서므로 그 줄이 비고 저장이 끝난 다음에 읽는다. 앱이 뒤에 있으면 이미 넘긴 뒤라 3초만 기다린다.
      */
     private val files = object : LinkFiles by folder {
-        override fun list(): Map<String, ByteArray> {
-            runBlocking {
-                withTimeoutOrNull(3_000) { container.webEdit.active.first { it != null } }
-                container.session.flush()
-                withTimeoutOrNull(3_000) { container.projects.settled() }
+        override fun list(): Map<String, ByteArray> { settle(); return folder.list() }
+
+        override fun settle() = runBlocking {
+            withTimeoutOrNull(3_000) { container.webEdit.active.first { it != null } }
+            container.session.flush()
+            withTimeoutOrNull(3_000) { container.projects.settled() }
+            Unit
+        }
+
+        override fun write(path: String, bytes: ByteArray?) = write(path, bytes, 0)
+        override fun write(path: String, bytes: ByteArray?, s: Long) { folder.check(path); intake.write(path, bytes, s) }
+        override fun refused(s: Long) = intake.refused(s)
+        override fun sent(files: Map<String, ByteArray>, vault: Boolean) = intake.sent(files, vault)
+        override fun held(): Int = intake.held()
+        override fun openHeld(all: Boolean): Int = intake.openHeld(all)
+
+        override fun resent(items: List<Resent>): List<ResentAnswer> {
+            val puts = items.map { r -> r.takeIf { runCatching { folder.check(it.path) }.isSuccess }?.let { WebPut(it.s, it.path, it.bytes) } }
+            val answers = puts.filterNotNull().let { it.zip(intake.resent(it)).toMap() }
+            return puts.map { p ->
+                when (p?.let(answers::getValue)) {
+                    null -> ResentAnswer.Refused
+                    WebTaken.Done -> ResentAnswer.Done
+                    WebTaken.Locked -> ResentAnswer.Locked
+                    WebTaken.Failed -> ResentAnswer.Failed
+                }
             }
-            return folder.list()
         }
     }
 

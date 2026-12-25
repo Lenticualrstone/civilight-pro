@@ -41,6 +41,7 @@ import java.util.concurrent.Executors
  * 파일([files], 앱이 채움)이 있으면(7절 3번 「파일 연결」):
  * - 웹 `ready` → 서재 `{t:"file", p, b}` 여러 개 → `{t:"snapEnd"}`. 설정 파일 · 가린 프로젝트는 뺀다([LinkPaths.sendable]).
  * - 웹 `{t:"put"|"del", s, p, b?}` → 규칙 검사([LinkPaths.refuse]) → 저장한 **뒤에** `{t:"ack", s}`, 아니면 `{t:"nak", s, why}`.
+ * - `ready`보다 먼저 온 put · del은 앞 연결에서 답을 받지 못한 것이다. 모아 두었다가 `ready`에 한꺼번에 견주어 받는다([LinkFiles.resent]).
  * - 쓰기와 서재 보내기는 온 순서대로 하나씩(같은 파일 put → del이 뒤바뀌지 않게).
  * - 큰 내용은 48,000자씩 나눠 보내고, 나눠 온 것은 이어 붙인다(웹 link.js와 같게). 보낼 칸이 1MB 넘게 밀리면 쉰다.
  * 파일이 없으면 「연결만 해 보기」: `ready`에는 빈 서재로 답하고, `put` · `del`은 저장하지 않고 `nak`(`why: "test"`).
@@ -122,9 +123,15 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         var keep = false
         /** 웹에 건넨 새 열쇠. 웹이 적었다고 하기 전에는 장부에 넣지 않는다. */
         var offered: LinkCode? = null
+        /** `ready`를 받았다. 그 앞에 온 것([resent])은 앞 연결의 것. */
+        var ready = false
+        val resent = ArrayList<Again>()
 
         fun send(o: JsonObject) { peer?.send(o.toString()) }
     }
+
+    /** `ready` 앞에 온 put · del 하나. [why]가 있으면 거절할 것. */
+    private class Again(val s: JsonPrimitive, val t: String, val item: Resent, val why: String?)
 
     // ── 공개 함수 ──
 
@@ -435,7 +442,15 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
             }
             "ready" -> {
                 val f = files
-                if (f != null) a.scope.launch { sendLibrary(a, f) }
+                if (f != null) {
+                    val late = if (a.ready) emptyList() else a.resent.toList()
+                    a.ready = true
+                    a.resent.clear()
+                    a.scope.launch {
+                        if (late.isNotEmpty()) takeResent(a, f, late)
+                        sendLibrary(a, f)
+                    }
+                }
                 else {
                     // 연결 시험: 서재는 비워서 보낸다(웹이 「불러오는 중」에 머물지 않게).
                     a.send(obj("t" to "snapEnd"))
@@ -445,7 +460,8 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
             "put", "del" -> {
                 val s = m["s"] as? JsonPrimitive ?: return
                 val f = files
-                if (f != null) a.scope.launch { write(a, f, t, s, m) }
+                if (f != null && !a.ready) a.resent += again(t, s, m)
+                else if (f != null) a.scope.launch { write(a, f, t, s, m) }
                 else {
                     // 연결 시험: 저장하지 않고 거절.
                     a.send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive("test"))))
@@ -516,8 +532,55 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         return true
     }
 
+    private fun again(t: String, s: JsonPrimitive, m: JsonObject): Again {
+        val p = m.str("p").orEmpty()
+        val bytes = if (t == "del") null else bytesOf(m)
+        // 숨긴 프로젝트의 것은 여기서 거절하지 않는다 — 앞 연결에서 열어 둔 것일 수 있다.
+        val why = LinkPaths.refuse(p, emptySet()) ?: if (t == "put" && bytes == null) "data" else null
+        return Again(s, t, Resent(s.content.toLongOrNull() ?: 0, p, bytes), why)
+    }
+
+    private fun bytesOf(m: JsonObject): ByteArray? = m.str("b")?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+
+    /** 앞 연결에서 웹이 답을 받지 못한 것들. 적지 못한 것에는 답하지 않는다 — 웹이 쥐고 있다가 다음에 또 보낸다. */
+    private suspend fun takeResent(a: Attempt, f: LinkFiles, late: List<Again>) = fileLock.withLock {
+        withContext(Dispatchers.IO) { f.settle() }
+        val good = late.filter { it.why == null }
+        val answers = try {
+            writing.withLock { withContext(Dispatchers.IO) { f.resent(good.map { it.item }) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            good.map { ResentAnswer.Failed }
+        }
+        val said = good.zip(answers).toMap()
+        for (x in late) when (val r = said[x]) {
+            ResentAnswer.Done -> answer(a, f, x.t, x.s, x.item.path, null)
+            ResentAnswer.Failed -> log("다시 온 것을 적지 못함 — 답하지 않음: ${x.item.path}")
+            else -> answer(a, f, x.t, x.s, x.item.path, x.why ?: if (r == ResentAnswer.Locked) "locked" else "path")
+        }
+        patch(a) { copy(held = f.held()) }
+    }
+
+    /** 따로 받아 둔 숨긴 프로젝트의 글을 제자리에. 넣지 못한 것은 그대로 남는다. */
+    private suspend fun openHeld(a: Attempt, f: LinkFiles, all: Boolean) {
+        if (f.held() == 0) return
+        withContext(Dispatchers.IO) { f.settle() }
+        val n = try {
+            writing.withLock { withContext(Dispatchers.IO) { f.openHeld(all) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("받아 둔 글을 넣지 못함: ${e.message}")
+            0
+        }
+        patch(a) { copy(held = f.held(), saved = saved + n) }
+        if (n > 0) log("받아 둔 글 ${n}개를 넣음")
+    }
+
     /** 서재 보내기: 보낼 수 있는 파일 → `file` 여러 개 → `snapEnd`. */
     private suspend fun sendLibrary(a: Attempt, f: LinkFiles) = fileLock.withLock {
+        openHeld(a, f, all = false)
         val (all, hidden) = withContext(Dispatchers.IO) { f.list() to f.hiddenIds() }
         var sent = 0
         var skipped = 0
@@ -526,6 +589,7 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
             if (!sendBig(a, obj("t" to "file", "p" to p), Base64.getEncoder().encodeToString(bytes))) return@withLock // 채널이 닫힘
             sent++
         }
+        withContext(Dispatchers.IO) { f.sent(all.filterKeys { LinkPaths.sendable(it, hidden) }, vault = false) }
         a.send(obj("t" to "snapEnd"))
         patch(a) { copy(sentFiles = sent) }
         log("서재 보냄: 파일 ${sent}개(뺀 것 ${skipped}개 — 설정 · 가린 프로젝트, 가린 프로젝트 ${hidden.size}개)")
@@ -533,6 +597,7 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
 
     /** 기밀 서고 열기: `vaultOpen`(ids) → 가린 프로젝트 파일(v:1) → `vaultEnd`. 다 보낸 뒤에야 쓰기를 받는다. */
     private suspend fun sendVault(a: Attempt, f: LinkFiles) = fileLock.withLock {
+        openHeld(a, f, all = true)
         val (all, hidden) = withContext(Dispatchers.IO) { f.list() to f.hiddenIds() }
         a.send(JsonObject(mapOf("t" to JsonPrimitive("vaultOpen"), "ids" to JsonArray(hidden.sorted().map(::JsonPrimitive)))))
         var sent = 0
@@ -545,6 +610,7 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
             }
             sent++
         }
+        withContext(Dispatchers.IO) { f.sent(all.filterKeys { LinkPaths.vaultSendable(it, hidden) }, vault = true) }
         a.send(obj("t" to "vaultEnd"))
         a.vaultIds = hidden
         patch(a) { copy(vaultOpen = true, vaultSending = false) }
@@ -567,10 +633,10 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         val why: String? = try {
             val hidden = withContext(Dispatchers.IO) { f.hiddenIds() }
             LinkPaths.refuse(p, hidden, vaultOpen = a.vaultIds != null) ?: run {
-                val bytes = if (t == "del") null else m.str("b")?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+                val bytes = if (t == "del") null else bytesOf(m)
                 if (t == "put" && bytes == null) "data"
                 else {
-                    writing.withLock { withContext(Dispatchers.IO) { f.write(p, bytes) } }
+                    writing.withLock { withContext(Dispatchers.IO) { f.write(p, bytes, s.content.toLongOrNull() ?: 0) } }
                     null
                 }
             }
@@ -581,11 +647,17 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         } catch (e: Exception) {
             "write"
         }
+        answer(a, f, t, s, p, why)
+    }
+
+    /** 받았다(ack) · 받지 않았다(nak, [why]). */
+    private suspend fun answer(a: Attempt, f: LinkFiles, t: String, s: JsonPrimitive, p: String, why: String?) {
         if (why == null) {
             a.send(JsonObject(mapOf("t" to JsonPrimitive("ack"), "s" to s)))
             patch(a) { copy(saved = saved + 1) }
             log((if (t == "put") "저장" else "지움") + ": $p")
         } else {
+            withContext(Dispatchers.IO) { runCatching { f.refused(s.content.toLongOrNull() ?: 0) } }
             a.send(JsonObject(mapOf("t" to JsonPrimitive("nak"), "s" to s, "why" to JsonPrimitive(why))))
             patch(a) { copy(refused = refused + 1) }
             log("거절($why): $t $p")

@@ -147,6 +147,9 @@ internal fun wayText(via: LinkVia?, nearby: Boolean, savedAt: String = ""): Stri
 /** 권한을 켜면 같은 와이파이로 바뀔 수 있는지 — 그때만 「켜기」를 보인다. */
 internal fun needsNearby(via: LinkVia?, nearby: Boolean): Boolean = !nearby && (via == LinkVia.MobileData || via == LinkVia.Internet)
 
+/** 다시 이을 때 웹이 보낸 숨긴 프로젝트의 글을 따로 받아 두었다. [hidden] = 「숨긴 프로젝트」를 부르는 말. */
+internal fun heldNote(hidden: String): String = "$hidden · 웹에서 온 글 보관 중 · 웹에서 열면 추가됨"
+
 /** 자세히의 「숨긴 프로젝트」: 설명과, 누를 수 있으면 버튼의 글. */
 internal data class VaultWords(val desc: String, val action: String?, val busy: Boolean = false)
 

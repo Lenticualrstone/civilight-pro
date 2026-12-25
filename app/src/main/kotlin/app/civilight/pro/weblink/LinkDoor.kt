@@ -267,6 +267,10 @@ private fun Told(door: AppLinkDoor) {
         // 다시 잇기 시작하면 앞의 「끊김」은 지난 말이다.
         if (from == LinkStage.Off && stage != LinkStage.Off) notice.clear(CUT)
     }
+    // 끊긴 사이 웹에 남아 있던 숨긴 프로젝트의 글: 제목 없이, 어떻게 하면 들어오는지만.
+    val hidden = LocalAppCopy.current.hiddenProject
+    val held = flow.status.channelOpen && flow.status.held > 0
+    if (held) LaunchedEffect(Unit) { notice.show(heldNote(hidden)) }
     // 앱이 뒤에 있는 동안 끊겼으면 돌아왔을 때 알린다.
     val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (flow.cut && life.isAtLeast(Lifecycle.State.RESUMED)) LaunchedEffect(Unit) {

@@ -186,7 +186,8 @@ internal fun PropAddSheet(open: Boolean, p: WikiPage, pages: List<WikiPage>, onD
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).padding(top = 12.dp)) {
             if (fresh) item("+") { CvRow("「$q」 추가", onClick = { onAdd(q) }, lead = { RowIcon(Ic.Plus) }, minHeight = 48.dp, clickLabel = "속성 추가") }
             if (list.isNotEmpty()) item("~") { Text("이 프로젝트에서 쓰는 속성", Modifier.padding(vertical = 4.dp).semantics { heading() }, style = Cv.type.caption, color = Cv.colors.sub) }
-            itemsIndexed(list, { _, x -> x.label }) { i, x ->
+            // 이름은 사람이 적은 것이라 「~」 「+」일 수도 있다. 위의 열쇠와 겹치면 앱이 닫힌다.
+            itemsIndexed(list, { _, x -> "이름:${x.label}" }) { i, x ->
                 CvRow(x.label, onClick = { onAdd(x.label) }, lead = { RowIcon(when (x.look) { "곳" -> Ic.Pin; "링크" -> Ic.Link; "때" -> Ic.Clock; else -> Ic.Text }) }, trail = x.count.comma(), line = i > 0, minHeight = 48.dp, clickLabel = "속성 추가")
             }
         }

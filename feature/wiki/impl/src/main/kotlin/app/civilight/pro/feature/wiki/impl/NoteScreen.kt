@@ -72,17 +72,19 @@ internal fun NoteDetailScreen(key: NoteKey) {
     val tones = rememberTones(store)
     // 웹에서 고치는 동안에도 새로 만든 메모는 고칠 수 있다.
     val readOnly = live == null || (rememberReadOnly(store) && store.pageReadOnly(key.noteId))
+    val desk = rememberPageDesk(store, key.noteId, note = true)
     DisposableEffect(key.noteId) {
         OpenNotes[key.noteId] = (OpenNotes[key.noteId] ?: 0) + 1
         onDispose {
             OpenNotes[key.noteId] = (OpenNotes[key.noteId] ?: 1) - 1
             app.scope.launch {
+                // 하나뿐인 블록을 지우고 나왔으면, 되돌리기가 떠 있는 동안은 돌아올 메모를 남겨 둔다.
+                desk.awaitUndoGone()
                 delay(400)
                 if ((OpenNotes[key.noteId] ?: 0) <= 0) { OpenNotes.remove(key.noteId); if (store.isBlankNote(key.noteId)) store.deletePage(key.noteId) }
             }
         }
     }
-    val desk = rememberPageDesk(store, key.noteId, note = true)
     FollowStore(desk, stored, readOnly)
     LaunchedEffect(key.noteId) { app.session.touchRecent(ProjectRepository.NOTES_ID, "page", key.noteId) }
     val p = desk.page ?: stored

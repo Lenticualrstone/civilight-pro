@@ -127,6 +127,8 @@ class PhoneLinkTest {
             files.gate = CountDownLatch(1)
             toOpen(n, if (n == 1) qr else newQr)
             val peer = ports.peer(n)
+            peer.events.onMessage("""{"t":"ready"}""")
+            book.await("peer$n snapEnd")
             peer.put(1, "notes/$n-first.md")
             peer.put(2, "notes/$n-second.md")
             book.await("write notes/$n-first.md")
@@ -147,6 +149,27 @@ class PhoneLinkTest {
         toOpen(3, qr)
         ports.peer(3).events.onMessage("""{"t":"ready"}""")
         book.await("peer3 snapEnd")
+    }
+
+    /** `ready` 앞에 온 것은 앞 연결의 것: 모아서 한꺼번에 견주고, 서재보다 먼저 답한다. 적지 못한 것에는 답하지 않는다. */
+    @Test fun resentBeforeReadyIsTakenTogether() {
+        toOpen(1)
+        val peer = ports.peer(1)
+        peer.put(7, "notes/a.md")
+        peer.put(8, "settings.json")
+        peer.put(9, "projects/prj_h/project.json")
+        peer.put(10, "notes/full.md")
+        Thread.sleep(100)
+        assertEquals(0, files.resent.size)
+        peer.events.onMessage("""{"t":"ready"}""")
+        book.await("peer1 snapEnd")
+        assertEquals(listOf(7L to "notes/a.md", 9L to "projects/prj_h/project.json", 10L to "notes/full.md"), files.resent)
+        val said = peer.sent.filter { it.str("t") in setOf("ack", "nak") }.map { "${it.str("t")} ${it["s"]} ${it.str("why")}" }
+        assertEquals(listOf("ack 7 null", "nak 8 locked", "nak 9 locked"), said)
+        assertTrue(book.at("peer1 ack") < book.at("peer1 file"))
+        peer.put(11, "notes/b.md")
+        book.await("wrote notes/b.md")
+        assertEquals(3, files.resent.size, "ready 뒤의 것은 보통의 저장")
     }
 
     /** 편집 중에 [PhoneLink.release]: `bye`가 나갈 틈을 준 뒤 닫고, 스레드를 놓는다. */
@@ -293,6 +316,11 @@ internal class FakeFiles(private val book: Book) : LinkFiles {
     @Volatile var gate = CountDownLatch(0)
     override fun list(): Map<String, ByteArray> = mapOf("notes/a.md" to byteArrayOf(1))
     override fun hiddenIds(): Set<String> = emptySet()
+    val resent = CopyOnWriteArrayList<Pair<Long, String>>()
+    override fun resent(items: List<Resent>) = items.map {
+        resent += it.s to it.path
+        if ("full" in it.path) ResentAnswer.Failed else if ("prj_h" in it.path) ResentAnswer.Locked else ResentAnswer.Done
+    }
     override fun write(path: String, bytes: ByteArray?) {
         book.add("write $path")
         gate.await(20, TimeUnit.SECONDS)

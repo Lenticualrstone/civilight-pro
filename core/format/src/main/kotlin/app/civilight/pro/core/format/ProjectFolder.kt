@@ -51,6 +51,8 @@ class ProjectFolder(
 
     /** 읽을 때 기본 분류 「사건」이 없으면 더한다([ProjectMigration]). 저장은 다음에 고칠 때. */
     fun readProject(): ProjectMeta {
+        // 다른 물건([setAside])이 적었을 수 있다 — 저장소를 다시 읽을 때 함께 새로 본다.
+        replacedRead = null
         val bytes = projectFile.readBytes()
         keepIfTorn(Layout.PROJECT, bytes)
         val text = bytes.decodeToString()
@@ -132,20 +134,21 @@ class ProjectFolder(
      */
     private fun keep(rel: String, same: ((ByteArray) -> Boolean)? = null): Boolean {
         if (!keepOriginals) return true
-        val ok = runCatching {
-            val now = read(rel)
-            val dot = rel.lastIndexOf('.').takeIf { it > rel.lastIndexOf('/') } ?: rel.length
-            var n = 1
-            while (true) {
-                val copy = Layout.UNREAD + "/" + if (n == 1) rel else rel.substring(0, dot) + "~$n" + rel.substring(dot)
-                if (!isFile(copy)) { atomicWrite(File(root, copy), now); break }
-                val old = read(copy)
-                if (same?.invoke(old) ?: old.contentEquals(now)) break
-                n++
-            }
-        }.isSuccess
+        val ok = runCatching { copyAside(rel, read(rel), same) }.isSuccess
         if (ok) unkept -= rel else unkept += rel
         return ok
+    }
+
+    private fun copyAside(rel: String, now: ByteArray, same: ((ByteArray) -> Boolean)? = null) {
+        val dot = rel.lastIndexOf('.').takeIf { it > rel.lastIndexOf('/') } ?: rel.length
+        var n = 1
+        while (true) {
+            val copy = Layout.UNREAD + "/" + if (n == 1) rel else rel.substring(0, dot) + "~$n" + rel.substring(dot)
+            if (!isFile(copy)) return atomicWrite(File(root, copy), now)
+            val old = read(copy)
+            if (same?.invoke(old) ?: old.contentEquals(now)) return
+            n++
+        }
     }
 
     /** 읽은 [bytes]에 깨진 글자가 있으면 원본을 따로 둔다 — 다시 쓰면 그 글자를 잃는다. */
@@ -189,7 +192,28 @@ class ProjectFolder(
         val files = filesOf(key)
         if (!files.all { keep(it) }) throw IOException("원본을 따로 보관하지 못함: $key")
         val first = files.firstOrNull()
-        if (title == null || first == null || !keepOriginals) return
+        if (title != null && first != null && keepOriginals) tell(first, title, at)
+    }
+
+    /**
+     * 웹이 늦게 보낸 글([bytes])을 제자리 [rel]에 쓰지 않고 `.unread/`에만 두고 [unread]에 보인다 — 그 사이 휴대폰에서 고쳐 휴대폰 글이 남는다.
+     * 적지 못하면 던진다.
+     */
+    fun setAside(rel: String, bytes: ByteArray, at: Long) {
+        copyAside(rel, bytes)
+        val text = bytes.decodeToString()
+        val title = when (rel.substringBefore('/')) {
+            Layout.PAGES -> (decode(WikiPage.serializer(), text)?.title ?: Salvage.string(text, "title"))?.takeIf { it.isNotBlank() } ?: "제목을 알 수 없는 페이지"
+            Layout.SCENARIOS -> writtenChapter(rel.split('/')[1])?.title ?: decode(Chapter.serializer(), text)?.title ?: UNTITLED_CHAPTER
+            Layout.MAPS -> decode(MapSidecar.serializer(), text)?.title?.takeIf { it.isNotBlank() } ?: "관계도"
+            Layout.PROJECT -> "프로젝트 정보"
+            else -> return
+        }
+        tell(rel, title, at)
+    }
+
+    private fun tell(first: String, title: String, at: Long) {
+        replacedRead = null
         val kind = when (first.substringBefore('/')) { Layout.SCENARIOS -> UnreadKind.Chapter; Layout.MAPS -> UnreadKind.Map; else -> UnreadKind.Page }
         val path = (if (kind == UnreadKind.Chapter) Layout.blocks(first.split('/')[1]) else first) + "#web"
         val next = replaced.filter { it.path != path } + Replaced(kind, title, path, at)

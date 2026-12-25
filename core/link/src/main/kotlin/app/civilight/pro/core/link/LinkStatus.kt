@@ -76,6 +76,8 @@ data class LinkStatus(
     /** 웹이 고친 것을 저장(ack) · 거절(nak)한 수. */
     val saved: Int = 0,
     val refused: Int = 0,
+    /** 다시 이을 때 웹이 보낸 숨긴 프로젝트의 글 가운데 아직 제자리에 넣지 않은 수. 「웹에서 열기」 하면 넣는다. */
+    val held: Int = 0,
     /** 웹이 offer에 붙여 보낸 자기 이름(예: 「Chrome · macOS」). 보내지 않으면 null. 기억한 컴퓨터로 이을 때는 찾는 중에도 그 이름. */
     val browser: String? = null,
     /** 기억한 컴퓨터([KeptBrowser.id])로 잇는 중이거나, 이번 연결에서 기억한 것. 실패 · 끊김 뒤에도 남는다. */

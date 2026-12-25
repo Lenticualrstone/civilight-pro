@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import app.civilight.pro.core.data.ProjectStore
@@ -75,6 +76,11 @@ internal class PageDesk(val store: ProjectStore, val id: String, val note: Boole
     internal var gone = false
     /** 이 페이지에서 뺀 그림. 되돌릴 수 있는 동안은 남겨 두고, 떠난 뒤에 쓰는 곳이 없으면 지운다. */
     internal val dropped = LinkedHashSet<String>()
+    /** 블록이나 각주를 지우고 마지막으로 띄운 「되돌리기」 알림의 표. */
+    private var undo: Any? = null
+
+    /** 지운 것을 되돌릴 알림이 걷힐 때까지 기다린다. 그림 파일과 비운 메모는 그 뒤에 치운다. */
+    internal suspend fun awaitUndoGone() = awaitGone(undo) { notice.current }
 
     private fun change(edit: (WikiPage) -> WikiPage) { if (!gone) draft.edit(change = edit) else store.page(id)?.let { store.updatePage(edit(it)) } }
 
@@ -140,8 +146,11 @@ internal class PageDesk(val store: ProjectStore, val id: String, val note: Boole
             val accent = page?.accent == b.id
             draft.edit { p -> p.copy(blocks = p.blocks.filter { it.id != b.id }, accent = p.accent?.takeIf { it != b.id }) }
             was.image?.let(dropped::add)
-            if (!b.isBare) notice.show("${blockName(b.shownType, copy)} 삭제됨", "되돌리기") {
-                change { p -> if (p.blocks.any { it.id == was.id }) p else p.copy(blocks = p.blocks.toMutableList().apply { add(at.coerceAtMost(size), was) }, accent = if (accent) was.id else p.accent) }
+            if (!b.isBare) {
+                notice.show("${blockName(b.shownType, copy)} 삭제됨", "되돌리기") {
+                    change { p -> if (p.blocks.any { it.id == was.id }) p else p.copy(blocks = p.blocks.toMutableList().apply { add(at.coerceAtMost(size), was) }, accent = if (accent) was.id else p.accent) }
+                }
+                undo = notice.current
             }
         }
         if (b.isBare) { go(); return }
@@ -283,6 +292,7 @@ internal class PageDesk(val store: ProjectStore, val id: String, val note: Boole
                 // 그사이 본문을 고쳤으면 번호를 되돌려 둘 자리를 알 수 없으므로 내용만 되살린다.
                 change { now -> if (now.blocks == dropNote(was, id).blocks) now.copy(blocks = was.blocks, footnotes = was.footnotes) else if (now.footnotes.any { it.id == id }) now else now.copy(footnotes = now.footnotes + Footnote(id, body)) }
             }
+            undo = notice.current
         }
         val only = "이 ${if (note) copy.memo else "페이지"}에서만"
         if (body.isBlank()) go()
@@ -399,6 +409,11 @@ internal class PageDesk(val store: ProjectStore, val id: String, val note: Boole
     fun accent(b: PageBlock, on: Boolean) = draft.edit { it.copy(accent = if (on) b.id else null) }
 }
 
+/** [mine] 알림이 떠 있지 않게 될 때까지 기다린다. 알림의 수명은 접근성 설정과 손짓에 따라 달라 시간으로 어림하지 않는다. */
+internal suspend fun awaitGone(mine: Any?, current: () -> Any?) {
+    if (mine != null) snapshotFlow(current).first { it !== mine }
+}
+
 /** 본문의 번호로 넘어가 달라는 부탁. 같은 번호를 거듭 눌러도 새 부탁이다. */
 internal class NoteSeek(val lit: NoteLit)
 
@@ -437,9 +452,9 @@ internal fun rememberPageDesk(store: ProjectStore, id: String, note: Boolean): P
                 store.page(id)?.let(desk.draft::adopt)
                 desk.draft.flush()
             }
-            // 되돌리기 알림이 떠 있는 동안은 기다린다.
+            // 되돌리기 알림이 떠 있는 동안은 기다린다. 걷힌 뒤의 틈은 막 누른 되돌리기가 블록을 다시 적을 때까지.
             val paths = desk.dropped.toList()
-            if (paths.isNotEmpty()) app.scope.launch { delay(15_000); paths.forEach(store::deleteImageIfUnused) }
+            if (paths.isNotEmpty()) app.scope.launch { desk.awaitUndoGone(); delay(2_000); paths.forEach(store::deleteImageIfUnused) }
         }
     }
     return desk
