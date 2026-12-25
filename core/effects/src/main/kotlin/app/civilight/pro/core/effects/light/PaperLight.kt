@@ -1,5 +1,6 @@
 package app.civilight.pro.core.effects.light
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import kotlin.math.sqrt
 @Stable
 class PaperLight internal constructor() {
     private var homeState by mutableStateOf(false)
+    private var coveredState by mutableStateOf(false)
     internal val wake = Channel<Unit>(Channel.CONFLATED)
     /** 움직이는 빛을 그리는 층이 있는가. 없으면(빛 끔 · 동작 줄이기) 부름을 흘려보낸다. 나중에 켰을 때 지난 진입이 되살아나지 않게. */
     private var live = false
@@ -66,9 +68,27 @@ class PaperLight internal constructor() {
             wake.trySend(Unit)
         }
 
+    /** 다른 빛(웹 연결의 판 · 막대)이 떠 있는가. 빛은 한 화면에 하나라, 그동안 메인 홈의 빛은 꺼지고 진입 · 돌아오기를 흘려보낸다. */
+    var covered: Boolean
+        get() = coveredState
+        set(on) {
+            if (on == coveredState) return
+            coveredState = on
+            wake.trySend(Unit)
+        }
+
+    /** 시작 장면의 빛방울이 바닥에 닿은 순간 한 번: 가운데에서 솟아 양쪽으로 번져 메인 홈의 빛이 된다. 다음에 [home]을 켠다. */
+    fun pour() {
+        if (!live || covered) return
+        poured = 0f
+        lit = 1f
+        litV = 0f
+        wake.trySend(Unit)
+    }
+
     /** 프로젝트로 들어갈 때 한 번. [x] = 누른 자리의 가로 0–1. 부르면 바로 돌아온다. */
     fun enter(x: Float) {
-        if (!live) return
+        if (!live || covered) return
         tapAt = x.coerceIn(0f, 1f)
         if (swell < .05f) spot = tapAt
         tap = 1f
@@ -87,7 +107,7 @@ class PaperLight internal constructor() {
 
     /** 프로젝트에서 메인 홈으로 돌아올 때(선택): 빛이 위에서 온 길로 내려와 바닥에 고인다. 부르지 않으면 [home]만으로 켜진다. */
     fun back() {
-        if (!live) return
+        if (!live || covered && !held) return
         if (!held && way <= 0f && lit < .01f) { way = 1f; lit = 1f; litV = 0f }
         held = false
         goal = 0f
@@ -96,7 +116,7 @@ class PaperLight internal constructor() {
 
     /** 뒤로 가기를 미는 동안(선택): 민 만큼([progress] 0–1) 빛이 거꾸로 내려온다. 손을 떼면 [back] 또는 [stay]. */
     fun pull(progress: Float) {
-        if (!live) return
+        if (!live || covered && !held) return
         held = true
         way = 1f - progress.coerceIn(0f, 1f)
         wayV = 0f
@@ -105,9 +125,9 @@ class PaperLight internal constructor() {
         wake.trySend(Unit)
     }
 
-    /** 밀다가 그만둠: 빛이 다시 위로 올라가 사라진다. */
+    /** 밀다가 그만둠: 빛이 다시 위로 올라가 사라진다. 밀지 않았으면 아무 일도 없다. */
     fun stay() {
-        if (!live) return
+        if (!live || !held) return
         held = false
         goal = 1f
         wake.trySend(Unit)
@@ -124,7 +144,7 @@ class PaperLight internal constructor() {
     internal fun rest() {
         live = false
         lit = 0f; litV = 0f; way = 0f; wayV = 0f; goal = 0f; held = false
-        tap = 0f; swell = 0f; raw = 0f; bump = 0f; speed = 0f; down = 0f; up = 0f; gate = 1f
+        tap = 0f; swell = 0f; poured = -1f; raw = 0f; bump = 0f; speed = 0f; down = 0f; up = 0f; gate = 1f
         count = 0
         busy = false
     }
@@ -142,6 +162,8 @@ class PaperLight internal constructor() {
     /** 누른 자리의 솟음과 그 자리. 누름을 0.1초 안에 따라가, 한 장면에 툭 솟거나 옆으로 튀지 않는다. */
     private var swell = 0f
     private var spot = .5f
+    /** 빛방울이 닿은 뒤 지난 시간(초). 음수면 다 번졌다. */
+    private var poured = -1f
     private var raw = 0f
     private var rawAge = 1f
     private var bump = 0f
@@ -172,9 +194,10 @@ class PaperLight internal constructor() {
         swell += (tap - swell) * (1 - exp(-dt * 32))
         spot += (tapAt - spot) * (1 - exp(-dt * 20))
         flow(dt, density)
-        if (calm) { way = 0f; wayV = 0f; goal = 0f; held = false }
+        if (calm) { way = 0f; wayV = 0f; goal = 0f; held = false; poured = -1f }
+        if (poured >= 0f) { poured += dt; if (poured > POUR) poured = -1f }
         // 바닥의 빛: 0.3초 안팎으로 켜지고 꺼짐
-        val want = if (home || held || goal == 1f || way > 0f) 1f else 0f
+        val want = if (home && !covered || poured in 0f..SPREAD || held || goal == 1f || way > 0f) 1f else 0f
         for (i in 0 until 4) { val h = dt / 4; litV += ((want - lit) * LIT - 2 * sqrt(LIT) * litV) * h; lit += litV * h }
         if (abs(want - lit) < .004f && abs(litV) < .05f) { lit = want; litV = 0f }
         // 진입: 목표를 도중에 바꿔도 지금 자리 · 지금 속도에서 이어진다
@@ -187,7 +210,7 @@ class PaperLight internal constructor() {
         gate += ((if (r < .02f) 1f else 0f) - gate) * min(1f, dt * 10)
         pose(r, calm)
         val rolling = !calm && (down > .004f || up > .004f || abs(speed) > 20)
-        val moving = lit != want || way > 0f || goal == 1f || rolling || (max(tap, swell) > .02f && !calm && lit > 0f)
+        val moving = lit != want || poured >= 0f || way > 0f || goal == 1f || rolling || (max(tap, swell) > .02f && !calm && lit > 0f)
         busy = moving
         return when { moving -> Pace.Full; lit > 0f && !calm && !still -> Pace.Slow; else -> Pace.Stop }
     }
@@ -205,6 +228,13 @@ class PaperLight internal constructor() {
                 lv = .12f * min(1f, down + up)
                 bx = spot
                 ba = .9f * swell * (1 - smooth(0f, .3f, r))
+                if (poured >= 0f) {
+                    val p = Spread.transform((poured / SPREAD).coerceAtMost(1f))
+                    val drop = 1.1f * exp(-poured * 4.2f)
+                    open = .2f + 1.05f * p
+                    a *= min(1f, .5f + p)
+                    if (drop > ba) { ba = drop; bx = .5f; bw = .16f + .2f * p }
+                }
                 mv = smooth(0f, .3f, r)
                 head = r + .34f
                 tail = r * 1.45f - .52f
@@ -247,6 +277,10 @@ class PaperLight internal constructor() {
     private companion object {
         const val LIT = 200f
         const val WAY = 26f
+        /** 빛방울이 폭 전체로 번지는 시간 · 솟음까지 가라앉는 시간(초). */
+        const val SPREAD = .46f
+        const val POUR = 1.3f
+        val Spread = CubicBezierEasing(.16f, 1f, .3f, 1f)
         /** 가장 밝아지는 속도(dp/s). */
         const val FASTEST = 1900f
     }
@@ -272,7 +306,7 @@ fun PaperLightLayer(light: PaperLight, corner: Dp, modifier: Modifier = Modifier
     var paper by remember { mutableStateOf(IntSize.Zero) }
     val field = remember { LightField() }
     val veil = remember(palette, dark) { LightVeil(64f, LightVeil.cap(palette, dark), LightVeil.foot(palette, dark), link = false) }
-    val still = if (shader == null) rememberStill(palette, dark, 12.0, 1f, { paper }) { veil } else null
+    val still = if (shader == null) rememberStill(palette, dark, 12.0, 1f, { paper }) { LightVeil(64f, veil.cap, veil.foot, link = false) } else null
     LightClock(light.wake, light, density, calm, saving, palette, dark, LightDebug.way, LightDebug.roll, LightDebug.time) { dt ->
         light.step(dt, density, calm, saving || LightDebug.time != null)
     }
@@ -304,32 +338,41 @@ fun PaperLightLayer(light: PaperLight, corner: Dp, modifier: Modifier = Modifier
     }
 }
 
-/** LazyListState · ScrollState(· LazyGridState)의 움직임을 LocalPaperLight에 전한다. 글자를 넣는 동안(자판이 올라온 동안)에는 전하지 않는다. */
+/**
+ * LazyListState · ScrollState(· LazyGridState)의 움직임을 LocalPaperLight에 전한다. 글자를 넣는 동안(자판이 올라온 동안)에는 전하지 않는다.
+ * [trail]을 주면 블록이 늦게 따라오는 손맛도 함께 움직인다(빛을 꺼도 남는다). 동작 줄이기에서는 둘 다 없다.
+ */
 @Composable
-fun ScrollLight(state: ScrollableState) {
-    val light = LocalPaperLight.current ?: return
-    if (LocalLightPalette.current == null || Cv.reducedMotion) return
+fun ScrollLight(state: ScrollableState, trail: ScrollTrail? = null) {
+    val light = LocalPaperLight.current?.takeIf { LocalLightPalette.current != null }
+    if (light == null && trail == null || Cv.reducedMotion) return
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    LaunchedEffect(state, light, density) {
-        snapshotFlow { state.isScrollInProgress }.collect { on ->
-            if (!on) return@collect
-            val seen = Track(state)
-            var last = 0L
-            var speed = 0f
-            var quiet = 0   // 끝에 닿은 장면은 스크롤이 끝난 다음에야 보이므로 몇 장 더 잰다
-            while (quiet < 3) withFrameNanos { now ->
-                quiet = if (state.isScrollInProgress) 0 else quiet + 1
-                val v = seen.moved() * 1e9f / max(1L, now - last)
-                if (last != 0L && ime.getBottom(density) == 0) {
-                    val end = v != 0f && speed * v > 0 && abs(speed) > 500 * density.density && !(if (v > 0) state.canScrollForward else state.canScrollBackward)
-                    if (end) light.hit(speed)
-                    light.scroll(v)
-                    speed = v
+    LaunchedEffect(state, light, trail, density) {
+        try {
+            snapshotFlow { state.isScrollInProgress }.collect { on ->
+                if (!on) return@collect
+                val seen = Track(state)
+                var last = 0L
+                var speed = 0f
+                var quiet = 0   // 끝에 닿은 장면은 스크롤이 끝난 다음에야 보이므로 몇 장 더 잰다
+                while (quiet < 3 || trail?.moving == true) withFrameNanos { now ->
+                    quiet = if (state.isScrollInProgress) 0 else quiet + 1
+                    val v = seen.moved() * 1e9f / max(1L, now - last)
+                    if (last != 0L) {
+                        val typing = ime.getBottom(density) > 0
+                        trail?.step(if (typing) 0f else v / density.density, min(.05f, (now - last) / 1e9f))
+                        if (light != null && !typing) {
+                            val end = v != 0f && speed * v > 0 && abs(speed) > 500 * density.density && !(if (v > 0) state.canScrollForward else state.canScrollBackward)
+                            if (end) light.hit(speed)
+                            light.scroll(v)
+                            speed = v
+                        }
+                    }
+                    last = now
                 }
-                last = now
             }
-        }
+        } finally { trail?.rest() }
     }
 }
 

@@ -43,9 +43,11 @@ internal fun bookInk(dark: Boolean) = if (dark) Color(0xFFF4F4F5) else Color(0xF
 
 /**
  * 책의 한 순간. 다 0이면 덮인 책, 다 1이면 아이콘의 모습.
- * [lean] = 세워 둔 책이 기대는 정도, [lift] = 표지가 들린 정도, [glow] = 책등에서 책장으로 번진 빛.
+ * [lean] = 세워 둔 책이 기대는 정도, [lift] = 표지가 들린 정도, [glow] = 책등에서 책장으로 번진 빛, [alpha] = 짙기.
  */
-internal class BookPose(val lean: Float = 1f, val lift: Float = 1f, val glow: Float = 1f)
+internal class BookPose(val lean: Float = 1f, val lift: Float = 1f, val glow: Float = 1f, val alpha: Float = 1f) {
+    fun fade(by: Float) = if (by >= 1f) this else BookPose(lean, lift, glow, alpha * by)
+}
 
 private val Open = BookPose()
 
@@ -53,18 +55,17 @@ private val Open = BookPose()
 internal fun DrawScope.drawBook(dark: Boolean, ink: Color = bookInk(dark), pose: BookPose = Open) {
     val up = 1f - pose.lean
     withTransform({
-        // 세워 두면 폭이 치우치므로, 시스템 스플래시의 둥근 가리개(지름 72) 안에 들게 가운데로 당긴다.
-        translate(-6f * up, -2.8f * up)
+        translate(0f, -8f * up)
         rotate(14f * up, Offset(47f, 86f))
         translate(0.3f, 0.5f)
         rotate(-11f, Offset(54f, 54f))
         scale(0.96f, 0.96f, Offset(54f, 54f))
     }) {
         if (pose.glow > 0.002f) withTransform({ scale(pose.glow, 1f, Offset(39f, 68f)) }) {
-            drawPath(BookShape.page, if (dark) BookShape.glowDark else BookShape.glow)
+            drawPath(BookShape.page, if (dark) BookShape.glowDark else BookShape.glow, alpha = pose.alpha)
         }
-        drawPath(BookShape.back, ink)
-        withTransform({ scale(1f, 1.1f - 0.1f * pose.lift, Offset(33.5f, 23f)) }) { drawPath(BookShape.front, ink) }
+        drawPath(BookShape.back, ink, alpha = pose.alpha)
+        withTransform({ scale(1f, 1.1f - 0.1f * pose.lift, Offset(33.5f, 23f)) }) { drawPath(BookShape.front, ink, alpha = pose.alpha) }
     }
 }
 
@@ -74,7 +75,8 @@ fun BookMark(modifier: Modifier = Modifier) {
     val dark = Cv.colors.dark
     DisposableEffect(Unit) { onDispose { BookSeat.place = null } }
     Canvas(modifier.onGloballyPositioned { BookSeat.place = it.boundsInRoot() }) {
-        if (BookSeat.flying) return@Canvas
+        // 시작 장면의 책이 와서 앉기 전에는 비워 둔다.
+        if (BookSeat.at < SEATED) return@Canvas
         val unit = size.minDimension / 72f
         withTransform({
             translate((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)

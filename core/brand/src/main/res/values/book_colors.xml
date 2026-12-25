@@ -2,5 +2,4 @@
 <!-- 「열리는 책」의 색. 생성: core/brand/tools/gen_book.py -->
 <resources>
     <color name="ic_book_open_bg">#FFFCFCFC</color>
-    <color name="book_ink">#FF1F1F22</color>
 </resources>

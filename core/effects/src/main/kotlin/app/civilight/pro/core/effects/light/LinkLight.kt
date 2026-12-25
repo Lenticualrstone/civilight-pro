@@ -86,7 +86,7 @@ private class LinkState {
             bx = .5f + .36f * sin(sweep); bw = .17f; ba = .8f * v[3]
             // 시안은 머리를 .24에서 밀어 올려 첫 순간에 바닥 양끝이 꺼진다. 머리는 두고 둘레로 잇는 만큼을 늘린다
             // 얇은 막대에서는 위아래가 맞닿아 둘레로 이을 자리가 없으므로 줄어들기 전에 푼다
-            loc = smooth(0f, .8f, v[4]) * smooth(64f, 160f, tall); head = .54f
+            loc = smooth(0f, .8f, v[4]) * smooth(110f, 230f, tall); head = .54f
         }
         val lap = LightDebug.way ?: ring
         if (lap < 1) poses[count++].run { reset(); loc = 1f; head = lap + .34f; tail = lap * 1.45f - .52f; a = 1 - smooth(.82f, 1f, lap) }
@@ -113,16 +113,17 @@ fun LinkLight(glow: LinkGlow, shape: Shape, modifier: Modifier = Modifier) {
     LaunchedEffect(glow) { link.go(glow) }
     val veil = remember(palette, dark) { LightVeil(32f, LightVeil.cap(palette, dark), LightVeil.foot(palette, dark), link = true) }
     // 판(240 이상)에서는 버튼 줄까지, 막대(64)에서는 온통
-    fun clear(h: Float) = 32 + 32 * ((240 - h) / 176).coerceIn(0f, 1f)
+    fun thin(h: Float) = ((240 - h) / 176).coerceIn(0f, 1f)
+    fun LightVeil.fit(h: Float) = apply { z = 32 + 32 * thin(h); ramp = 14 - 8 * thin(h); base = 1 + (foot - 1) * .8f * thin(h) }
     var box by remember { mutableStateOf(IntSize.Zero) }
-    val still = if (shader == null) rememberStill(palette, dark, 6.0, CALM, { box }) { h -> LightVeil(clear(h), veil.cap, veil.foot, link = true) } else null
+    val still = if (shader == null) rememberStill(palette, dark, 6.0, CALM, { box }) { h -> LightVeil(32f, veil.cap, veil.foot, link = true).fit(h) } else null
     LightClock(link.wake, calm, saving, palette, dark, LightDebug.time, LightDebug.way) { dt -> link.step(dt, calm, saving || LightDebug.time != null) }
     Spacer(
         modifier.onSizeChanged { box = it; link.tall = it.height / density }.lightRate(if (link.busy) 120 else 30).clip(shape).drawBehind {
             if (link.tick < 0) return@drawBehind
             val w = size.width / density
             val h = size.height / density
-            veil.z = clear(h)
+            veil.fit(h)
             for (i in 0 until link.count) {
                 val u = link.poses[i]
                 if (shader == null) { still?.value?.let { drawStill(it, w, h, u.a) }; continue }

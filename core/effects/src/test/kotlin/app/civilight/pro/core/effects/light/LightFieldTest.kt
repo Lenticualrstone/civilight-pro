@@ -67,6 +67,9 @@ class LightFieldTest {
         val p = LightVeil(32f, .4f, .92f, link = true)
         assertEquals(.92f, p.at(200f, 220f, 459f, 240f), .001f)
         assertEquals(0f, p.at(200f, 40f, 459f, 240f), .001f)
+        // 연결의 바닥에 고인 빛은 양끝도 가운데와 같은 가림(토막 없음), 둘레를 돌 때만 가장자리가 온전함
+        assertEquals(.92f, p.at(2f, 215f, 459f, 240f), .001f)
+        assertEquals(1f, p.at(2f, 215f, 459f, 240f, ring = 1f), .001f)
     }
 
     private fun run(light: PaperLight, seconds: Float, frame: () -> Unit = {}): Pace {
@@ -204,5 +207,90 @@ class LightFieldTest {
             val a = c[i]; val b = c[(i + 1) % c.size]
             assertTrue(abs(a.red - b.red) < .05f && abs(a.green - b.green) < .05f && abs(a.blue - b.blue) < .05f)
         }
+    }
+
+    @Test
+    fun `밀다가 그만두면 다시 올라가 사라지고 넘기면 홈에 고임`() {
+        val light = PaperLight()
+        run(light, .2f)
+        for (i in 1..20) { light.pull(i / 40f); run(light, .01f) }
+        assertEquals(.5f, 1 - light.poses[0].head + .34f, .01f)
+        light.stay()
+        assertEquals(Pace.Stop, run(light, 2f))
+        assertEquals(0, light.count)
+        light.pull(.4f)
+        run(light, .02f)
+        light.back(); light.home = true
+        run(light, 2f)
+        assertTrue(light.poses[0].mv == 0f && light.poses[0].a > .99f)
+    }
+
+    @Test
+    fun `밀지 않은 그만둠은 아무 일도 없음`() {
+        val light = PaperLight()
+        run(light, .2f)
+        light.stay()
+        assertEquals(Pace.Stop, run(light, .2f))
+        assertEquals(0, light.count)
+    }
+
+    @Test
+    fun `웹 연결의 빛이 떠 있으면 메인 홈의 빛은 꺼지고 진입도 돌아오기도 없음`() {
+        val light = PaperLight()
+        light.home = true
+        run(light, 1f)
+        light.covered = true
+        run(light, 1f)
+        assertEquals(0, light.count)
+        light.enter(.4f); light.home = false
+        run(light, .1f)
+        assertEquals(0, light.count)
+        light.back(); light.home = true
+        run(light, .1f)
+        assertEquals(0, light.count)
+        light.covered = false
+        run(light, 1f)
+        assertTrue(light.poses[0].a > .99f && light.poses[0].mv == 0f)
+    }
+
+    @Test
+    fun `밀던 도중에 덮여도 빛이 남지 않음`() {
+        val light = PaperLight()
+        run(light, .2f)
+        light.pull(.5f)
+        run(light, .1f)
+        light.covered = true
+        light.stay()
+        assertEquals(Pace.Stop, run(light, 2f))
+        assertEquals(0, light.count)
+    }
+
+    @Test
+    fun `빛방울이 닿으면 가운데에서 번져 메인 홈의 빛이 됨`() {
+        val light = PaperLight()
+        run(light, .2f)
+        light.pour(); light.home = true
+        run(light, 1 / 120f)
+        assertTrue(light.poses[0].open < .4f && light.poses[0].ba > 1f && light.poses[0].bx == .5f)
+        var was = light.poses[0].open
+        repeat(60) { run(light, 1 / 120f); val o = light.poses[0].open; assertTrue(o >= was || o == 1f); was = o }
+        run(light, 2f)
+        assertTrue(light.poses[0].a == 1f && light.poses[0].open == 1f && light.poses[0].ba == 0f)
+        assertEquals(Pace.Slow, run(light, .1f))
+    }
+
+    @Test
+    fun `멀리 있는 블록일수록 늦고 멈추면 제자리`() {
+        val t = ScrollTrail()
+        t.finger = 100f
+        repeat(120) { t.step(4000f, 1 / 120f) }
+        assertEquals(1f, t.pull)
+        assertEquals(0f, t.share(100f, 1000f))
+        assertTrue(t.share(300f, 1000f) in .2f..t.share(500f, 1000f))
+        assertEquals(1f, t.share(1000f, 1000f))
+        repeat(120) { t.step(-4000f, 1 / 120f) }
+        assertEquals(-1f, t.share(1000f, 1000f))
+        repeat(240) { t.step(0f, 1 / 120f) }
+        assertTrue(!t.moving)
     }
 }

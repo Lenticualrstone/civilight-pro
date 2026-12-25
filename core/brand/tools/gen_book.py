@@ -1,4 +1,4 @@
-"""기본 아이콘 「열리는 책」의 벡터 자원(적응형 아이콘의 앞 · 단색 층, 시스템 스플래시의 덮인 책)을 만든다.
+"""기본 아이콘 「열리는 책」의 벡터 자원(적응형 아이콘의 앞 · 단색 층)을 만든다.
 
 경로와 색 마디는 Book.kt에서 읽는다(그림의 원본은 한 곳). Book.kt를 고친 뒤 모듈 폴더(core/brand)에서:
     python3 -B tools/gen_book.py
@@ -55,13 +55,5 @@ write("mipmap-anydpi/ic_book_open.xml",
       '    <background android:drawable="@color/ic_book_open_bg" />\n'
       '    <foreground android:drawable="@drawable/ic_book_open_fg" />\n'
       '    <monochrome android:drawable="@drawable/ic_book_open_mono" />\n</adaptive-icon>\n')
-# 덮인 책 = BookPose(0, 0, 0). 앱의 첫 그림(BookSplash)이 여기서 이어진다.
-write("drawable/splash_book.xml", HEAD.format(note="시스템 스플래시의 덮인 책. BookSplash의 첫 순간과 같은 그림.", aapt="", size=288)
-      + '    <group android:pivotX="47" android:pivotY="86" android:rotation="14" android:translateX="-6" android:translateY="-2.8">\n        ' + SEAT + "\n"
-      + fill(BACK, "@color/book_ink", I + "    ")
-      + f'{I}    <group android:pivotX="33.5" android:pivotY="23" android:scaleY="1.1">\n' + fill(FRONT, "@color/book_ink", I + "        ") + f"{I}    </group>\n"
-      + "        </group>\n    </group>\n</vector>\n")
-for folder, ink in (("values", INK), ("values-night", "#FFF4F4F5")):
-    bg = f'    <color name="ic_book_open_bg">{PAPER}</color>\n' if folder == "values" else ""
-    write(f"{folder}/book_colors.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- 「열리는 책」의 색. 생성: core/brand/tools/gen_book.py -->\n'
-          f'<resources>\n{bg}    <color name="book_ink">{ink}</color>\n</resources>\n')
+write("values/book_colors.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- 「열리는 책」의 색. 생성: core/brand/tools/gen_book.py -->\n'
+      f'<resources>\n    <color name="ic_book_open_bg">{PAPER}</color>\n</resources>\n')

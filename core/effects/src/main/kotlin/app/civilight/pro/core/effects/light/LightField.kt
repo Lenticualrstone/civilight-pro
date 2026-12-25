@@ -35,12 +35,14 @@ internal class LightPose {
     /** 둘레를 탄 빛의 머리와 꼬리(아래 가운데 0 → 위 가운데 1). */
     var head = -1f
     var tail = -1f
+    /** 가운데에서 양쪽으로 번진 만큼(1이면 폭 전체). */
+    var open = 1f
     /** 전체 짙기. */
     var a = 1f
     /** 위아래 뒤집기. */
     var top = false
 
-    fun reset() { k = 1f; lv = 0f; bx = 0.5f; bw = 0.2f; ba = 0f; mv = 0f; loc = 0f; head = -1f; tail = -1f; a = 1f; top = false }
+    fun reset() { k = 1f; lv = 0f; bx = 0.5f; bw = 0.2f; ba = 0f; mv = 0f; loc = 0f; head = -1f; tail = -1f; open = 1f; a = 1f; top = false }
 }
 
 /**
@@ -48,15 +50,21 @@ internal class LightPose {
  * [link]가 거짓이면 종이(가운데는 늘 [cap]), 참이면 연결의 판(위로 갈수록 0, 버튼 줄은 [foot]).
  * 가장자리(글이 없는 24 안쪽)는 늘 온전하다. 시안은 곧은 경사에 종이의 바닥 변이 빠져 있어, 둘레를 탈 때 양옆의 빛이
  * 세로 띠로 갈라지고 아래 모서리에서 끊긴다. 네 변을 같은 폭의 매끈한 경사로 이어 한 바퀴로 만든다.
+ * 연결의 판에서는 둘레를 도는 만큼(ring)만 가장자리를 살린다. 바닥에 고인 빛까지 살리면 양끝이 밝은 토막으로 떨어져 보인다.
  */
 internal class LightVeil(var z: Float, val cap: Float, val foot: Float, val link: Boolean) {
-    fun at(x: Float, y: Float, w: Float, h: Float): Float {
+    /** 연결의 바닥에서 [base]가 [foot]까지 줄어드는 높이. 막대에서는 글이 바닥 가까이 놓이므로 짧게. */
+    var ramp = 14f
+    /** 바닥 끝의 짙기. 막대에서는 [foot]에 가깝게 낮춘다. 짧은 경사로 온전하게 두면 바닥에 밝은 줄이 따로 그어진다. */
+    var base = 1f
+
+    fun at(x: Float, y: Float, w: Float, h: Float, ring: Float = if (link) 0f else 1f): Float {
         val up = h - y
         val a = if (link) 5f else 6f
         val b = if (link) 20f else 24f
         val low = when {
             !link -> 1 - (1 - fade(up, z, z + 48)) * (1 - cap)
-            up < 14 -> 1 + (foot - 1) * up / 14
+            up < ramp -> base + (foot - base) * smooth(0f, ramp, up)
             up < z -> foot
             up < z + 48 -> foot + (cap - foot) * (up - z) / 48
             else -> cap * fade(up, z + 48, z + 140)
@@ -65,20 +73,21 @@ internal class LightVeil(var z: Float, val cap: Float, val foot: Float, val link
         val c = b * 1.5f
         val ex = max(0f, c - min(x, w - x))
         val ey = max(0f, c - (if (link) y else min(y, up)))
-        return 1 - (1 - low) * smooth(a, b, c - sqrt(ex * ex + ey * ey))
+        return 1 - (1 - low) * mix(1f, smooth(a, b, c - sqrt(ex * ex + ey * ey)), ring)
     }
 
     private fun fade(v: Float, a: Float, b: Float) = 1 - ((v - a) / (b - a)).coerceIn(0f, 1f)
 
     companion object {
-        /** 모든 글자색이 4.5:1을 지키는 가장 큰 짙기(시안 glow.py의 CAP · FOOT. 실제로 그린 화소로 잰 값). */
+        /** 모든 글자색이 4.5:1을 지키는 가장 큰 짙기(시안 glow.py의 CAP. 실제로 그린 화소로 잰 값). */
         fun cap(palette: LightPalette, dark: Boolean) = when (palette) {
             LightPalette.Book -> if (dark) 0.40f else 0.22f
             LightPalette.Spectrum -> if (dark) 0.32f else 0.18f
         }
+        /** 연결의 아래 줄. 시안의 FOOT(.92 · .58)은 검은 바탕에서 잰 것이라, 그보다 밝은 판의 면에서 다시 재어 조금 낮춘다. */
         fun foot(palette: LightPalette, dark: Boolean) = when (palette) {
-            LightPalette.Book -> if (dark) 0.92f else 1f
-            LightPalette.Spectrum -> if (dark) 0.58f else 1f
+            LightPalette.Book -> if (dark) 0.88f else 1f
+            LightPalette.Spectrum -> if (dark) 0.56f else 1f
         }
     }
 }
@@ -158,7 +167,7 @@ internal class LightField {
     private val crest = FloatArray(4)
     private val band = FloatArray(12)
     private val veil = FloatArray(4)
-    private val bend = FloatArray(1)
+    private val bend = FloatArray(4)
 
     /** 빛이 닿는 가장 높은 곳 · 둘레를 탈 때 옆과 위의 폭. 이 바깥은 그리지 않는다. */
     var reach = 0f
@@ -210,6 +219,7 @@ internal class LightField {
         fill(move, m, m1, u.loc, u.a)
         // 한 바퀴를 다 도는 빛은 두 머리가 위에서 만나므로 색도 거기서 한 고리로 이어지게 한다
         bend[0] = if (u.tail > -1) (span / 2 - la) / (half - la) else .34f
+        bend[1] = u.open
         // 위에서 만나는 두 끝의 값이 같도록 물결은 한 바퀴에 정수 번
         fill(run, u.head, u.tail, ((tm * .9) % TAU).toFloat(), (TAU * max(1.0, floor(.022 * half / TAU + .5)) / (2 * half)).toFloat())
         fill(path, la, lc, half, rv)
@@ -248,6 +258,8 @@ internal class LightField {
     fun push(s: LightShader, density: Float, v: LightVeil) {
         frame[2] = 1 / density
         fill(veil, v.z, v.cap, v.foot, if (v.link) 1f else 0f)
+        bend[2] = v.ramp
+        bend[3] = v.base
         s.set("uFrame", frame); s.set("uMove", move); s.set("uRun", run); s.set("uPath", path); s.set("uTurn", turn)
         s.set("uRise", rise); s.set("uTap", tap); s.set("uPeak", peak); s.set("uLobe", lobe); s.set("uWide", wide)
         s.set("uLook", look); s.set("uLook2", look2); s.set("uCrest", crest); s.set("uBand", band); s.set("uVeil", veil); s.set("uBend", bend)
@@ -339,20 +351,20 @@ uniform float4 uLook2;   // 흰빛, 휨, 어두운 화면, 색기
 uniform float4 uCrest;   // 띠의 짙기, 굵기, 거리, 밑색
 uniform float4 uBand[3]; // 띠의 색
 uniform float4 uVeil;    // 온전한 높이, 한도, 버튼 줄의 한도, 연결의 판
-uniform float uBend;     // 모서리 너머에서 색이 흐르는 배율
+uniform float4 uBend;    // 모서리 너머에서 색이 흐르는 배율, 가운데에서 번진 만큼, 연결의 바닥이 줄어드는 높이 · 바닥 끝의 짙기
 
 float away(float v, float a, float b) { return 1.0 - clamp((v - a) / (b - a), 0.0, 1.0); }
 
 float veil(float x, float y) {
   float Y = uFrame.y - y, z = uVeil.x, a = 6.0 - uVeil.w, b = 24.0 - 4.0 * uVeil.w, low;
   if (uVeil.w < 0.5) low = 1.0 - (1.0 - away(Y, z, z + 48.0)) * (1.0 - uVeil.y);
-  else if (Y < 14.0) low = mix(1.0, uVeil.z, Y / 14.0);
+  else if (Y < uBend.z) low = mix(uBend.w, uVeil.z, smoothstep(0.0, uBend.z, Y));
   else if (Y < z) low = uVeil.z;
   else if (Y < z + 48.0) low = mix(uVeil.z, uVeil.y, (Y - z) / 48.0);
   else low = uVeil.y * away(Y, z + 48.0, z + 140.0);
   // 가장 가까운 변에서의 깊이. 모서리에서는 안쪽도 둥글게 돈다
   float c = b * 1.5, ex = max(0.0, c - min(x, uFrame.x - x)), ey = max(0.0, c - (uVeil.w < 0.5 ? min(y, Y) : y));
-  return 1.0 - (1.0 - low) * smoothstep(a, b, c - sqrt(ex * ex + ey * ey));
+  return 1.0 - (1.0 - low) * mix(1.0, smoothstep(a, b, c - sqrt(ex * ex + ey * ey)), max(1.0 - uVeil.w, uMove.z));
 }
 
 half4 main(float2 at) {
@@ -372,7 +384,7 @@ half4 main(float2 at) {
     float g = mix(uMove.y, 1.0, loc);
     v += (n - Y) * g;
     q += (sd * s - q) * g;
-    cq = s > La ? mix(q, sd * (La + (s - La) * uBend), loc) : q;
+    cq = s > La ? mix(q, sd * (La + (s - La) * uBend.x), loc) : q;
     // 모서리 가까이에서는 낮고 가늘게. 두 변의 빛이 만나 꺾이는 금이 생기지 않는다
     up = 1.0 - (1.0 - m) * (1.0 - smoothstep(La * 0.3, La + Lc * 0.25, s) * mix(smoothstep(0.0, 0.3, m), 1.0, loc));
     if (v > 16.0) v += (v - 16.0) * (v - 16.0) / (v + 30.0) * 1.7 * up * (1.0 - m);
@@ -383,6 +395,7 @@ half4 main(float2 at) {
     // 얇은 막대에서는 위아래 변의 빛이 가운데에서 맞닿기 전에 옅어진다
     win *= 1.0 - g * clamp((120.0 - H) / 56.0, 0.0, 1.0) * smoothstep(0.25, 1.0, n / (H * 0.5));
   }
+  if (uBend.y < 1.0) win *= 1.0 - smoothstep(uBend.y * 1.5 - 0.5, uBend.y * 1.5, abs(q) / (W * 0.5));
   if (v > uTurn.z || win < 0.004) return half4(0.0);
   // 마루의 높이 r와 기울기 sl
   float S = 0.05, D = 0.0;
@@ -420,7 +433,8 @@ half4 main(float2 at) {
   if (uCrest.x > 0.0) {
     float grey = (c.r + c.g + c.b) / 3.0, chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     c = clamp(grey + (c - grey) * (1.0 + uLook2.w * (1.0 - smoothstep(0.06, 0.5, chroma))), 0.0, 1.0);
-    float cw = uCrest.y * (1.0 - 0.25 * up), cs = uCrest.x * en * smoothstep(0.25, 0.8, P1) * (1.0 - 0.55 * up) * win;
+    // 둘레에서는 봉우리의 높낮이를 따르지 않는다. 위에서 만나는 두 끝의 띠가 달라 금이 가지 않게
+    float cw = uCrest.y * (1.0 - 0.25 * up), cs = uCrest.x * en * smoothstep(0.25, 0.8, mix(P1, 0.55, up)) * (1.0 - 0.55 * up) * win;
     for (int i = 0; i < 3; i++) {
       float side = i == 1 ? 1.0 : 1.25, e = (d - (1.0 - float(i)) * uCrest.z) / (cw * side), p = cs * (i == 1 ? 1.0 : 0.7) * exp(-e * e), o = p + A * (1.0 - p);
       if (o > 0.0001) c = (mix(uBand[i].rgb, c, uCrest.w) * p + c * A * (1.0 - p)) / o;
