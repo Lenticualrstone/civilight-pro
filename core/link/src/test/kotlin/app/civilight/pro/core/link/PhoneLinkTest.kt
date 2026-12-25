@@ -180,7 +180,7 @@ class PhoneLinkTest {
 }
 
 /** 일어난 일을 온 순서대로 적는다. 여러 스레드에서 적는다. */
-private class Book {
+internal class Book {
     private val lines = CopyOnWriteArrayList<Pair<String, Long>>()
 
     fun add(line: String) { lines += line to System.nanoTime() }
@@ -205,7 +205,7 @@ private class Book {
     override fun toString() = lines.joinToString { it.first }
 }
 
-private class FakeRoom(
+internal class FakeRoom(
     private val name: String,
     private val book: Book,
     private val hold: Boolean,
@@ -236,10 +236,13 @@ private class FakeRoom(
     }
 }
 
-private class FakePeer(private val name: String, private val book: Book, val events: WebRtcPeer.Events) : LinkPeer {
+internal class FakePeer(private val name: String, private val book: Book, val events: WebRtcPeer.Events) : LinkPeer {
     override suspend fun answer(offerSdp: String): String = "v=0".also { book.add("$name answer") }
+    val sent = CopyOnWriteArrayList<JsonObject>()
     override fun send(text: String): Boolean {
-        book.add("$name " + Json.parseToJsonElement(text).jsonObject.str("t"))
+        val m = Json.parseToJsonElement(text).jsonObject
+        sent += m
+        book.add("$name " + m.str("t"))
         return true
     }
     override fun buffered(): Long = 0
@@ -248,17 +251,25 @@ private class FakePeer(private val name: String, private val book: Book, val eve
     fun put(s: Int, path: String) = events.onMessage("""{"t":"put","s":$s,"p":"$path","b":"aGk="}""")
 }
 
-private class FakePorts(private val book: Book) : LinkPorts {
+internal class FakePorts(private val book: Book) : LinkPorts {
     val rooms = CopyOnWriteArrayList<FakeRoom>()
     private val peers = ConcurrentHashMap<Int, FakePeer>()
     @Volatile var holdRooms = false
     /** 연결 층의 스레드. */
     @Volatile var thread: Thread? = null
+    /** 시도마다 들어간 방. */
+    val topics = CopyOnWriteArrayList<String>()
+    val lines = CopyOnWriteArrayList<String>()
+    /** 기억한 컴퓨터의 장부가 놓인 디스크. */
+    @Volatile var disk: String? = null
+    @Volatile var diskFull = false
 
     /** [n]번째 시도의 피어. */
     fun peer(n: Int): FakePeer = peers.getValue(n)
 
-    override fun log(line: String, error: Throwable?) { error?.let { book.add("오류 $line: $it") } }
+    override fun readKept() = disk
+    override fun writeKept(text: String?) { if (diskFull && text != null) throw java.io.IOException("꽉 참"); disk = text }
+    override fun log(line: String, error: Throwable?) { lines += line; error?.let { book.add("오류 $line: $it") } }
     override fun online() = true
     override fun networks(): List<String> = emptyList()
     override fun loadEngine() {}
@@ -271,13 +282,14 @@ private class FakePorts(private val book: Book) : LinkPorts {
         code: LinkCode, scope: CoroutineScope, onDiag: (String) -> Unit, onNote: suspend (JsonObject) -> Unit,
     ): LinkRoom {
         thread = Thread.currentThread()
+        topics += code.topic
         return FakeRoom("room${rooms.size + 1}", book, holdRooms, scope, onNote).also { rooms += it }
     }
     override fun release() = book.add("released")
 }
 
 /** 쓰기를 [gate]가 열릴 때까지 붙잡아 두는 파일 창구. */
-private class FakeFiles(private val book: Book) : LinkFiles {
+internal class FakeFiles(private val book: Book) : LinkFiles {
     @Volatile var gate = CountDownLatch(0)
     override fun list(): Map<String, ByteArray> = mapOf("notes/a.md" to byteArrayOf(1))
     override fun hiddenIds(): Set<String> = emptySet()

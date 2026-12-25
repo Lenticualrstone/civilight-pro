@@ -156,21 +156,21 @@ class SettingsFileTest {
     fun failedSaveIsToldAndRetried() {
         val s = open()
         assertFalse(s.saveFailed.value)
-        device.write(".settings.json.tmp/막음", "")
+        device.write(".settings.json.new.tmp/막음", "")
         s.setHidden("prj_a", true); s.setThemeTwice(); device.idle()
         assertTrue(s.saveFailed.value)
         assertEquals(listOf("prj_a"), s.now.hiddenProjects, "화면 값은 바뀐 대로")
-        device.file(".settings.json.tmp").deleteRecursively()
+        device.file(".settings.json.new.tmp").deleteRecursively()
         s.retrySave(); device.idle()
         assertFalse(s.saveFailed.value)
         assertEquals(s.now, open().now)
 
         // 부르지 않아도 저절로.
         val auto = SettingsRepository(device.files, CoroutineScope(SupervisorJob() + Dispatchers.Default), retryAfter = 20)
-        device.write(".settings.json.tmp/막음", "")
+        device.write(".settings.json.new.tmp/막음", "")
         auto.setHidden("prj_b", true); device.idle()
         assertTrue(auto.saveFailed.value)
-        device.file(".settings.json.tmp").deleteRecursively()
+        device.file(".settings.json.new.tmp").deleteRecursively()
         runBlocking { withTimeout(20_000) { auto.saveFailed.first { !it } } }
         assertEquals(listOf("prj_a", "prj_b"), open().now.hiddenProjects)
     }

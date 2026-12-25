@@ -91,6 +91,48 @@ class WikiTextTest {
         assertEquals(null, WikiText.normalizeEdit("[[page:pg_a]]", "[[page:pg_a]]가"))
     }
 
+    /** [a]–[b]를 고르고 [typed]를 넣었다(고르지 않고 지우면 [a]–[b]가 지운 글자, [picked] = false). */
+    private fun edit(old: String, a: Int, b: Int, typed: String = "", picked: Boolean = true): String {
+        val new = old.replaceRange(a, b, typed)
+        val r = if (picked) WikiText.normalizeEdit(old, new, a, b, a + typed.length) else WikiText.normalizeEdit(old, new, b, b, a + typed.length)
+        return r?.let { (t, at) -> t.substring(0, at) + "|" + t.substring(at) } ?: (new.substring(0, a + typed.length) + "|" + new.substring(a + typed.length))
+    }
+
+    @Test
+    fun neighbourLinksAndNotesSurvive() {
+        val a = "[[page:pg_a]]"; val b = "[[page:pg_b]]"
+        // 앞의 것 · 뒤의 것만 고르고 지우기, 뒤에서 한 글자 지우기.
+        assertEquals("|$b", edit(a + b, 0, 13)); assertEquals("$a|", edit(a + b, 13, 26))
+        assertEquals("|$b", edit(a + b, 12, 13, picked = false)); assertEquals("$a|", edit(a + b, 25, 26, picked = false))
+        // 똑같은 링크가 나란해도 하나만.
+        assertEquals("|$a", edit(a + a, 12, 13, picked = false)); assertEquals("$a|", edit(a + a, 13, 26))
+        assertEquals("가|[^2]", edit("가[^1][^2]", 4, 5, picked = false)); assertEquals("가[^1]|", edit("가[^1][^2]", 8, 9, picked = false))
+        assertEquals("가|[^2]", edit("가[^1][^2]", 1, 5)); assertEquals("가[^1]나|", edit("가[^1][^2]", 5, 9, "나"))
+        // 앞에서 지우기(Delete): 커서는 지운 자리 앞.
+        assertEquals("$a|", edit(a + b, 13, 14, picked = false))
+    }
+
+    @Test
+    fun linkOverLink() {
+        val b = "[[page:pg_b]]"; val c = "[[page:zz_c]]"
+        assertEquals("가$c|나", edit("가${b}나", 1, 14, c))
+        assertEquals("$c|$b", edit(b + b, 0, 13, c)); assertEquals("$b$c|", edit(b + b, 13, 26, c))
+        assertEquals("가[^12]|나", edit("가[^1]나", 1, 5, "[^12]"))
+    }
+
+    @Test
+    fun marksAroundEdits() {
+        val a = "[[page:pg_a]]"; val b = "[[page:pg_b]]"
+        // 가린 글 속.
+        assertEquals("||$a|||", edit("||$a$b||", 27, 28, picked = false)); assertEquals("|||$b||", edit("||$a$b||", 2, 15))
+        assertEquals("|", edit("||$a||", 14, 15, picked = false))
+        // 기호 하나를 지우면 짝도.
+        assertEquals("가|", edit("**가**", 4, 5, picked = false)); assertEquals("|가", edit("**가**", 0, 1, picked = false))
+        // 짝 사이의 글을 모두 지우면 기호가 드러나지 않는다.
+        assertEquals("앞 |뒤", edit("앞 **가**뒤", 4, 5, picked = false)); assertEquals("|", edit("||**가**||", 4, 5)); assertEquals("**가|**", edit("**가나**", 3, 4, picked = false))
+        assertEquals("**나|**", edit("**가**", 2, 3, "나"))
+    }
+
     // ── 옮기기 ──────────────────────────────────────────
 
     private val v1Haneul = """

@@ -37,12 +37,14 @@ data class ProjectMeta(
     val personColor: Boolean = true,
     /** 홈 모래시계 색(프로젝트 설정 › 표지 › 모래시계 색). null = 처음 값(프리셋 ① · 네 칸 모두 자동). */
     val hourglass: HourglassColors? = null,
+    /** 프로젝트 홈의 즐겨찾기를 손으로 옮긴 차례(페이지 id). 여기 없는 즐겨찾기는 뒤에 이름순으로 붙는다. */
+    val starOrder: List<String> = emptyList(),
 )
 
 /**
  * 모래시계 색(탐정 시안 8–9판). 네 칸 = 시계(금속) · 유리 · 액체 · 광원.
  * 칸마다 null = 자동(고른 프리셋이 정함), 값 = 직접 고른 색(ARGB, 파일에는 `"#RRGGBB"`).
- * 실제 네 색은 [HourglassPresets.resolve]로 얻는다.
+ * 화면에서는 쓰지 않는다. 앞 버전의 파일을 잃지 않으려고 읽은 값을 그대로 다시 적는다.
  */
 @Serializable
 data class HourglassColors(
@@ -133,6 +135,9 @@ data class Category(
             Category(Term, "용어", CategoryIcon.Book, builtin = true),
             Category(Event, "사건", CategoryIcon.Event, builtin = true),
         )
+
+        /** 새로 만드는 프로젝트의 차례. 이미 있는 프로젝트는 제 차례를 그대로 둔다. 「국가」는 소속이 쓰므로 맨 뒤에 남긴다. */
+        val Starting = listOf(Character, Place, Faction, Term, Event, Nation).map { id -> Defaults.first { it.id == id } }
     }
 }
 

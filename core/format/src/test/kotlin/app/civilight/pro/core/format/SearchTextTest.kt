@@ -36,6 +36,43 @@ class SearchTextTest {
         assertEquals(listOf(SearchText.EXACT, SearchText.EXACT, SearchText.HEAD, SearchText.INSIDE, null), listOf("등불조합", " 등불 조합 ", "등불조합의 배", "옛 등불조합", "등대").map { SearchText.rank(it, key) })
     }
 
+    /** 한 글자가 다 될 때까지 결과가 사라졌다 나타나지 않는다: 두벌식으로 치는 차례 그대로. */
+    @Test
+    fun resultsStayWhileTyping() {
+        fun stays(text: String, vararg typed: String) = typed.forEach { q -> assertEquals(true, hit(text, q) != null, "「$text」에서 「$q」") }
+        stays("항구의 등불조합", "ㄷ", "드", "등", "등ㅂ", "등부", "등불", "등불ㅈ", "등불조", "등불좋", "등불조하", "등불조합", "등불 조ㅎ")
+        stays("값진 것", "ㄱ", "가", "갑", "값", "값ㅈ", "값지", "값진")
+        stays("값 하나", "갑", "값", "값 ㅎ", "값 하")
+        stays("닭과 의자", "ㄷ", "다", "달", "닭", "닭ㄱ", "닭고", "닭과", "닭과 으", "닭과 의")
+        stays("달걀", "달", "닭", "달갸", "달걀")
+        stays("읽기", "이", "일", "읽", "읽ㄱ", "읽기")
+        stays("왜가리", "ㅇ", "오", "왜", "왜ㄱ", "왜가", "왝")
+        stays("Lamp Guild", "l", "La", "lam", "lamp", "lamp g", "LAMPGU")
+        assertEquals("등불", hit("항구의 등불조합", "등부"))
+        assertEquals("조합", hit("등불 조합", "좋"))
+        assertEquals("등 불", hit("등 불", "등ㅂ"))
+        // 앞 글자는 그대로여야 하고, 다른 글자는 맞지 않는다.
+        for (q in listOf("드불", "등비", "등분", "둥", "등불존", "ㅂㅂ")) assertNull(hit("항구의 등불조합", q), q)
+        // 한글이 아니면 지금 그대로.
+        assertNull(hit("Lamp", "lams")); assertNull(hit("3장", "4"))
+        assertEquals(emptyList(), SearchText.ranges("", "등부"))
+    }
+
+    /** 그대로 맞은 것이 먼저다: 표시 · 순위 · 고르기 목록. */
+    @Test
+    fun wholeMatchComesFirst() {
+        val text = "불부터 부"
+        assertEquals(listOf("부", "부"), SearchText.ranges(text, "부").map { text.substring(it) })
+        assertEquals(listOf("불", "불", "부"), SearchText.ranges("불과 불 부", "ㅂ").map { "불과 불 부".substring(it) })
+        val key = SearchText.key("부")
+        val ranks = listOf("부", "부두", "새 부두", "불", "불꽃", "등불", "등대").map { SearchText.rank(it, key) }
+        assertEquals(listOf(0, 1, 2, 4, 5, 6, null), ranks)
+        val all = listOf("등불" to "", "부두" to "", "안개" to "부표 너머", "불꽃" to "", "돌" to "")
+        assertEquals(listOf("부두", "안개", "등불", "불꽃"), SearchText.pick(all, "부", { it.first }, { it.second }).map { it.first })
+        assertEquals(all, SearchText.pick(all, "  ", { it.first }))
+        assertEquals(emptyList(), SearchText.pick(all, "없음", { it.first }, { null }))
+    }
+
     @Test
     fun snippetKeepsMatchAndMarksCuts() {
         val text = "가".repeat(30) + " 등불\n\n조합 " + "나".repeat(90)

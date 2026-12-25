@@ -216,6 +216,7 @@ class AppContainer(storage: AppStorage) {
         scope.launch { session.tidy(projects) }
         // 숨긴 프로젝트의 사본(읽히는 부분만 옮긴 것 · 같은 프로젝트를 가져온 것)도 숨긴 채로.
         projects.onRescued = { from, to -> if (from in settings.settings.value.hiddenProjects) settings.setHidden(to, true) }
+        projects.onBlockMoved = session::blockMoved
         webEdit.beforeUnlock = projects::rereadThen
         webEdit.onReread = {
             projects.reread()

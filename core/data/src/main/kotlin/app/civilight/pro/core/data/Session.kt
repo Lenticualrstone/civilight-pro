@@ -93,6 +93,22 @@ class SessionStore internal constructor(filesDir: File, private val scope: Corou
         scrolls.keep(key, mark).also { while (scrolls.size > MAX_SCROLLS) scrolls -= scrolls.keys.first() }
     }
 
+    /**
+     * 장 [chapterId]의 블록 [blockId]가 다른 장으로 갔다. 「이 블록 아래에 끼우기」와 보던 자리가 그 블록을 가리키면 앞([before])이나 뒤([after]) 블록으로 맞춘다.
+     * 쓰던 글은 그대로 두고, 받는 장의 쓰던 글도 건드리지 않는다. 그 블록을 편집하던 글은 화면이 다시 열 때 새 글로 돌려준다([Draft.editing]).
+     */
+    internal fun blockMoved(chapterId: String, blockId: String, before: String?, after: String?) = change {
+        var any = false
+        // 화면이 장 id 뒤에 덧붙인 열쇠(편집하는 동안 옆에 둔 새 글)도 같은 장의 것이다.
+        for ((key, d) in drafts.entries.toList().map { it.key to it.value }) {
+            if (d.after != blockId || !key.startsWith(chapterId) || key.getOrNull(chapterId.length)?.isLetterOrDigit() == true) continue
+            drafts[key] = d.copy(after = before)
+            any = true
+        }
+        if (scrolls[chapterId]?.itemId == blockId) any = scrolls.keep(chapterId, (after ?: before)?.let(::ScrollMark)) || any
+        any
+    }
+
     fun mapView(projectId: String): MapView? = synchronized(lock) { maps[projectId] }
 
     /** 숫자가 아닌 값(셈이 어긋난 화면)은 받지 않는다. */

@@ -3,6 +3,7 @@ package app.civilight.pro.core.data
 import app.civilight.pro.core.format.ProjectFolder
 import app.civilight.pro.core.format.SettingsText
 import app.civilight.pro.core.model.AppSettings
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -19,6 +20,8 @@ internal class SettingsFile(private val dir: File) {
     private var goodHidden: List<String> = emptyList()
     /** [main]이 읽지 못한 것이라 덮기 전에 원본을 따로 둘지. */
     private var keepBroken = false
+    /** 이 앱이 모르는 칸(더 새로운 앱이 적은 것). 쓸 때마다 함께 적는다. */
+    private val unknown: JsonObject
 
     /** 숨긴 프로젝트 목록을 잃어 모두 숨긴 것으로 쳤다. */
     val lost: Boolean
@@ -35,16 +38,19 @@ internal class SettingsFile(private val dir: File) {
         if (!main.exists() && !bak.exists()) {
             // 한 번도 저장한 적이 없는 새 설치. 숨긴 것도 없다.
             initial = AppSettings.fresh()
+            unknown = JsonObject(emptyMap())
             lost = false
             dirty = false
         } else if (a != null && a.hiddenKnown) {
             initial = SettingsText.migrate(a.settings)
+            unknown = a.unknown
             lost = false
             dirty = !a.whole || initial != a.settings
             if (a.whole) { good = text; goodHidden = a.settings.hiddenProjects } else keepBroken = true
         } else {
             val b = read(bak)?.let(SettingsText::read)
             val base = a ?: b
+            unknown = base?.unknown ?: JsonObject(emptyMap())
             lost = b?.hiddenKnown != true
             val hidden = if (lost) allProjects() else b!!.settings.hiddenProjects
             initial = SettingsText.migrate(base?.settings ?: AppSettings()).let { s ->
@@ -66,7 +72,7 @@ internal class SettingsFile(private val dir: File) {
 
     /** [Io] 줄에서. 앞의 성한 것을 `.bak`으로 남기고 새 설정을 쓴다. */
     fun save(settings: AppSettings) {
-        val text = SettingsText.write(settings)
+        val text = SettingsText.write(settings, unknown)
         if (text == good) return
         if (keepBroken) {
             runCatching { ProjectFolder.atomicWrite(File(dir, "settings.json.unread"), main.readBytes()) }

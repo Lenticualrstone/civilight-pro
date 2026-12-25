@@ -193,7 +193,7 @@ enum class LightColor {
 data class AppSettings(
     val themeId: String = "lilac-raven",
     val darkMode: DarkMode = DarkMode.System,
-    /** 앱 아이콘 id (core:brand AppIcons). 처음 값 = 열리는 책(0.6부터). */
+    /** 앱 아이콘 id (core:brand AppIcons). 처음 값 = 열리는 책(1.0부터). */
     val appIcon: String = "book",
     val lastProjectId: String? = null,
     /**
@@ -203,7 +203,7 @@ data class AppSettings(
     val hiddenProjects: List<String> = emptyList(),
     /** 설정 파일을 잃어 있던 프로젝트를 모두 [hiddenProjects]에 넣은 뒤, 아직 하나도 다시 보이게 하지 않았다. */
     val hiddenLost: Boolean = false,
-    /** 용어 묶음. 처음 값 = 누구나 아는 앱 말(0.6부터). 옛 설정은 [design]으로 한 번 옮긴다. */
+    /** 용어 묶음. 처음 값 = 누구나 아는 앱 말(1.0부터). 옛 설정은 [design]으로 한 번 옮긴다. */
     val terminology: Terminology = Terminology.Standard,
     val voiceTone: VoiceTone = VoiceTone.Assistant,
 

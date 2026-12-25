@@ -8,11 +8,13 @@ import app.civilight.pro.core.format.ProjectFolder
 import app.civilight.pro.core.format.ProjectRescue
 import app.civilight.pro.core.format.SearchText
 import app.civilight.pro.core.format.isNoSpace
+import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.Ids
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.TrashKind
 import app.civilight.pro.core.model.WikiPage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +87,7 @@ class ProjectRepository internal constructor(
      */
     val trash: StateFlow<List<TrashEntry>> = bin.entries
 
-    private val book = SummaryBook(scope, projects, opened = { id -> synchronized(stores) { stores[id] } }, read = { m -> withContext(IoDispatcher) { readText(m) } })
+    private val book = SummaryBook(scope, projects, opened = ::opened, read = { m -> withContext(IoDispatcher) { readText(m) } })
     /** 연 저장소의 화면 값이 바뀌었다([ProjectStore]). */
     internal fun onStoreChanged() = book.poke()
 
@@ -98,6 +100,9 @@ class ProjectRepository internal constructor(
      * 목록에 보이기 전에 부른다 — 숨긴 프로젝트의 사본도 숨긴 채 두게 [AppContainer]가 잇는다.
      */
     internal var onRescued: (from: String, to: String) -> Unit = { _, _ -> }
+
+    /** 블록이 다른 장으로 갔다([ProjectStore.moveBlockTo]): 있던 장, 그 블록, 바로 앞과 뒤의 블록. 이어 쓰기 자리를 맞추게 [AppContainer]가 잇는다. */
+    internal var onBlockMoved: (chapterId: String, blockId: String, before: String?, after: String?) -> Unit = { _, _, _, _ -> }
 
     /**
      * 앱에 들어 있는 페이지 템플릿(데이터 파일 `assets/templates/` 안의 `<kind>.template.json`), 분류 id → 템플릿.
@@ -156,9 +161,9 @@ class ProjectRepository internal constructor(
         } else bad(DamagedProject(d.name, title, File(d, Layout.PROJECT).lastModified().takeIf { it > 0 } ?: d.lastModified()))
     }
 
-    /** [Io] 줄에서. 잠겨 있지 않으면 기기에만 두었던 메모를 메모 저장소로 옮긴다. */
+    /** [Io] 줄에서. 웹이 붙어 있지 않으면 기기에만 두었던 메모를 메모 저장소로 옮긴다. */
     private fun drainInbox() {
-        if (webEdit.locked || inbox.value.isEmpty()) return
+        if (webEdit.busy || inbox.value.isEmpty()) return
         val folder = ProjectFolder(notesDir)
         runCatching {
             if (!folder.exists()) folder.writeProject(notesMeta())
@@ -175,7 +180,7 @@ class ProjectRepository internal constructor(
             drainInbox(); reload()
             synchronized(texts) { texts.clear() }
             // 고치는 동안에는 고친 때가 바뀐 프로젝트만, 끝나면 모두 다시 센다(정보 파일보다 늦게 온 글이 있을 수 있다).
-            if (!webEdit.locked) book.recount()
+            if (!webEdit.busy) book.recount()
         }
         rereadStores()
     }
@@ -187,6 +192,9 @@ class ProjectRepository internal constructor(
         rereadStores()
         scope.launch(Io) { then() }
     }
+
+    /** 연 저장소에 맡긴 저장이 모두 끝날 때까지 기다린다(실패로 끝난 것도 끝난 것). 웹에 서재를 보내기 앞에 부른다. */
+    suspend fun settled() = synchronized(stores) { stores.values.toList() }.forEach { it.settled() }
 
     private fun checkUnlocked() { if (webEdit.locked) throw WebEditLockedException() }
 
@@ -207,7 +215,7 @@ class ProjectRepository internal constructor(
         val now = System.currentTimeMillis()
         val id = Ids.project()
         val chapter = Chapter(Ids.chapter(), "1장", updatedAt = now, index = 0)
-        val meta = ProjectMeta(id, title.trim().ifEmpty { "제목 없는 세계" }, logline.trim(), now, now, lastChapterId = chapter.id, openedAt = now)
+        val meta = ProjectMeta(id, title.trim().ifEmpty { "제목 없는 세계" }, logline.trim(), now, now, lastChapterId = chapter.id, openedAt = now, categories = Category.Starting)
         staged { dir ->
             val folder = ProjectFolder(dir)
             folder.writeChapter(chapter)
@@ -283,6 +291,45 @@ class ProjectRepository internal constructor(
     suspend fun rename(projectId: String, title: String, logline: String? = null): Boolean =
         open(projectId).updateMeta { it.copy(title = title.trim().ifEmpty { it.title }, logline = logline?.trim() ?: it.logline) }
 
+    // ── 열지 않고 보기 ────────────────────────────────────
+    /**
+     * [open]하지 않고 프로젝트 안의 그림을 찾는다(표지 하나 때문에 프로젝트를 통째로 읽지 않게). 규칙은 [ProjectStore.imageFile]과 같다:
+     * 경로가 `media/` 아래의 안전한 이름이 아니거나 파일이 없으면 null. 메인 스레드에서 부르지 않는다.
+     */
+    fun imageFile(projectId: String, path: String): File? {
+        opened(projectId)?.let { return it.imageFile(path) }
+        if (!Ids.isSafe(projectId) || !MediaFiles.isSafePath(path)) return null
+        return if (projectId == NOTES_ID) File(notesDir, path).takeIf { it.isFile } ?: inboxFiles.media(path)?.takeIf { it.isFile }
+        else File(File(root, projectId), path).takeIf { it.isFile }
+    }
+
+    /**
+     * 최근에 연 것([SessionStore.recent])을 한 줄로 보일 만큼만. 이미 연 프로젝트면 화면 값, 아니면 [open]하지 않고 그 페이지의 파일 하나(장이면 장 정보들)만 읽는다.
+     * 지웠거나 보관했거나 읽지 못하면 null — 그 줄을 뺀다. 서재에 없는 프로젝트(휴지통 · 열 수 없는 것)의 것도. 숨긴 프로젝트를 거르는 일은 화면이 한다.
+     */
+    suspend fun recentItem(projectId: String, ref: RecentRef): RecentItem? {
+        if (!Ids.isSafe(projectId)) return null
+        loaded.first { it }
+        if (projectId != NOTES_ID && _projects.value.none { it.id == projectId }) return null
+        opened(projectId)?.let { s ->
+            s.awaitLoaded()
+            if (!s.broken) return recentItem(ref, s::page, { s.pages.value.filter { it.kind == Category.Character }.map { it.id } }, { s.chapters.value })
+        }
+        return withContext(IoDispatcher) {
+            val folder = ProjectFolder(if (projectId == NOTES_ID) notesDir else File(root, projectId), keepOriginals = false)
+            runCatching { recentItem(ref, folder::findPage, { folder.pageIds(Category.Character) }, folder::readChapters) }.getOrNull()
+        }
+    }
+
+    private fun recentItem(ref: RecentRef, page: (String) -> WikiPage?, people: () -> List<String>, chapters: () -> List<Chapter>): RecentItem? {
+        if (ref.kind == "page") return page(ref.id)?.takeIf { !it.archived }?.let { p -> RecentItem(p, null, if (p.kind == Category.Character) people().sorted().indexOf(p.id) else -1) }
+        val live = chapters().filter { !it.archived }.sortedBy { it.index }
+        return live.indexOfFirst { it.id == ref.id }.takeIf { it >= 0 }?.let { RecentItem(null, live[it], it) }
+    }
+
+    /** 이미 연 저장소. 열지 않았으면 null. */
+    internal fun opened(projectId: String): ProjectStore? = synchronized(stores) { stores[projectId] }
+
     // ── 셈 · 찾기 ─────────────────────────────────────────
     /**
      * 프로젝트 id → 셈([ProjectSummary]). 아직 세지 않은 프로젝트는 없다. 처음 부를 때부터 최근에 쓴 것부터 세고, 그 뒤로는 바뀐 것만 다시 센다.
@@ -306,14 +353,14 @@ class ProjectRepository internal constructor(
 
     /** 찾을 글 전부. 연 프로젝트는 화면 값, 아니면 파일에서 — 읽는 도중에 찾기를 취소해도 읽기는 끝까지 가서 다음 글자가 쓴다. */
     private suspend fun textOf(m: ProjectMeta): ProjectText {
-        synchronized(stores) { stores[m.id] }?.let { s ->
+        opened(m.id)?.let { s ->
             s.awaitLoaded()
             if (!s.broken) return s.text()
         }
         return synchronized(texts) {
             texts[m.id]?.takeIf { it.first == m.updatedAt }?.second ?: scope.async(IoDispatcher) {
                 val all = readText(m)
-                val blocks = all.live.associate { it.id to all.blocks(it) }
+                val blocks = Twins.once(all.live, all.live.associate { it.id to all.blocks(it) })
                 ProjectText(all.categories, all.pages, all.chapters) { blocks[it.id].orEmpty() }
             }.also { texts[m.id] = m.updatedAt to it }
         }.await()
@@ -482,21 +529,27 @@ class ProjectRepository internal constructor(
      * 가져오기 준비: 임시 폴더에 풀고 끝까지 읽혔는지 · 목록과 맞는지 · 꼭 있을 것이 있는지 본다. 서재는 그대로다.
      * 화면이 확인을 받은 뒤 [commitImport]나 [discardImport]를 부른다. 실패는 [ImportException].
      */
-    suspend fun prepareImport(uri: DocUri): PendingImport = prepareImport { input(uri) }
+    suspend fun prepareImport(uri: DocUri, onRead: (Float) -> Unit = {}): PendingImport = prepareImport(onRead) { input(uri) }
 
-    internal suspend fun prepareImport(open: () -> InputStream?): PendingImport = withContext(Io) {
+    internal suspend fun prepareImport(onRead: (Float) -> Unit = {}, open: () -> InputStream?): PendingImport {
+        var made: PendingImport? = null
+        // 다 푼 바로 그때 그만두면 받는 쪽이 없다: 여기서 치운다.
+        return try { unpacked(onRead, open) { made = it } } catch (e: CancellationException) { made?.let(::discardImport); throw e }
+    }
+
+    private suspend fun unpacked(onRead: (Float) -> Unit, open: () -> InputStream?, made: (PendingImport) -> Unit): PendingImport = withContext(Io) {
         if (webEdit.locked) throw ImportException(ImportFail.Locked)
         val dir = File(staging, "${System.nanoTime()}")
         try {
             val stream = runCatching { open() }.getOrNull() ?: throw ImportException(ImportFail.Broken, "파일을 열 수 없음 · 다른 파일 선택")
-            val unpacked = stream.use { CvltArchive.unpack(it, dir) }
+            val unpacked = stream.use { CvltArchive.unpack(ReadingFile(it, coroutineContext[Job], onRead), dir) }
             val meta = try { ProjectFolder(dir).readProject() } catch (e: IllegalArgumentException) { throw ImportException(ImportFail.Broken, cause = e) }
             PendingImport(
                 title = meta.title, chapters = countChapters(dir), pages = countPages(dir),
                 images = File(dir, Layout.MEDIA).listFiles().orEmpty().count { it.isFile },
                 updatedAt = meta.updatedAt, readOnly = unpacked.readOnly, existing = existing(meta.id),
                 dir = dir, formatVersion = unpacked.formatVersion,
-            )
+            ).also(made)
         } catch (t: Throwable) {
             dir.deleteRecursively()
             throw t
@@ -667,42 +720,14 @@ class ProjectRepository internal constructor(
         if (target.readOnly) return@withContext null
         if (target.meta.value?.categories?.none { it.id == kind } != false) return@withContext null
 
-        val P = app.civilight.pro.core.model.PageBlock
-        val linkRe = Regex("""\[\[page:([^\]|]+)(?:\|([^\]]*))?]]""")
-        fun unlink(t: String) = linkRe.replace(t) { m -> m.groupValues[2].ifBlank { notes.page(m.groupValues[1].trim())?.title.orEmpty() } }
-        val blocks = memo.blocks.toMutableList()
-        // 첫 줄은 문서 이름으로 — 본문 첫 블록에서는 그 줄을 뺀다.
-        val title = memo.title.ifBlank { NOTE_UNTITLED }
-        // 제목이 된 블록은 noteTitle과 같은 조건(글이 있는 첫 블록)으로 찾는다. 그 앞의 빈 블록도 뺀다.
-        val ti = blocks.indexOfFirst { it.text.isNotBlank() || it.target != null }
-        if (ti >= 0 && blocks[ti].type == P.Paragraph) {
-            val first = blocks[ti]
-            val lines = first.text.lines()
-            val at = lines.indexOfFirst { it.isNotBlank() }
-            val rest = lines.drop(at + 1).joinToString("\n").trim('\n')
-            if (rest.isBlank()) blocks.removeAt(ti) else blocks[ti] = first.copy(text = rest)
-            // 제목 앞의 빈 블록만 뺀다 — 글 없는 색상 시안지 · 그림은 남긴다.
-            val before = blocks.subList(0, ti).toList()
-            repeat(ti) { blocks.removeAt(0) }
-            blocks.addAll(0, before.filterNot(::isEmptyBlock))
-        }
-        val body = blocks.map { b ->
-            when (b.type) {
-                P.Link -> b.copy(type = P.Paragraph, text = listOf(b.text, b.target.orEmpty()).filter { it.isNotBlank() }.joinToString(" "), target = null)
-                else -> b.copy(text = unlink(b.text))
+        val copy = noteCopy(memo) { notes.page(it)?.title }
+        copy.blocks.mapNotNull { it.image }.forEach { path -> notes.imageFile(path)?.let { target.importMedia(path, it) } }
+        withContext(Dispatchers.Main) {
+            target.receive(kind, copy)?.also { id ->
+                // 보내는 사이에 고친 글을 옛 글로 덮지 않게 지금 것에 적는다.
+                notes.page(noteId)?.let { now -> notes.updatePage(now.copy(sentTo = app.civilight.pro.core.model.SentTo(projectId, id, System.currentTimeMillis()))) }
             }
         }
-        body.mapNotNull { it.image }.forEach { path -> notes.imageFile(path)?.let { target.importMedia(path, it) } }
-        val created = withContext(kotlinx.coroutines.Dispatchers.Main) { target.createPage(kind, title) }
-        val copied = created.copy(
-            blocks = body.ifEmpty { created.blocks },
-            footnotes = memo.footnotes.map { it.copy(body = unlink(it.body)) },
-        )
-        withContext(kotlinx.coroutines.Dispatchers.Main) {
-            target.updatePage(copied)
-            notes.updatePage(memo.copy(sentTo = app.civilight.pro.core.model.SentTo(projectId, created.id, System.currentTimeMillis())))
-        }
-        created.id
     }
 
     /**

@@ -29,6 +29,12 @@ internal interface LinkPorts {
     /** 방 하나를 준비한다(아직 붙지 않는다). 받은 쪽지는 [scope]에서 [onNote]로. */
     suspend fun room(code: LinkCode, scope: CoroutineScope, onDiag: (String) -> Unit, onNote: suspend (JsonObject) -> Unit): LinkRoom
 
+    /** 기억한 컴퓨터의 장부([KeptBook]). 없으면 null. */
+    fun readKept(): String?
+
+    /** 장부를 원자적으로 쓴다(null = 지움). 디스크에 내려간 뒤에 돌아오고, 못 쓰면 던진다. */
+    fun writeKept(text: String?)
+
     /** 다 썼을 때. 시도들이 모두 닫힌 뒤에 한 번. */
     fun release()
 }

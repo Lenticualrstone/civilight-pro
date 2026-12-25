@@ -84,14 +84,14 @@ class FolderLinkFiles(
     override fun write(path: String, bytes: ByteArray?) {
         val segments = path.split('/')
         require(LinkPaths.isSafe(path) && segments.size >= 2 && segments[0] in ROOTS && segments.none { it.startsWith(".") }) {
-            "받지 않는 경로예요: $path"
+            "받지 않는 경로: $path"
         }
         val target = File(root, path)
         val base = root.canonicalFile
-        require(target.canonicalPath.startsWith(base.path + File.separator)) { "저장 폴더 밖이에요: $path" }
-        if (target.isDirectory) throw IOException("폴더예요: $path")
+        require(target.canonicalPath.startsWith(base.path + File.separator)) { "저장 폴더 밖: $path" }
+        if (target.isDirectory) throw IOException("파일이 아니라 폴더: $path")
         if (bytes == null) {
-            if (target.exists() && !target.delete()) throw IOException("지우지 못했어요: $path")
+            if (target.exists() && !target.delete()) throw IOException("지우지 못함: $path")
             return
         }
         target.parentFile?.mkdirs()
@@ -102,7 +102,7 @@ class FolderLinkFiles(
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } catch (e: IOException) {
             tmp.delete() // 옛 파일은 그대로 둔다
-            throw IOException("저장하지 못했어요: $path", e)
+            throw IOException("저장하지 못함: $path", e)
         }
     }
 

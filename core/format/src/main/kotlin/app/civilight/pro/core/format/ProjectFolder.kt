@@ -32,6 +32,7 @@ import java.nio.file.StandardCopyOption
  *   복사하지 못했으면 그 파일을 덮거나 지우는 일을 모두 거절한다.
  * - 원고의 읽지 못한 줄은 다음 저장에도 그 자리에 원문 그대로 다시 쓴다.
  * - 읽지 못한 위키 문서 파일은 지우거나 덮지 않는다.
+ * - 이 앱이 모르는 칸은 다시 쓸 때 그대로 붙인다([UnknownKeys]).
  *
  * 읽기 · 쓰기는 한 줄에서 차례로 부른다(스레드 안전하지 않음).
  */
@@ -40,6 +41,8 @@ class ProjectFolder(
     /** 읽지 못한 원본을 `.unread/`에 남길지. 남의 폴더를 읽기만 할 때(사본으로 열기) 끈다. */
     private val keepOriginals: Boolean = true,
 ) {
+
+    private val unknown = UnknownKeys()
 
     fun exists() = projectFile.exists()
 
@@ -50,13 +53,15 @@ class ProjectFolder(
     fun readProject(): ProjectMeta {
         val bytes = projectFile.readBytes()
         keepIfTorn(Layout.PROJECT, bytes)
-        return ProjectMigration.migrate(CvltJson.decodeFromString(ProjectMeta.serializer(), bytes.decodeToString()))
+        val text = bytes.decodeToString()
+        // 읽지 못하는 까닭을 부르는 쪽이 가리도록 그대로 던진다.
+        return ProjectMigration.migrate(unknown.decode(ProjectMeta.serializer(), text) { Layout.PROJECT } ?: CvltJson.decodeFromString(ProjectMeta.serializer(), text))
     }
 
     fun writeProject(meta: ProjectMeta) {
         root.mkdirs()
         requireKept(Layout.PROJECT)
-        atomicWrite(projectFile, CvltJson.encodeToString(ProjectMeta.serializer(), meta))
+        atomicWrite(projectFile, unknown.encode(ProjectMeta.serializer(), meta, Layout.PROJECT))
     }
 
     /** `project.json`에서 [changes] 칸만 바꾼다. 앱이 모르는 칸(새 형식)은 그대로 둔다. */
@@ -212,11 +217,14 @@ class ProjectFolder(
     fun readPages(): List<WikiPage> {
         val found = LinkedHashMap<String, UnreadPart>()
         val pages = LinkedHashMap<String, WikiPage>()
+        val from = HashMap<String, String>()
         for (rel in walk(Layout.PAGES)) {
             val page = (if (rel.endsWith(".json")) readPage(rel, found) else null) ?: continue
             // 분류를 옮기다 꺼지면 같은 문서가 두 곳에 남는다 — 나중에 고친 것만.
             val twin = pages[page.id]
-            if (twin == null || twin.updatedAt <= page.updatedAt) pages[page.id] = page
+            if (twin == null || twin.updatedAt <= page.updatedAt) { pages[page.id] = page; from[page.id] = rel }
+            // 옛 것을 나중에 읽었으면 남는 것을 한 번 더 읽는다 — 기억한 모르는 칸([unknown])이 남는 것의 것이 되게.
+            else from[page.id]?.let { readPage(it, found) }
         }
         pageParts.clear()
         pageParts.putAll(found)
@@ -224,12 +232,22 @@ class ProjectFolder(
         return PageMigration.migrate(pages.values.toList())
     }
 
+    /** 문서 하나만 찾아 읽는다(목록의 한 줄을 그리려고 문서를 모두 읽지 않게). 고쳐서 다시 쓸 것이면 [readPages]로 — 옛 형식을 옮기지 않는다. */
+    fun findPage(id: String): WikiPage? {
+        if (!Ids.isSafe(id)) return null
+        return list(Layout.PAGES).map { Layout.page(it, id) }.filter(::isFile)
+            .mapNotNull { rel -> runCatching { read(rel) }.getOrNull()?.let { decode(WikiPage.serializer(), it.decodeToString()) } }.maxByOrNull { it.updatedAt }
+    }
+
+    /** 이 분류의 문서 id들. 읽지 않고 파일 이름만 본다. */
+    fun pageIds(kind: String): List<String> = list("${Layout.PAGES}/$kind").filter { it.endsWith(".json") && !it.startsWith(".") }.map { it.removeSuffix(".json") }
+
     /** 문서 파일 하나. 읽지 못하면 원본을 따로 두고 [lost]에 적은 뒤 null. */
     private fun readPage(rel: String, lost: MutableMap<String, UnreadPart>): WikiPage? {
         val text = runCatching { read(rel) }.getOrNull()
         // 목록을 만든 뒤 지워진 파일(웹이 지우는 중)은 못 읽은 것이 아니다.
         if (text == null && !isFile(rel)) return null
-        val page = text?.let { decode(WikiPage.serializer(), it.decodeToString()) }
+        val page = text?.let { b -> unknown.decode(WikiPage.serializer(), b.decodeToString()) { "${Layout.PAGES}/${it.id}" } }
         if (page != null) return page.also { keepIfTorn(rel, text) }
         keep(rel)
         lost[rel] = UnreadPart(
@@ -260,7 +278,7 @@ class ProjectFolder(
         require(Ids.isSafe(page.id) && Ids.isSafe(page.kind)) { "잘못된 id" }
         val rel = Layout.page(page.kind, page.id)
         if (rel in pageParts) stepAside(rel) else requireKept(rel)
-        atomicWrite(File(root, rel), CvltJson.encodeToString(WikiPage.serializer(), page))
+        atomicWrite(File(root, rel), unknown.encode(WikiPage.serializer(), page, "${Layout.PAGES}/${page.id}"))
         // 분류가 바뀌었으면 이전 파일을 지운다(새 파일을 쓴 뒤에). 읽지 못한 파일은 두고 간다.
         for (dir in list(Layout.PAGES)) {
             val old = Layout.page(dir, page.id)
@@ -295,7 +313,7 @@ class ProjectFolder(
         val chapters = dirs.mapNotNull { d ->
             val rel = Layout.chapter(d)
             val bytes = if (isFile(rel)) runCatching { read(rel) }.getOrNull() else null
-            val chapter = bytes?.let { decode(Chapter.serializer(), it.decodeToString()) }
+            val chapter = bytes?.let { b -> unknown.decode(Chapter.serializer(), b.decodeToString()) { Layout.chapter(it.id) } }
             if (chapter != null) return@mapNotNull chapter.also { keepIfTorn(rel, bytes) }
             // 장 정보가 없거나 깨졌다. 남은 원고가 없는 빈 폴더는 장이 아니다.
             val lines = runCatching { if (isFile(Layout.blocks(d))) lines(read(Layout.blocks(d))).size else 0 }.getOrDefault(0)
@@ -320,6 +338,10 @@ class ProjectFolder(
      */
     fun hasChapterFiles(id: String): Boolean = Ids.isSafe(id) && "${Layout.SCENARIOS}/$id".let { dir -> list(dir).any { !it.startsWith(".") && isFile("$dir/$it") } }
 
+    /** 파일에 지금 적힌 장 정보. 없거나 읽지 못하면 null. */
+    fun writtenChapter(id: String): Chapter? =
+        if (Ids.isSafe(id) && isFile(Layout.chapter(id))) runCatching { read(Layout.chapter(id)) }.getOrNull()?.let { decode(Chapter.serializer(), it.decodeToString()) } else null
+
     fun writeChapter(chapter: Chapter) {
         require(Ids.isSafe(chapter.id))
         requireKept(Layout.chapter(chapter.id))
@@ -327,7 +349,7 @@ class ProjectFolder(
         // 읽지 못한 줄도 제 차례를 지키게(그 줄을 아는 앱이 다시 열었을 때).
         val lost = raws[chapter.id].orEmpty().filter { it.id != null && it.id !in chapter.order }
         val order = if (lost.isEmpty()) chapter.order else weave(chapter.order, lost) { it }.map { it.item ?: it.raw!!.id!! }
-        atomicWrite(File(root, Layout.chapter(chapter.id)), CvltJson.encodeToString(Chapter.serializer(), chapter.copy(order = order)))
+        atomicWrite(File(root, Layout.chapter(chapter.id)), unknown.encode(Chapter.serializer(), chapter.copy(order = order), Layout.chapter(chapter.id)))
     }
 
     fun deleteChapter(id: String) {
@@ -341,6 +363,7 @@ class ProjectFolder(
         val dir = File(root, "${Layout.SCENARIOS}/$id")
         if (dir.exists() && !dir.deleteRecursively()) throw IOException("삭제 안 됨: ${Layout.SCENARIOS}/$id")
         raws -= id
+        if (written?.chapterId == id) written = null
     }
 
     /**
@@ -362,19 +385,23 @@ class ProjectFolder(
 
     /** 블록 파일을 읽어 블록을 돌려주고, 읽지 못한 줄을 [raws]에 맞춘다. */
     private fun scan(chapterId: String): Map<String, Block> {
+        if (written?.chapterId == chapterId) written = null
         val rel = Layout.blocks(chapterId)
         val all = LinkedHashMap<String, Block>()
         val lost = ArrayList<Raw>()
         val broken = ArrayList<ByteArray>()
+        val seen = HashMap<String, ByteArray>()
         if (isFile(rel)) {
             var last: String? = null
             for ((at, line) in lines(read(rel)).withIndex()) {
                 val text = line.decodeToString()
-                val b = decode(Block.serializer(), text)
+                val b = unknown.decode(Block.serializer(), text) { blockKey(chapterId, it.id) }
                 if (b == null) {
                     lost += Raw(line, last, at, Salvage.string(text, "id"), Salvage.string(text, "type"))
                 } else {
                     if (hasBrokenLetters(line)) broken += line
+                    // 같은 id의 줄이 앞에 있었다(손으로 만든 파일): 뒤의 것이 남고, 앞의 줄은 다시 쓰면 없어지므로 원본을 남긴다.
+                    seen.put(b.id, line)?.let { if (!it.contentEquals(line)) broken += it }
                     all[b.id] = b
                     last = b.id
                 }
@@ -382,7 +409,7 @@ class ProjectFolder(
         }
         val need = lost.map { it.line } + broken
         if (need.isNotEmpty()) keepLines(rel, need)
-        // 못 읽은 줄은 이 파일에 그대로 다시 쓰므로, 사본을 두지 못했어도 저장을 막지 않는다. 글자가 깨진 채 읽힌 줄은 다시 쓰면 잃는다.
+        // 못 읽은 줄은 이 파일에 그대로 다시 쓰므로, 사본을 두지 못했어도 저장을 막지 않는다. 글자가 깨진 채 읽힌 줄 · 같은 id에 밀린 줄은 다시 쓰면 잃는다.
         if (broken.isEmpty()) unkept -= rel
         // 웹이 그 줄을 모르고 버렸으면 기억해 둔 것을 다음 저장에 되살린다. 같은 id가 있으면 고쳐 쓴 것이므로 버린다.
         val ids = all.keys + lost.mapNotNull { it.id }
@@ -391,19 +418,31 @@ class ProjectFolder(
         return all
     }
 
+    /** 마지막에 쓴 장의 줄들: 블록 id → 쓴 블록과 그 줄의 바이트. 글자 하나 고칠 때마다 장 전체를 다시 바꾸지 않게. */
+    private class Written(val chapterId: String, val lines: Map<String, Pair<Block, ByteArray>>)
+
+    private var written: Written? = null
+
+    /** 앞에 쓴 것과 같은 물건인 블록은 그때의 바이트를 그대로 쓴다. 파일은 늘 통째로 새로 쓴다. */
     fun writeBlocks(chapterId: String, blocks: List<Block>) {
         require(Ids.isSafe(chapterId))
         // 이 폴더로 아직 읽지 않은 파일이면 읽지 못할 줄이 있는지 먼저 본다.
         if (chapterId !in raws) scan(chapterId)
         requireKept(Layout.blocks(chapterId))
         val slots = weave(blocks, raws.getValue(chapterId)) { it.id }
+        val before = written?.takeIf { it.chapterId == chapterId }?.lines.orEmpty()
+        val now = HashMap<String, Pair<Block, ByteArray>>(blocks.size * 2)
         val out = java.io.ByteArrayOutputStream()
         for (s in slots) {
-            out.write(s.raw?.line ?: CvltJson.encodeToString(Block.serializer(), s.item!!).encodeToByteArray())
+            out.write(s.raw?.line ?: s.item!!.let { b ->
+                (before[b.id]?.takeIf { it.first === b } ?: (b to unknown.encode(Block.serializer(), b, blockKey(chapterId, b.id)).encodeToByteArray())).also { now[b.id] = it }.second
+            })
             out.write('\n'.code)
         }
         if (slots.isEmpty()) out.write('\n'.code)
+        written = null
         atomicWrite(File(root, Layout.blocks(chapterId)), out.toByteArray())
+        written = Written(chapterId, now)
         // 자리가 옮겨졌을 수 있으니 쓴 차례로 다시 기억한다.
         var last: String? = null
         raws[chapterId] = slots.mapIndexedNotNull { i, s ->
@@ -444,8 +483,8 @@ class ProjectFolder(
         fun bytes(rel: String): ByteArray? = runCatching { read(rel) }.getOrNull()
         fun <T> part(from: ByteArray?, serializer: KSerializer<T>): T? = from?.let { decode(serializer, it.decodeToString()) }
         val now = listOf(c, s).associateWith(::bytes)
-        val canvas = part(now[c], CanvasDoc.serializer())
-        val side = part(now[s], MapSidecar.serializer())
+        val canvas = now[c]?.let { b -> unknown.decode(CanvasDoc.serializer(), b.decodeToString()) { c } }
+        val side = now[s]?.let { b -> unknown.decode(MapSidecar.serializer(), b.decodeToString()) { s } }
         // 카드와 옆 파일은 짝이라 하나만 못 읽었거나 글자가 깨졌어도 둘 다 남긴다.
         val torn = canvas == null && isFile(c) || side == null && isFile(s) || now.values.any { it != null && hasBrokenLetters(it) }
         for (rel in listOf(c, s)) if (torn && isFile(rel)) keep(rel) else unkept -= rel
@@ -483,8 +522,8 @@ class ProjectFolder(
         require(Ids.isSafe(map.id))
         requireKept(Layout.canvas(map.id))
         requireKept(Layout.sidecar(map.id))
-        atomicWrite(File(root, Layout.canvas(map.id)), CvltJson.encodeToString(CanvasDoc.serializer(), map.canvas))
-        atomicWrite(File(root, Layout.sidecar(map.id)), CvltJson.encodeToString(MapSidecar.serializer(), map.sidecar))
+        atomicWrite(File(root, Layout.canvas(map.id)), unknown.encode(CanvasDoc.serializer(), map.canvas, Layout.canvas(map.id)))
+        atomicWrite(File(root, Layout.sidecar(map.id)), unknown.encode(MapSidecar.serializer(), map.sidecar, Layout.sidecar(map.id)))
     }
 
     // ── 휴지통 ───────────────────────────────────────────
@@ -551,6 +590,8 @@ class ProjectFolder(
 
     companion object {
         private const val UNTITLED_CHAPTER = "제목을 알 수 없는 장"
+        /** [unknown]에서 블록의 열쇠. 다른 장으로 옮겨도 따라가게 장은 적지 않는다. 앱이 짓지 않은 id는 장마다 되풀이될 수 있어 장까지 본다. */
+        private fun blockKey(chapterId: String, id: String) = if (Ids.isMade(id)) "block/$id" else "block/$chapterId/$id"
 
         /** 웹의 글을 덮은 것([keepReplaced])의 목록 파일과 보일 말, 보이는 날수. */
         private const val REPLACED_LIST = "${Layout.UNREAD}/.replaced.json"
@@ -585,10 +626,11 @@ class ProjectFolder(
         /**
          * 임시 파일에 쓰고 디스크에 내린 뒤 바꿔 넣는다. 중간에 꺼져도 원본이나 새것 가운데 하나는 온전히 남는다.
          * 실패하면 임시 파일을 지우고 던진다 — 원본은 건드리지 않는다.
+         * 임시 이름은 웹 연결이 쓰는 것(`.이름.tmp`)과 다르다: 저쪽은 다른 줄에서 써서, 이름이 같으면 두 글이 한 파일에 섞일 수 있다.
          */
         fun atomicWrite(target: File, bytes: ByteArray) {
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, ".${target.name}.tmp")
+            val tmp = File(target.parentFile, ".${target.name}.new.tmp")
             try {
                 FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
                 Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)

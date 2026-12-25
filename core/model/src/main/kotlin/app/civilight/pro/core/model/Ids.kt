@@ -24,6 +24,9 @@ object Ids {
     fun map() = new("map")
     fun trash() = new("tr")
 
+    /** [new]가 지은 모양인지(접두어 + 시각 + 무작위 여섯 자). 그런 id는 두 번 나오지 않는다 — 손으로 만든 파일은 장마다 `b1`부터 다시 셀 수 있다. */
+    fun isMade(id: String): Boolean = id.substringAfter('_', "").let { it.length in 13..20 && it.all { c -> c in ALPHA } }
+
     /** 경로로 써도 안전한지. */
     fun isSafe(id: String) = id.isNotEmpty() && id.length <= 64 && id.all { it in ALPHA || it == '_' || it == '-' }
 }

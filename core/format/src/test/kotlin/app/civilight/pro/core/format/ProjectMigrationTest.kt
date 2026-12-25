@@ -42,6 +42,17 @@ class ProjectMigrationTest {
         assertEquals(Category.Defaults.map { it.id }, meta.categories.map { it.id })
     }
 
+    /** 즐겨찾기의 차례: 적은 대로 다시 읽히고, 칸이 없는 옛 파일은 빈 차례로 열린다. */
+    @Test
+    fun starOrderSurvivesTheFile() {
+        val dir = tmp()
+        File(dir, "project.json").writeText("""{"id":"prj_a","title":"t","createdAt":1,"updatedAt":2}""")
+        val old = ProjectFolder(dir).readProject()
+        assertEquals(emptyList(), old.starOrder)
+        ProjectFolder(dir).writeProject(old.copy(starOrder = listOf("pg_b", "pg_a")))
+        assertEquals(listOf("pg_b", "pg_a"), ProjectFolder(dir).readProject().starOrder)
+    }
+
     @Test
     fun migrateIsIdempotent() {
         val m = ProjectMeta("prj_a", "t", createdAt = 1, updatedAt = 2)

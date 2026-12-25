@@ -54,6 +54,28 @@ class ProjectStoreTest {
     }
 
     // ── 저장 실패 ─────────────────────────────────────────
+    /** 바꾼 커버가 디스크에 적히지 못했으면 옛 문서가 아직 옛 그림을 가리킨다 — 다시 켰을 때 사라지지 않게 남긴다. */
+    @Test
+    fun oldPictureStaysWhileItsProjectIsUnsaved() {
+        val s = open()
+        val shot = "media/${"a".repeat(64)}.webp"
+        device.write("projects/prj_a/$shot", "그림")
+        runBlocking { s.updateMeta { it.copy(cover = app.civilight.pro.core.model.Portrait(image = shot)) } }; device.idle()
+        val meta = device.file("projects/prj_a/project.json")
+        val old = meta.readText()
+        meta.delete(); device.write("projects/prj_a/project.json/막음", "")
+        runBlocking { s.updateMeta { it.copy(cover = null) } }
+        s.deleteImageIfUnused(shot); device.idle()
+        assertEquals(SaveState.Failed, s.saveState.value)
+        assertTrue(device.file("projects/prj_a/$shot").isFile)
+
+        meta.deleteRecursively(); meta.writeText(old)
+        s.retrySave(); device.idle()
+        assertEquals(SaveState.Saved, s.saveState.value)
+        s.deleteImageIfUnused(shot); device.idle()
+        assertFalse(device.file("projects/prj_a/$shot").exists())
+    }
+
     @Test
     fun failureStaysUntilThatFileIsWritten() {
         val s = open()
@@ -375,7 +397,7 @@ class ProjectStoreTest {
     fun replacedWebTextIsToldOncePerChapter() {
         val s = open()
         s.blocks("ch_a"); device.idle()
-        val dir = "projects/prj_a/scenarios/ch_a"; val files = listOf("$dir/.blocks.jsonl.tmp", "$dir/.scenario.json.tmp", "projects/prj_a/.project.json.tmp")
+        val dir = "projects/prj_a/scenarios/ch_a"; val files = listOf("$dir/.blocks.jsonl.new.tmp", "$dir/.scenario.json.new.tmp", "projects/prj_a/.project.json.new.tmp")
         files.forEach { device.write("$it/막음", "") }
         s.addBlock("ch_a", BlockType.Direction, "휴대폰 글"); device.idle()
         assertEquals(SaveState.Failed, s.saveState.value)
@@ -405,10 +427,10 @@ class ProjectStoreTest {
     @Test
     fun nothingIsToldWhenTheWebDidNotTouchIt() {
         val s = open()
-        device.write("projects/prj_a/pages/character/.pg_a.json.tmp/막음", "")
+        device.write("projects/prj_a/pages/character/.pg_a.json.new.tmp/막음", "")
         s.updatePage(s.page("pg_a")!!.copy(title = "휴대폰에서 고침")); device.idle()
         device.lock.begin(WebEditor("Chrome")); device.lock.settle(); device.idle()
-        device.file("projects/prj_a/pages/character/.pg_a.json.tmp").deleteRecursively()
+        device.file("projects/prj_a/pages/character/.pg_a.json.new.tmp").deleteRecursively()
         device.lock.end(); device.lock.settle(); device.idle()
         assertEquals(SaveState.Saved, s.saveState.value)
         s.unread; device.idle()

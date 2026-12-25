@@ -1,0 +1,1 @@
+{"nodes":[{"id":"n_mfk2x0a5node01","type":"text","x":0,"y":0,"width":120,"height":48,"text":"누가 껐나"},{"id":"n_mfk2x0a5node02","type":"text","x":200,"y":0,"width":120,"height":48,"text":"등지기"}],"edges":[{"id":"e_mfk2x0a5edge01","fromNode":"n_mfk2x0a5node01","toNode":"n_mfk2x0a5node02","label":"의심"}]}

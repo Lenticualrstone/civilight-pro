@@ -45,6 +45,10 @@ import java.util.concurrent.Executors
  * - 큰 내용은 48,000자씩 나눠 보내고, 나눠 온 것은 이어 붙인다(웹 link.js와 같게). 보낼 칸이 1MB 넘게 밀리면 쉰다.
  * 파일이 없으면 「연결만 해 보기」: `ready`에는 빈 서재로 답하고, `put` · `del`은 저장하지 않고 `nak`(`why: "test"`).
  *
+ * 「이 컴퓨터 기억」([kept] · [connectKept]): 사용자가 켰거나 기억한 컴퓨터로 이은 때만, `hello` 뒤에
+ * `{t:"keep", me, r, k}`(이 휴대폰의 이름 · 새 방 · 새 비밀) → 웹이 저장한 뒤 `{t:"kept", me, r}`(그 브라우저의 이름) → 그제야 [KeptBook]에 적는다.
+ * 이을 때마다 새 열쇠로 바뀐다. 어느 쪽에서든 지우면 `{t:"forget"}`. 이 쪽지들을 모르는 옛 웹은 답하지 않으므로 기억되지 않는다.
+ *
  * 단계가 바뀌는 규칙은 순수한 상태 기계([reduce])에 있고, 여기서는 나온 할 일([LinkEffect])만 한다.
  * 모든 상태는 전용 스레드 하나(`civ-link`)에서만 바꾸므로 공개 함수는 어디서 불러도 기다리지 않는다. 다 쓰면 [release].
  */
@@ -67,6 +71,10 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
     /** 개발 화면용 기록(새 줄이 앞). 비밀 · SDP 원문은 남기지 않는다. */
     val log: StateFlow<List<String>> = _log.asStateFlow()
 
+    private val _kept = MutableStateFlow<List<KeptBrowser>>(emptyList())
+    /** 기억한 컴퓨터(최근에 이은 것부터). 30일 안 쓴 것은 빠진다. 만든 직후에는 비어 있다가 읽는 대로 찬다. */
+    val kept: StateFlow<List<KeptBrowser>> = _kept.asStateFlow()
+
     // ── 아래는 모두 civ-link 스레드에서만 만진다 ──
     private var state = LinkState()
     private var attempt: Attempt? = null
@@ -77,6 +85,19 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
     private val writing = Mutex()
     /** [release]한 뒤. 늦게 온 누름이 새 시도를 만들지 않게. */
     private var released = false
+    private var book = KeptBook()
+
+    init {
+        // 맨 먼저 한다: 뒤이어 온 누름은 다 읽은 뒤에 차례가 온다.
+        scope.launch {
+            val text = runCatching { ports.readKept() }.getOrNull() ?: return@launch
+            val read = KeptBook.read(text)
+            if (read == null) { log("기억한 컴퓨터를 읽지 못함 — 비움"); return@launch }
+            book = read
+            _kept.value = book.browsers
+            expire()
+        }
+    }
 
     /** 한 번의 시도에 딸린 것 모두. [end]에서 한꺼번에 닫는다. */
     private inner class Attempt(val gen: Int, val code: LinkCode, val device: String) {
@@ -97,6 +118,10 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         var vaultIds: Set<String>? = null
         /** 기밀 서고를 보내는 사이에 잠그라는 말이 왔다(화면 꺼짐 등) — 다 보낸 뒤 바로 닫는다. */
         var vaultAbort = false
+        /** 채널이 열리면 이 컴퓨터를 기억할지. 기억한 컴퓨터로 이은 때는 늘 true(새 열쇠로 바꾼다). */
+        var keep = false
+        /** 웹에 건넨 새 열쇠. 웹이 적었다고 하기 전에는 장부에 넣지 않는다. */
+        var offered: LinkCode? = null
 
         fun send(o: JsonObject) { peer?.send(o.toString()) }
     }
@@ -107,12 +132,46 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
      * 연결 코드(QR 글)로 연결한다. 이미 다른 QR로 잇는 중이면 접고 새로, 같은 QR이면 그대로 둔다(두 번 누름).
      * [confirm]이면 웹 offer가 온 뒤 [LinkPhase.Confirming]에서 멈추고 [accept] · [cancel]을 기다린다.
      * 연결 QR이 아니면 [LinkFail.OtherQr](편집 중이면 무시).
+     * [keep]이면 이어진 뒤 이 컴퓨터를 기억한다. 확인에서 스위치로 정하는 화면은 [accept]에 준다.
      */
-    fun connect(codeText: String, device: String, confirm: Boolean = false) =
-        user { LinkEvent.Connect(LinkCode.parse(codeText), device, confirm, files != null) }
+    fun connect(codeText: String, device: String, confirm: Boolean = false, keep: Boolean = false) {
+        scope.launch { begin(LinkEvent.Connect(LinkCode.parse(codeText), device, confirm, files != null), keep) }
+    }
 
-    /** 「연결」: 미리 만들어 둔 answer를 웹에 보낸다. 확인을 기다리는 중이 아니면 아무것도 하지 않는다. */
-    fun accept() = user { LinkEvent.Accept }
+    /**
+     * 「연결」: 미리 만들어 둔 answer를 웹에 보낸다. 확인을 기다리는 중이 아니면 아무것도 하지 않는다.
+     * [keep]: 확인에 있는 「이 컴퓨터 기억」의 값. null이면 [connect]에서 준 그대로.
+     */
+    fun accept(keep: Boolean? = null) = user {
+        if (keep != null && state.status.phase == LinkPhase.Confirming) attempt?.keep = keep
+        LinkEvent.Accept
+    }
+
+    /**
+     * 기억한 컴퓨터([KeptBrowser.id])로 스캔 · 확인 없이 잇는다. 그 컴퓨터에 웹이 열려 있어야 한다.
+     * 답이 없거나 그사이 지워졌으면 [LinkFail.NotFound]([LinkStatus.kept]에 id가 남는다) → 스캔으로 잇는다.
+     */
+    fun connectKept(id: String, device: String) {
+        scope.launch {
+            val known = book.browsers.firstOrNull { it.id == id } ?: KeptBrowser(id, "", 0L)
+            expire()
+            begin(LinkEvent.Connect(book.code(id), device, confirmFirst = false, files = files != null, kept = known), keep = true)
+        }
+    }
+
+    /** 기억한 컴퓨터를 지운다. 지금 그 컴퓨터와 이어져 있으면 웹에도 지우라고 한다(연결은 그대로). */
+    fun forget(id: String) {
+        scope.launch {
+            val a = attempt
+            if (a != null && state.status.kept == id) {
+                a.keep = false
+                a.offered = null
+                if (state.status.channelOpen) a.send(obj("t" to "forget"))
+                patch(a) { copy(kept = null) }
+            }
+            erase(id, "휴대폰에서 지움")
+        }
+    }
 
     /**
      * 「취소」 · 「닫기」: 어느 단계에서든 [LinkPhase.Idle]로. 바로 다시 [connect]할 수 있다.
@@ -165,6 +224,14 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
     }
 
     // ── 상태 기계 ↔ 할 일 ──
+
+    /** 새 시도를 만들고 [keep]을 달아 둔다. 두 번 누른 것이면(새 시도가 없으면) 앞의 것을 바꾸지 않는다. */
+    private suspend fun begin(e: LinkEvent.Connect, keep: Boolean) = writing.withLock {
+        if (!released) {
+            dispatch(e)
+            attempt?.takeIf { it.code === e.code }?.keep = keep
+        }
+    }
 
     private fun user(event: () -> LinkEvent) {
         scope.launch { writing.withLock { if (!released) dispatch(event()) } }
@@ -338,6 +405,8 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
         log("데이터 채널 열림(${"%.1f".format((state.status.openAfterMs ?: 0) / 1000.0)}초) · 중계 끊음")
         a.lastRx = System.currentTimeMillis()
         a.send(obj("t" to "hello", "device" to a.device))
+        state.status.kept?.let { id -> store(book.used(id, System.currentTimeMillis())) }
+        if (a.keep) offerKeep(a)
         a.scope.launch {
             while (true) {
                 delay(HEARTBEAT_MS)
@@ -384,9 +453,67 @@ class PhoneLink internal constructor(private val ports: LinkPorts, private val f
                 }
             }
             "vaultLock" -> lockVault(a, "웹에서 잠금")
+            "kept" -> keptBy(a, m)
+            "forget" -> state.status.kept?.let { id ->
+                a.keep = false
+                a.offered = null
+                patch(a) { copy(kept = null) }
+                erase(id, "웹에서 지움")
+            }
             "bye" -> drop(a, "웹에서 끊음")
             else -> log("받음: $t")
         }
+    }
+
+    // ── 이 컴퓨터 기억 ──
+
+    /** 새 방 · 새 비밀을 건넨다. 이 휴대폰의 이름은 먼저 적어 둔다 — 답을 못 받고 끊겨도 다음에 같은 이름으로 말하게. */
+    private fun offerKeep(a: Attempt) {
+        if (!store(book.named())) return
+        val code = LinkCode.fresh()
+        a.offered = code
+        a.send(obj("t" to "keep", "me" to book.me!!, "r" to code.roomText, "k" to code.secretText))
+        log("이 컴퓨터 기억: 새 열쇠를 건넴")
+    }
+
+    /** 웹이 새 열쇠를 적었다. 이제 이쪽도 바꾼다. 여기서 못 적으면 앞의 열쇠가 남고, 웹은 그것도 아직 받아 준다. */
+    private fun keptBy(a: Attempt, m: JsonObject) {
+        val code = a.offered ?: return
+        val id = m.str("me")
+        if (m.str("r") != code.roomText || !KeptBook.isId(id)) return
+        a.offered = null
+        val before = state.status.kept
+        val name = state.status.browser ?: "웹 브라우저"
+        val next = (if (before != null && before != id) book.forget(before) else book).keep(id!!, name, code, System.currentTimeMillis())
+        if (!store(next)) return
+        patch(a) { copy(kept = id) }
+        log("이 컴퓨터 기억: 적음($name)")
+    }
+
+    private fun erase(id: String, why: String) {
+        if (book.code(id) == null) return
+        // 줄여 적지도 못하면 파일을 통째로 지운다. 지웠다고 해 놓고 다시 켰을 때 살아나는 것보다 낫다.
+        val next = book.forget(id)
+        if (!store(next)) {
+            runCatching { ports.writeKept(null) }
+            book = next
+            _kept.value = next.browsers
+        }
+        log("기억한 컴퓨터 지움($why)")
+    }
+
+    private fun expire() {
+        val next = book.fresh(System.currentTimeMillis())
+        if (next != book) { store(next); log("기억한 컴퓨터 ${book.entries.size}개") }
+    }
+
+    /** 디스크에 적은 다음에 바꾼다. 못 적으면 앞의 것을 그대로 두고 false. */
+    private fun store(next: KeptBook): Boolean {
+        if (next == book) return true
+        if (runCatching { ports.writeKept(next.write()) }.isFailure) { log("기억한 컴퓨터를 적지 못함"); return false }
+        book = next
+        _kept.value = next.browsers
+        return true
     }
 
     /** 서재 보내기: 보낼 수 있는 파일 → `file` 여러 개 → `snapEnd`. */

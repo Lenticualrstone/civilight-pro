@@ -32,7 +32,7 @@ enum class LinkFail {
     OtherQr,
     /** 휴대폰에 쓸 수 있는 인터넷이 없음. */
     NoInternet,
-    /** 인터넷은 있는데 30초 동안 웹의 답이 없음(QR이 바뀌었거나 웹을 닫음). */
+    /** 인터넷은 있는데 30초 동안 웹의 답이 없음(QR이 바뀌었거나 웹을 닫음). 기억한 컴퓨터([LinkStatus.kept])면 웹이 열려 있지 않거나 그쪽에서 지움 → 스캔. */
     NotFound,
     /** 확인을 기다리는 시간이 지남. 웹은 새 QR을 띄운다. */
     ConfirmTimeout,
@@ -76,8 +76,10 @@ data class LinkStatus(
     /** 웹이 고친 것을 저장(ack) · 거절(nak)한 수. */
     val saved: Int = 0,
     val refused: Int = 0,
-    /** 웹이 offer에 붙여 보낸 자기 이름(예: 「Chrome · macOS」). 보내지 않으면 null. */
+    /** 웹이 offer에 붙여 보낸 자기 이름(예: 「Chrome · macOS」). 보내지 않으면 null. 기억한 컴퓨터로 이을 때는 찾는 중에도 그 이름. */
     val browser: String? = null,
+    /** 기억한 컴퓨터([KeptBrowser.id])로 잇는 중이거나, 이번 연결에서 기억한 것. 실패 · 끊김 뒤에도 남는다. */
+    val kept: String? = null,
     /** 기밀 서고를 웹에도 열어 두었는지(`vaultOpen` … `vaultEnd`를 다 보낸 뒤 true, `vaultClose` · 끊김에 false). */
     val vaultOpen: Boolean = false,
     /** 기밀 서고를 여는 중(파일을 보내는 중). */
@@ -88,11 +90,7 @@ data class LinkStatus(
     val via: LinkVia? = null,
     /** 확인을 기다리는 끝 시각(1970년부터 밀리초). [LinkPhase.Confirming]일 때만. */
     val confirmUntil: Long? = null,
-) {
-    /** 늘 null. 앱이 [fail]로 옮기면 지운다. */
-    @Deprecated("까닭은 fail, 화면 글은 앱이 만든다")
-    val message: String? get() = null
-}
+)
 
 /**
  * 이어진 방법: 고른 내 후보의 종류([localType])와 그 망([adapter], WebRTC `AdapterType` 이름).

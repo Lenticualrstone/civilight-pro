@@ -32,8 +32,13 @@ internal sealed interface LinkEvent {
     /** 시도에 딸린 소식. 번호가 지금과 다르면 버린다. */
     sealed interface OfAttempt : LinkEvent { val gen: Int }
 
-    /** 사용자: QR을 찍음. [code]가 null이면 Civilight 연결 QR이 아님. */
-    data class Connect(val code: LinkCode?, val device: String, val confirmFirst: Boolean, val files: Boolean) : LinkEvent
+    /**
+     * 사용자: QR을 찍음. [code]가 null이면 Civilight 연결 QR이 아님.
+     * [kept]가 있으면 스캔 없이 기억한 컴퓨터로. 그때 [code]가 null이면 그사이 지워진 것.
+     */
+    data class Connect(
+        val code: LinkCode?, val device: String, val confirmFirst: Boolean, val files: Boolean, val kept: KeptBrowser? = null,
+    ) : LinkEvent
     /** 사용자: 확인에서 「연결」. */
     data object Accept : LinkEvent
     /** 사용자: 취소 · 연결 끊기 · 닫기. */
@@ -101,11 +106,11 @@ internal fun reduce(s: LinkState, e: LinkEvent, now: Long): LinkStep {
         is LinkEvent.Offer -> when {
             phase != LinkPhase.Knocking -> LinkStep(s) // 두 중계로 겹쳐 오거나 이미 받은 뒤
             s.confirmFirst -> LinkStep(
-                s.with { copy(phase = LinkPhase.Confirming, browser = e.browser, confirmUntil = now + CONFIRM_MS) },
+                s.with { copy(phase = LinkPhase.Confirming, browser = e.browser ?: browser, confirmUntil = now + CONFIRM_MS) },
                 listOf(LinkEffect.Prepare(e.sdp), LinkEffect.Wait(LinkPhase.Confirming, CONFIRM_MS)),
             )
             else -> LinkStep(
-                s.with { copy(phase = LinkPhase.Answering, browser = e.browser) },
+                s.with { copy(phase = LinkPhase.Answering, browser = e.browser ?: browser) },
                 listOf(
                     LinkEffect.Prepare(e.sdp), LinkEffect.SendAnswer,
                     LinkEffect.Wait(LinkPhase.Answering, (s.relaysAt + DIRECT_MS - now).coerceAtLeast(0)),
@@ -143,16 +148,19 @@ private fun connect(s: LinkState, e: LinkEvent.Connect, now: Long): LinkStep {
     if (code == null) {
         // 편집 중에 엉뚱한 QR을 찍었다고 웹에서 쓰던 연결을 끊지 않는다.
         if (s.status.phase == LinkPhase.Open) return LinkStep(s)
-        return LinkStep(LinkState(gen = s.gen + 1, status = LinkStatus(LinkPhase.Failed, fail = LinkFail.OtherQr)), close)
+        val fail = if (e.kept != null) LinkFail.NotFound else LinkFail.OtherQr
+        return LinkStep(LinkState(gen = s.gen + 1, status = LinkStatus(LinkPhase.Failed, browser = e.name, kept = e.kept?.id, fail = fail)), close)
     }
     // 두 번 누름: 웹은 먼저 온 join에만 답하므로 새로 시작하면 이어지던 것까지 잃는다.
     if (s.live && s.topic == code.topic) return LinkStep(s)
     val gen = s.gen + 1
     return LinkStep(
-        LinkState(gen, LinkStatus(LinkPhase.Relay, filesMode = e.files), code.topic, e.confirmFirst, now),
+        LinkState(gen, LinkStatus(LinkPhase.Relay, filesMode = e.files, browser = e.name, kept = e.kept?.id), code.topic, e.confirmFirst, now),
         close + LinkEffect.Begin(gen, code, e.device) + LinkEffect.Wait(LinkPhase.Knocking, FIND_MS),
     )
 }
+
+private val LinkEvent.Connect.name: String? get() = kept?.name?.takeIf { it.isNotEmpty() }
 
 /** 닫을 것이 있는 단계인지(잇는 중 · 편집 중). */
 private val LinkState.live: Boolean

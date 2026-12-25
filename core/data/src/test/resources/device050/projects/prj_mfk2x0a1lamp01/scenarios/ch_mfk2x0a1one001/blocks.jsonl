@@ -1,0 +1,5 @@
+{"id":"b_mfk2x0a1aaaa01","type":"scene","text":"#1 등대 · 밤","ts":1765000000001}
+{"id":"b_mfk2x0a1aaaa02","type":"dialogue","speaker":"pg_mfk2x0a1hani01","text":"불을 켜 줘.\n…어서.","ts":1765000000002}
+{"id":"b_mfk2x0a1aaaa03","type":"dialogue","text":"\"누구지?\"","ts":1765000000003}
+{"id":"b_mfk2x0a1aaaa04","type":"direction","text":"파도 소리. [[page:pg_mfk2x0a1isle03]]의 등이 꺼진다.","ts":1765000000004}
+{"id":"b_mfk2x0a1aaaa05","type":"dialogue","speaker":"pg_mfk2x0a1gone10","text":"","ts":1765000000005}

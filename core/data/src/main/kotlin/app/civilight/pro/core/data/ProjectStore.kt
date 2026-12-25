@@ -21,6 +21,7 @@ import app.civilight.pro.core.model.UnreadPart
 import app.civilight.pro.core.model.WikiPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,9 +76,19 @@ class ProjectStore internal constructor(
     /** 디스크의 블록과 화면 값을 한 번 합친 장. 그 전에는 블록 파일을 쓰지 않는다. */
     private val blockRead = mutableSetOf<String>()
 
+    /**
+     * 받는 장에 아직 적히지 않은 옮김([moveBlockTo]), 옮긴 뒤의 블록 id로. 두 장의 화면 값을 바꾸는 일과 파일에 적을 것을 정하는 일([sheet])은
+     * 이것을 잠그고 한다 — 그 사이가 벌어지면 어느 파일에도 없는 순간이 생긴다. 잠그는 차례는 늘 이것 → [blockFlows].
+     */
+    private val moves = LinkedHashMap<String, Moving>()
+    /** 이제 앞 장의 파일에서 빼도 되는 것([Moving.held]). [Io] 줄에서만 만진다. */
+    private val landed = ArrayDeque<Moving>()
+
     /** 기다리는 쓰기(열쇠 → 몇 개)와 실패한 쓰기(실패한 차례대로). 둘 다 [waiting]으로 잠그고 만진다. */
     private val waiting = HashMap<String, Int>()
     private val failed = LinkedHashMap<String, Failed>()
+    /** [waiting]이 비지 않았는지. [saveState]는 실패한 것이 하나라도 있으면 기다리는 쓰기가 있어도 `Failed`라 이것을 따로 둔다. */
+    private val _queued = MutableStateFlow(false)
     /** 아직 열지 않은 장까지 훑기([unread])를 시작했는지. */
     private var scanned = false
     /** 화면 값이 바뀔 때마다 하나씩 는다 — 셈([chapterStats] · [ProjectRepository.summaries])을 다시 할 때. */
@@ -188,11 +199,16 @@ class ProjectStore internal constructor(
             flows.forEach { (id, flow) ->
                 val c = chapter(id) ?: return@forEach
                 runCatching {
-                    val read = folder.readBlocks(c)
-                    flow.update { cur -> if (unsaved(Layout.blocks(id)) || unsaved(chapterKey(id))) cur else read }
-                    synchronized(blockFlows) { blockRead += id }
+                    val disk = folder.readBlocks(c)
+                    // 받는 장에 아직 적지 못해 이 장의 파일에 남겨 둔 것은 화면에서는 이미 옮긴 것이다.
+                    val read = synchronized(moves) { disk.filter { b -> moves.values.none { it.home == id && it.block == b } } }
+                    var ours = false
+                    flow.update { cur -> ours = unsaved(Layout.blocks(id)) || unsaved(chapterKey(id)); if (ours) cur else read }
+                    // 화면 값을 지켰는데 아직 디스크와 합친 적이 없으면 지금 합친다 — 안 그러면 다음 저장이 읽지 않은 원고를 덮는다.
+                    if (ours) firstRead(id) else synchronized(blockFlows) { blockRead += id }
                 }
             }
+            flows.keys.forEach(::settleTwins)
             _unread.value = folder.unread
             changed()
         }
@@ -244,14 +260,63 @@ class ProjectStore internal constructor(
     private fun mapOp(id: String) = FileOp(mapKey(id)) { (if (id == Layout.MAIN_MAP) _map.value else _maps.value[id])?.let { writeMap(it) } }
     private fun blocksOp(id: String) = FileOp(Layout.blocks(id)) {
         firstRead(id)
+        val now = sheet(id)
         settleBlocks(id)
-        if (chapter(id) != null) writeBlocks(id, blockFlow(id).value)
+        if (chapter(id) == null) return@FileOp
+        writeBlocks(id, now.blocks)
+        land(now.arriving)
     }
 
-    /** 장 정보. 블록을 읽은 뒤에는 순서를 지금 블록 목록에서 다시 센다(읽기 전에 붙인 블록이 있어도 어긋나지 않게). */
+    /**
+     * 장 정보. 블록을 읽은 뒤에는 순서를 지금 블록 목록에서 다시 센다(읽기 전에 붙인 블록이 있어도 어긋나지 않게).
+     * 원고를 아직 적지 못했으면 이름 같은 것만 먼저 적고 순서와 고친 때는 파일의 원고에 맞는 옛것으로 둔 채 「저장 안 됨」으로 남긴다 —
+     * 순서만 앞서가면 다시 켰을 때 뺀 블록이 엉뚱한 자리에 나타나고, 옮긴 블록이 어느 장의 것인지 거꾸로 읽는다([Twins.stays]).
+     */
     private fun chapterOp(id: String) = FileOp(Layout.chapter(id)) {
+        val now = if (synchronized(blockFlows) { id in blockRead }) sheet(id).blocks.map { it.id } else null
         settleBlocks(id)
-        chapter(id)?.let { c -> writeChapter(if (synchronized(blockFlows) { id in blockRead }) c.copy(order = blockFlow(id).value.map { it.id }) else c) }
+        val c = chapter(id) ?: return@FileOp
+        val old = if (now != null && synchronized(waiting) { Layout.blocks(id) in failed }) writtenChapter(id) else null
+        writeChapter(if (now == null) c else if (old == null) c.copy(order = now) else c.copy(order = (old.order + now).distinct(), updatedAt = old.updatedAt))
+        if (old != null) throw java.io.IOException("원고가 아직 저장되지 않음: $id")
+    }
+
+    /** 장의 파일에 적을 블록과, 그것을 적으면 받는 장에 닿게 되는 옮김. */
+    private class Sheet(val blocks: List<Block>, val arriving: List<Moving>)
+
+    /** 이 장의 파일에 지금 적을 것: 화면 값 + 여기서 떠났지만 받는 장에 아직 적히지 않은 블록(있던 자리에). */
+    private fun sheet(id: String): Sheet = synchronized(moves) {
+        val now = blockFlow(id).value
+        val away = moves.values.filter { m -> m.home == id && now.none { it.id == m.block.id } }
+        val list = if (away.isEmpty()) now else now.toMutableList().apply {
+            for (m in away) { m.held = true; add(TrashPlace.place(map { it.id }, m.spot) ?: size, m.block) }
+        }
+        Sheet(list, moves.values.filter { it.to == id })
+    }
+
+    /**
+     * [Io] 줄에서. 받는 장(또는 그 장이 간 휴지통)에 적혔다. 그 사이 받는 장에서 지운 것도 휴지통에 먼저 적히므로 마찬가지다.
+     * 그 사이 또 다른 장으로 옮긴 것은 새 기록이 대신하므로 건드리지 않는다.
+     */
+    private fun land(arrived: List<Moving>) = synchronized(moves) {
+        for (m in arrived) if (moves[m.id] === m) { moves -= m.id; if (m.held) landed += m }
+    }
+
+    /** [Io] 줄에서. 받는 장에 적힌 블록을 앞 장의 파일에서 뺀다. 앞 장을 지우려다 이 블록 때문에 멈췄으면 마저 지운다. */
+    private fun leaveHome(m: Moving) {
+        val c = chapter(m.home)
+        val key = Layout.blocks(m.home)
+        val (coming, stuck) = synchronized(waiting) { (key in waiting) to failed[if (c == null) chapterKey(m.home) else key]?.op }
+        when {
+            stuck != null -> attempt(stuck)
+            // 곧 화면 값으로 다시 쓴다.
+            c == null || coming -> Unit
+            // 화면 값으로 덮지 않고 파일에서 그 블록만 뺀다 — 그 사이 웹이 고친 장이면 아직 다시 읽기 전일 수 있다.
+            else -> attempt(FileOp(key) {
+                val disk = readBlocks(c)
+                if (m.block in disk) writeBlocks(m.home, disk - m.block)
+            })
+        }
     }
 
     /** 지운 블록은 휴지통에 적힌 뒤에만 원고와 장의 순서에서 뺀다. 적지 못하면 던진다 — 파일은 그대로 두고 「저장 안 됨」. */
@@ -265,6 +330,7 @@ class ProjectStore internal constructor(
 
     /** [waiting]을 잠근 채로 부른다. */
     private fun publishSave() {
+        _queued.value = waiting.isNotEmpty()
         if (failed.isEmpty()) _saveError.value = null
         _save.value = when {
             failed.isNotEmpty() -> SaveState.Failed
@@ -327,6 +393,7 @@ class ProjectStore internal constructor(
             }
             publishSave()
         }
+        while (landed.isNotEmpty()) leaveHome(landed.removeFirst())
         return error == null
     }
 
@@ -365,23 +432,30 @@ class ProjectStore internal constructor(
     /** 있는 가장 가까운 폴더의 남은 공간(폴더가 아직 없으면 0으로 나오므로). */
     private fun java.io.File.usable(): Long = generateSequence(this) { it.parentFile }.firstOrNull { it.exists() }?.usableSpace ?: Long.MAX_VALUE
 
-    /** 저장하지 못한 것을 실패한 차례대로 다시 쓴다(「다시 저장」). 결과는 [saveState]로. */
-    fun retrySave() {
-        scope.launch(Io) {
-            // 읽지 못해 막힌 저장소면 읽기부터 다시(잠깐의 오류였을 수 있다).
-            if (_broken && folder.exists()) load()
-            retryFailed()
-        }
+    /**
+     * 저장하지 못한 것을 실패한 차례대로 다시 쓴다(「다시 저장」). 돌려준 일이 끝나면 다 해 본 것이고 결과는 [saveState]에 있다
+     * — 또 실패했으면 상태는 내내 `Failed`라 [saveState]만 보아서는 끝난 줄 알 수 없다.
+     */
+    fun retrySave(): Job = scope.launch(Io) {
+        // 읽지 못해 막힌 저장소면 읽기부터 다시(잠깐의 오류였을 수 있다).
+        if (_broken && folder.exists()) load()
+        retryFailed()
     }
 
     /** [Io] 줄에서. 잠긴 동안에는 기기에만 두는 것 말고는 쓰지 않는다. */
     private fun retryFailed() {
-        for (f in synchronized(waiting) { failed.values.toList() }) {
-            if (readOnly && !f.op.key.startsWith(INBOX)) continue
+        // 원고를 먼저: 원고가 적혀야 장의 순서를([chapterOp]), 순서가 적혀야 되살린 것의 휴지통 파일을 정리할 수 있다.
+        for (f in synchronized(waiting) { failed.values.sortedBy { !it.op.key.endsWith("/blocks.jsonl") } }) {
+            if ((readOnly || repo.webEdit.busy) && !f.op.key.startsWith(INBOX)) continue
+            // 앞의 것을 쓰면서 이미 풀렸다([leaveHome]).
+            if (synchronized(waiting) { failed[f.op.key]?.op !== f.op }) continue
             if (attempt(f.op)) _saves.update { it + 1 }
         }
         _unread.value = folder.unread
     }
+
+    /** 지금까지 맡긴 쓰기가 모두 끝날 때까지 기다린다(실패로 끝난 것도 끝난 것). */
+    internal suspend fun settled() { _queued.first { !it } }
 
     /** 내보내기 전에: 맡긴 쓰기는 이미 끝났고([Io] 한 줄), 실패한 것이 있으면 한 번 더. 그래도 디스크에 없는 글이 남았으면 false. */
     internal fun settleSaves(): Boolean {
@@ -413,6 +487,12 @@ class ProjectStore internal constructor(
     suspend fun setFavorite(favorite: Boolean): Boolean {
         awaitLoaded()
         return touch(bumpUpdated = false) { it.copy(favorite = favorite) }
+    }
+
+    /** 프로젝트 홈의 즐겨찾기 차례. 글이 아니므로 「고친 때」는 그대로 둔다. */
+    suspend fun setStarOrder(ids: List<String>): Boolean {
+        awaitLoaded()
+        return touch(bumpUpdated = false) { it.copy(starOrder = ids.distinct()) }
     }
 
     /** 프로젝트를 열었다고 표시 (서재 정렬 · 이어 쓰기). 읽기 전용이면 바뀌지 않는다. */
@@ -455,7 +535,7 @@ class ProjectStore internal constructor(
 
     /**
      * 새 문서. 분류에 페이지 템플릿(데이터 파일)이 있으면 그 인포박스 행 · 섹션을 미리 깐다(사건: 장소 · 관련 인물 · 세력,
-     * 개요 · 배경 · 전개 · 결과). 없으면 첫 섹션 「개요」 + 빈 문단 하나 — 열자마자 글을 누르면 커서가 들어간다.
+     * 소개 · 배경 · 전개 · 결과). 없으면 빈 문단 하나 — 열자마자 글을 누르면 커서가 들어간다. 0.5까지는 그 앞에 제목 「개요」를 넣었다.
      * [time]은 사건의 때(사건이 아니면 무시).
      */
     fun createPage(
@@ -466,14 +546,14 @@ class ProjectStore internal constructor(
         time: app.civilight.pro.core.model.EventTime? = null,
     ): WikiPage {
         val template = repo.templates[kind]
-        val sections = template?.sections?.map { it.heading }?.takeIf { it.isNotEmpty() } ?: listOf("개요")
+        val sections = template?.sections?.map { it.heading }.orEmpty().ifEmpty { listOf(null) }
         val p = WikiPage(
             id = Ids.page(), kind = kind, title = title.trim().ifEmpty { "제목 없음" }, affiliation = affiliation,
             subtitle = subtitle.trim(),
             infobox = template?.infobox?.map { app.civilight.pro.core.model.InfoField(it.label, "") }.orEmpty(),
             blocks = sections.flatMap { h ->
-                listOf(
-                    app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Section, h),
+                listOfNotNull(
+                    h?.let { app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Section, it) },
                     app.civilight.pro.core.model.PageBlock(Ids.pageBlock(), app.civilight.pro.core.model.PageBlock.Paragraph, ""),
                 )
             },
@@ -505,15 +585,15 @@ class ProjectStore internal constructor(
         return true
     }
 
-    /** 글이 아닌 것(즐겨찾기 · 접기 · 잠금 · 고친 때)을 지운 모습. 둘이 같으면 글은 그대로다. */
+    /** 글이 아닌 것(즐겨찾기 · 접기 · 잠금 · 보낸 곳 · 고친 때)을 지운 모습. 둘이 같으면 글은 그대로다. */
     private fun asWritten(p: WikiPage): WikiPage =
-        p.copy(favorite = false, locked = false, updatedAt = 0, blocks = p.blocks.map { if (it.folded) it.copy(folded = false) else it })
+        p.copy(favorite = false, locked = false, sentTo = null, updatedAt = 0, blocks = p.blocks.map { if (it.folded) it.copy(folded = false) else it })
 
     fun setPageArchived(id: String, archived: Boolean): Boolean = page(id)?.let { updatePage(it.copy(archived = archived)) } ?: false
 
     /** 이 분류의 템플릿 도움말: 섹션 제목 → 그 아래 빈 문단에 흐리게 보일 글. */
     fun templateHints(kind: String): Map<String, String> =
-        repo.templates[kind]?.sections?.filter { it.hint.isNotEmpty() }?.associate { it.heading to it.hint }.orEmpty()
+        withOldHeading(repo.templates[kind]?.sections?.filter { it.hint.isNotEmpty() }?.associate { it.heading to it.hint }.orEmpty())
 
     /**
      * 연표에서 같은 연도 안의 순서를 바꾼다. [ids] = 그 해 사건들의 새 순서(위에서부터).
@@ -652,12 +732,16 @@ class ProjectStore internal constructor(
         persist(FileOp(chapterKey(id)) {
             // 그 사이 되살렸으면 지우지 않는다.
             if (chapter(id) != null) return@FileOp
+            // 여기서 다른 장으로 옮긴 블록이 그 장에 적히기 전에는 이 폴더에만 있다.
+            val (away, arriving) = synchronized(moves) { moves.values.filter { it.home == id }.onEach { it.held = true } to moves.values.filter { it.to == id } }
+            if (away.isNotEmpty()) throw java.io.IOException("옮긴 블록이 아직 받는 장에 적히지 않음: $id")
             val blocks = if (read) seen else readBlocks(c).let { disk -> disk + seen.filter { b -> disk.none { it.id == b.id } } }
             val lost = lostLines(id)
             if (blank && (blocks.isNotEmpty() || lost.isNotEmpty()) && bin.find(item.id) == null) putTrash(item)
             bin.amend(item.id, whole = true) { it.copy(blocks = blocks, lost = lost) }
             bin.settle(projectId, this) { it.id == item.id || it.spot?.chapterId == id }
             deleteChapter(id)
+            land(arriving)
         }) {
             _chapters.update { it.filter { c -> c.id != id } }
             // 블록 흐름은 두고 간다 — 되살리면 그것을 보고 있던 화면이 그대로 이어진다.
@@ -691,9 +775,46 @@ class ProjectStore internal constructor(
         if (synchronized(blockFlows) { chapterId in blockRead }) return
         val c = chapter(chapterId) ?: return
         val read = folder.readBlocks(c)
-        blockFlow(chapterId).update { cur -> read + cur.filter { b -> read.none { it.id == b.id } } }
+        synchronized(moves) {
+            blockFlow(chapterId).update { cur ->
+                // 읽기 전에 옮겨 온 블록이 파일에도 있으면(앞에서 옮기다 꺼진 것) 화면 값이 이긴다. 글이 다르면 둘 다 남긴다.
+                val arrived = cur.filter { b -> moves[b.id]?.to == chapterId }.associateBy { it.id }
+                val disk = read.mapNotNull { b -> val x = arrived[b.id]; if (x == null) b else if (b == x || b == moves[b.id]?.block) null else b.copy(id = Ids.block()) }
+                val seen = disk.mapTo(HashSet()) { it.id }
+                disk.toMutableList().apply {
+                    for (b in cur) if (b.id !in seen) add(arrived[b.id]?.let { moves[b.id]?.at }?.coerceIn(0, size) ?: size, b)
+                }
+            }
+        }
         synchronized(blockFlows) { blockRead += chapterId }
+        settleTwins(chapterId)
         changed()
+    }
+
+    /**
+     * [Io] 줄에서. 이 장의 블록이 다른 장에도 그대로 있으면(옮기는 도중에 꺼졌거나 웹과 끊김) 한 곳에만 남긴다([Twins]).
+     * 글이 다르면 지우지 않고 하나에 새 id를 준다. 고칠 수 없는 동안에는 화면에서만 맞춘다.
+     */
+    private fun settleTwins(id: String) {
+        val mine = blockFlow(id).value.mapNotNullTo(HashSet()) { b -> b.id.takeIf(Ids::isMade) }
+        if (mine.isEmpty()) return
+        for (other in _chapters.value) {
+            if (other.id == id || other.order.none { it in mine }) continue
+            // 차례에만 남고 원고에는 없는 것이 보통이다. 읽지 못하면 건드리지 않는다.
+            if (runCatching { firstRead(other.id) }.isFailure) continue
+            val here = blockFlow(id).value.associateBy { it.id }
+            for (twin in blockFlow(other.id).value) {
+                val b = here[twin.id]
+                if (b == null || !Ids.isMade(b.id) || synchronized(moves) { b.id in moves }) continue
+                val stays = Twins.stays(chapter(id) ?: return, chapter(other.id) ?: break, b.id)
+                val leaves = if (stays.id == id) other.id else id
+                val change = {
+                    blockFlow(leaves).update { l -> if (b == twin) l.filter { it.id != b.id } else l.map { if (it.id == b.id) it.copy(id = Ids.block()) else it } }
+                    _chapters.update { l -> l.map { if (it.id == leaves) ordered(it, it.updatedAt) else it } }
+                }
+                if (readOnly) change() else persist(blocksOp(leaves), chapterOp(leaves), change = change)
+            }
+        }
     }
 
     /**
@@ -713,16 +834,17 @@ class ProjectStore internal constructor(
         if (readOnly || chapter(chapterId) == null) return false
         val now = System.currentTimeMillis()
         persist(blocksOp(chapterId), chapterOp(chapterId)) {
-            val flow = blockFlow(chapterId)
-            flow.update(change)
-            val ids = flow.value.map { it.id }
-            // 아직 디스크의 블록과 합치지 않았으면 원래 순서를 지키고 뒤에 붙인다. 원고 파일을 못 읽은 채 순서만 잃지 않게.
-            val read = synchronized(blockFlows) { chapterId in blockRead }
-            _chapters.update { list ->
-                list.map { if (it.id == chapterId) it.copy(order = if (read) ids else (it.order + ids).distinct(), updatedAt = now) else it }
-            }
+            blockFlow(chapterId).update(change)
+            _chapters.update { list -> list.map { if (it.id == chapterId) ordered(it, now) else it } }
         }
         return touch { it.copy(lastChapterId = chapterId) }
+    }
+
+    /** 순서를 지금 블록 목록에서 다시 센 장. 아직 디스크의 블록과 합치지 않았으면 원래 순서를 지키고 뒤에 붙인다(원고 파일을 못 읽은 채 순서만 잃지 않게). */
+    private fun ordered(c: Chapter, at: Long): Chapter {
+        val ids = blockFlow(c.id).value.map { it.id }
+        val read = synchronized(blockFlows) { c.id in blockRead }
+        return c.copy(order = if (read) ids else (c.order + ids).distinct(), updatedAt = at)
     }
 
     private fun hasBlock(chapterId: String, blockId: String) = blockFlow(chapterId).value.any { it.id == blockId }
@@ -772,10 +894,7 @@ class ProjectStore internal constructor(
         if (b == null || readOnly) return null
         val item = if (b.text.isBlank()) null else TrashItem(
             Ids.trash(), TrashKind.Block, plainText(b.text).replace(Regex("\\s+"), " ").trim().take(TITLE_MAX), c.title, bin.stamp(repo.now()), blocks = listOf(b),
-            spot = TrashPlace.spot(
-                c, list.map { it.id }, blockId,
-                trashed = bin.of(projectId).filter { it.spot?.chapterId == chapterId }.sortedByDescending { it.entry.deletedAt }.map { it.target to it.spot!! },
-            ),
+            spot = spotOf(c, list, blockId),
         )
         if (item != null) putTrash(item)
         if (!writeBlocks(chapterId) { l -> l.filter { it.id != blockId } }) {
@@ -785,11 +904,74 @@ class ProjectStore internal constructor(
         return item?.id ?: TrashItem.NOTHING
     }
 
+    /** 장 [c]에서 이 블록의 자리. 휴지통에 있는 이웃까지 센다. */
+    private fun spotOf(c: Chapter, list: List<Block>, blockId: String) = TrashPlace.spot(
+        c, list.map { it.id }, blockId,
+        trashed = bin.of(projectId).filter { it.spot?.chapterId == c.id }.sortedByDescending { it.entry.deletedAt }.map { it.target to it.spot!! },
+    )
+
+    /** 한 장 안에서 자리를 옮긴다. 다른 장으로는 [moveBlockTo]. */
     fun moveBlock(chapterId: String, blockId: String, toIndex: Int): Boolean =
         hasBlock(chapterId, blockId) && writeBlocks(chapterId) { list ->
             val b = list.firstOrNull { it.id == blockId } ?: return@writeBlocks list
             list.filterTo(ArrayList()) { it.id != blockId }.apply { add(toIndex.coerceIn(0, size), b) }
         }
+
+    /**
+     * 블록 하나를 다른 장으로 옮긴다. [index] = 받는 장에서의 자리(null = 맨 끝). 아직 열어 본 적 없는 장이어도 된다.
+     *
+     * 파일에는 받는 장부터 적고, 적힌 뒤에만 앞 장에서 뺀다. 도중에 꺼지거나 받는 장에 적지 못하면 두 곳에 있을지언정 사라지지 않고,
+     * 다음에 읽을 때 한 곳으로 맞춘다([settleTwins]). 웹에서도 같은 차례로 파일이 간다.
+     * 대사면 받는 장의 화자 목록 끝에 화자를 더한다. 「이어 쓰기」가 여는 장은 바꾸지 않는다 — 옮겼을 뿐 그 장을 쓴 것이 아니다.
+     * 그 블록을 편집 중이면 화면이 먼저 편집을 끝낸다. 쓰던 글이 「이 블록 아래」를 가리키던 것과 보던 자리는 앞뒤 블록으로 옮겨진다.
+     */
+    fun moveBlockTo(from: String, blockId: String, to: String, index: Int? = null): BlockMove {
+        if (readOnly) return BlockMove.Locked
+        if (from == to) return BlockMove.SameChapter
+        val a = chapter(from) ?: return BlockMove.Missing
+        val b = chapter(to) ?: return BlockMove.Missing
+        val list = blockFlow(from).value
+        val at = list.indexOfFirst { it.id == blockId }
+        if (at < 0) return BlockMove.Missing
+        val block = list[at]
+        val spot = spotOf(a, list, blockId)
+        val voice = block.speaker?.takeIf { block.type == BlockType.Dialogue && it !in b.speakers }
+        // 받는 장에 같은 id의 다른 글이 있으면(손으로 만든 파일) 새 id로.
+        val moved = if (hasBlock(to, blockId)) block.copy(id = Ids.block()) else block
+        val now = System.currentTimeMillis()
+        persist(blocksOp(to), chapterOp(to), blocksOp(from), chapterOp(from)) {
+            synchronized(moves) {
+                blockFlow(to).update { l -> l.toMutableList().apply { add(index?.coerceIn(0, size) ?: size, moved) } }
+                // 앞서 옮긴 것이 아직 적히지 않았으면 파일에는 맨 처음 장에 있다. 그 장으로 돌아가면 옮긴 적이 없는 것이다.
+                val old = moves.remove(blockId)
+                if (old?.home != to) moves[moved.id] = Moving(moved.id, old?.block ?: block, old?.spot ?: spot, to, index).also { it.held = old?.held == true }
+                blockFlow(from).update { l -> l.filter { it.id != blockId } }
+            }
+            _chapters.update { l ->
+                l.map { c ->
+                    when (c.id) {
+                        // 앞 장의 파일에 남아 있을 옛 때보다 늘 나중이다(방금 고쳤거나 시계가 뒤로 가도): 양쪽 차례에 다 남으면 나중에 고친 장의 것이 산다([Twins.stays]).
+                        to -> ordered(c, maxOf(now, a.updatedAt + 1)).let { if (voice != null) it.copy(speakers = it.speakers + voice) else it }
+                        from -> ordered(c, now)
+                        else -> c
+                    }
+                }
+            }
+        }
+        touch()
+        repo.onBlockMoved(from, blockId, list.getOrNull(at - 1)?.id, list.getOrNull(at + 1)?.id)
+        return BlockMove.Moved(moved.id, to, spot, voice)
+    }
+
+    /** 옮긴 것을 되돌린다: 있던 장의 있던 자리로. 그 사이 앞뒤가 바뀌었어도 남은 이웃을 보고 찾고, 옮긴 뒤에 고친 글은 고친 대로 온다. */
+    fun moveBack(moved: BlockMove.Moved): BlockMove {
+        val back = moveBlockTo(moved.to, moved.blockId, moved.from, TrashPlace.place(blockFlow(moved.from).value.map { it.id }, moved.spot))
+        // 그 블록 때문에 들어온 화자는 그 장에 다른 대사가 없으면 함께 나간다.
+        if (back is BlockMove.Moved && moved.voice != null && blockFlow(moved.to).value.none { it.speaker == moved.voice }) {
+            persist(chapterOp(moved.to)) { _chapters.update { l -> l.map { if (it.id == moved.to) it.copy(speakers = it.speakers - moved.voice) else it } } }
+        }
+        return back
+    }
 
     // ── 노드 맵 ─────────────────────────────────────────
     fun updateMap(map: NodeMap): Boolean {
@@ -939,9 +1121,10 @@ class ProjectStore internal constructor(
             val now = chapter(c.id) ?: return@FileOp
             firstRead(c.id)
             restoreLostLines(c.id, item.lost)
-            val blocks = blockFlow(c.id).value
-            writeChapter(now.copy(order = blocks.map { it.id }))
-            writeBlocks(c.id, blocks)
+            val sheet = sheet(c.id)
+            writeChapter(now.copy(order = sheet.blocks.map { it.id }))
+            writeBlocks(c.id, sheet.blocks)
+            land(sheet.arriving)
         }
         bringBack(item, listOf(op) + moved.map { chapterOp(it.id) }) { _chapters.update { TrashPlace.insert(it, c) } }
         if (chapter(old.id) == null) moveSpots(old.id, c.id, except = item.id)
@@ -1046,7 +1229,6 @@ class ProjectStore internal constructor(
         if (!f.isFile || f.length() != src.length()) MediaFiles.atomicWrite(f, src.readBytes())
     }
 
-
     // ── 찾기 · 백링크 · 셈 ─────────────────────────────────
     /**
      * 찾은 것 하나.
@@ -1067,10 +1249,15 @@ class ProjectStore internal constructor(
         val speaker: String? = null,
         /** 마지막으로 고친 때(블록이면 그 장의). */
         val updatedAt: Long = 0,
-        /** 맞은 정도: 0 제목 그대로 · 1 제목 앞부분 · 2 제목 안 · 3 그 밖. 여러 프로젝트의 것을 섞어 보일 때 이 차례로. */
+        /**
+         * 맞은 정도: 0 제목 그대로 · 1 제목 앞부분 · 2 제목 안 · 3 그 밖, 치는 중인 말로 맞았으면 거기에 [SearchText.PART]를 더한 것.
+         * 여러 프로젝트의 것을 섞어 보일 때 이 차례로. 제목에서 맞았는지는 이 수가 아니라 [matched]로 본다.
+         */
         val rank: Int = SearchText.ELSEWHERE,
         /** 얼굴을 그릴 페이지: 페이지면 그 페이지, 대사면 화자. */
         val page: WikiPage? = null,
+        /** [page]가 인물이면 그 프로젝트의 인물 가운데 만든 차례(0부터, 정한 색이 없을 때의 색). 아니면 -1. */
+        val nth: Int = -1,
     ) {
         enum class Kind { Page, Chapter, Block }
         /** 어디에서 맞았는지. */
@@ -1170,7 +1357,8 @@ class ProjectStore internal constructor(
     fun deleteImageIfUnused(path: String) {
         if (readOnly || !MediaFiles.isSafePath(path) || usesImage(path)) return
         // 차례를 기다리는 사이에 되살아났을 수 있어 지우기 바로 앞에서 한 번 더 본다. 읽지 못한 문서가 쓰는지는 원문에서 찾는다.
-        persist(FileOp(path) { if (!usesImage(path) && !unreadMentions(path)) java.io.File(root, path).delete() })
+        // 저장하지 못한 것이 남아 있으면 디스크의 옛 문서가 아직 그 그림을 쓴다 — 지우지 않는다.
+        persist(FileOp(path) { if (synchronized(waiting) { failed.isEmpty() } && !usesImage(path) && !unreadMentions(path)) java.io.File(root, path).delete() })
     }
 
     private fun usesImage(path: String): Boolean = usesImage(path, _meta.value, _pages.value) || bin.usesImage(projectId, path)
@@ -1201,6 +1389,9 @@ internal fun usesImage(path: String, meta: ProjectMeta?, pages: List<WikiPage>):
         p.portrait?.image == path || p.portrait?.shelf == path || p.blocks.any { it.image == path }
     }
 
+/** 사건의 첫 제목이 「개요」이던 때 만든 페이지에도 「소개」의 도움말을 그대로 보인다. */
+internal fun withOldHeading(hints: Map<String, String>): Map<String, String> = hints["소개"]?.let { mapOf("개요" to it) + hints } ?: hints
+
 /** 글 · 그림 · 링크 · 색 · 각주가 하나도 없는 문서(비운 메모). */
 internal fun isBlankPage(p: WikiPage): Boolean = p.footnotes.all { it.body.isBlank() } && p.blocks.all(::isEmptyBlock)
 
@@ -1213,7 +1404,10 @@ fun noteTitle(blocks: List<app.civilight.pro.core.model.PageBlock>): String {
     val first = blocks.firstOrNull { it.text.isNotBlank() || it.target != null } ?: return NOTE_UNTITLED
     val line = if (first.type == app.civilight.pro.core.model.PageBlock.Link) first.text.ifBlank { first.target.orEmpty() }
     else WikiText.plain(first.text).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-    return line.trim().take(120).ifEmpty { NOTE_UNTITLED }
+    return line.trim().take(NOTE_TITLE_MAX).ifEmpty { NOTE_UNTITLED }
 }
 
 const val NOTE_UNTITLED = "제목 없는 메모"
+
+/** 제목으로 쓰는 첫 줄의 가장 긴 길이. */
+const val NOTE_TITLE_MAX = 120

@@ -16,11 +16,11 @@ internal class Device(val files: File = Files.createTempDirectory("device").toFi
     var later = 0L
     val purged = mutableListOf<String>()
 
-    /** 앱을 (다시) 켠다. */
-    fun start(): ProjectRepository {
+    /** 앱을 (다시) 켠다. [wait] = 서재를 다 읽을 때까지 기다림. */
+    fun start(wait: Boolean = true, templates: List<String> = emptyList()): ProjectRepository {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        return ProjectRepository(files, scope, lock, onPurged = { purged += it }, now = { System.currentTimeMillis() + later })
-            .also { r -> lock.onReread = { r.reread() }; lock.beforeUnlock = r::rereadThen; idle() }
+        return ProjectRepository(files, scope, lock, templateTexts = { templates }, onPurged = { purged += it }, now = { System.currentTimeMillis() + later })
+            .also { r -> lock.onReread = { r.reread() }; lock.beforeUnlock = r::rereadThen; if (wait) idle() }
     }
 
     fun file(rel: String) = File(files, rel)
