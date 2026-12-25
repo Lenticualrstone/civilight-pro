@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -84,6 +85,8 @@ internal fun Reveal(list: LazyListState, keys: List<String>, id: String?, done: 
     if (id == null) return@LaunchedEffect
     val at = keys.indexOf(id)
     if (at < 0) return@LaunchedEffect
+    // 새 줄이 목록에 놓인 뒤에 본다. 놓이기 전에는 보이는 줄도 화면 밖으로 읽힌다.
+    withFrameNanos { }; withFrameNanos { }
     if (list.layoutInfo.visibleItemsInfo.none { it.key == id }) list.animateScrollToItem((at - 1).coerceAtLeast(0))
     done()
 }

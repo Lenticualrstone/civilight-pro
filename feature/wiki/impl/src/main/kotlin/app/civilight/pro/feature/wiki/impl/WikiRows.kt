@@ -2,7 +2,6 @@ package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.Shell
@@ -36,6 +36,7 @@ import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.Trasher
 import app.civilight.pro.core.ui.rememberTrasher
 import app.civilight.pro.core.ui.shared
+import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -71,7 +72,7 @@ internal class PageActions(
 
     private fun archive(p: WikiPage) {
         if (!store.setPageArchived(p.id, true)) { notice.show("보관하지 못함 · 읽기 전용이거나 저장할 수 없음"); return }
-        notice.show("「${p.title}」 보관됨", "되돌리기") { store.setPageArchived(p.id, false) }
+        notice.show("「${p.title}」 보관함으로 이동됨", "되돌리기") { store.setPageArchived(p.id, false) }
     }
 }
 
@@ -100,6 +101,7 @@ internal fun PageRow(
             page.title, onClick = onClick, onLongClick = { menu = true }, longLabel = "메뉴 열기",
             lead = { PageMark(page, store, tones, Modifier.shared("face-${page.id}"), face) },
             desc = desc.ifBlank { null }, trail = trail, end = favoriteMark(page), selected = selected, line = line, minHeight = 64.dp,
+            titleModifier = Modifier.sharedText("name-${page.id}", Cv.type.item, Cv.type.title),
         )
         CvMenu(menu, { menu = false }, actions.items(page), MenuPlace.Block, page.title)
     }
@@ -109,17 +111,18 @@ internal fun PageRow(
 internal fun favoriteMark(page: WikiPage): (@Composable RowScope.() -> Unit)? =
     if (page.favorite) ({ RowIcon(Ic.StarOn, Cv.colors.gold) }) else null
 
-/** 위 막대의 「더 보기」: 이 목록의 정렬([sorts]) 뒤에 페이지 종류 편집 · 보관함. */
+/** 위 막대의 「더 보기」: 웹 연결, 이 목록의 정렬([sorts]) 뒤에 페이지 종류 편집 · 보관함. */
 @Composable
 internal fun WikiMore(projectId: String, readOnly: Boolean, sorts: List<MenuItem> = emptyList()) {
     val nav = LocalNavigator.current
     val copy = LocalAppCopy.current
+    val link = LocalLinkDoor.current
     var open by remember { mutableStateOf(false) }
     Box {
         IconBtn(Ic.More, "더 보기", { open = true })
         CvMenu(
             open, { open = false },
-            sorts + listOfNotNull(
+            listOfNotNull(link?.let { MenuItem(it.title, Ic.Globe) { it.start() } }) + sorts + listOfNotNull(
                 if (readOnly) null else MenuItem("페이지 종류 편집") { nav.go(ProjectSettingsKey(projectId)) },
                 MenuItem(copy.archived) { nav.go(ArchiveKey(projectId)) },
             ),

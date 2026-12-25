@@ -57,37 +57,18 @@ internal fun timelineOrder(events: List<WikiPage>, order: Comparator<WikiPage> =
         out + year
     }
 
-/** 타임라인의 한 줄. [label] = 왼쪽 칸의 글(윗줄과 같으면 null), [under] = 바로 위에 상위 사건이 있어 그 이름을 또 적지 않아도 됨. */
-internal class TimeRow(val page: WikiPage, val time: String, val label: String?, val parent: WikiPage?, val under: Boolean)
+/** 타임라인의 한 줄. [time] = 왼쪽 칸의 글(같은 해가 이어져도 줄마다 적는다), [under] = 바로 위에 상위 사건이 있어 그 이름을 또 적지 않아도 됨. */
+internal class TimeRow(val page: WikiPage, val time: String, val parent: WikiPage?, val under: Boolean)
+
+/** 왼쪽 칸의 글: 「312년」 · 「318년경」 · 「때 모름」. */
+internal fun yearText(year: Int?, approx: Boolean, unknown: String): String = year?.let { eventYearLabel(it, approx) } ?: unknown
 
 internal fun timelineRows(ordered: List<WikiPage>, all: List<WikiPage>, unknown: String): List<TimeRow> {
     val byId = all.associateBy { it.id }
-    var last: String? = null
     var top: String? = null
     return ordered.map { e ->
-        val t = e.time
-        val time = t?.year?.let { eventYearLabel(it, t.approx) } ?: unknown
         val parent = e.affiliation?.let(byId::get)?.takeIf { it.kind == Category.Event }
         if (parent == null) top = e.id
-        TimeRow(e, time, time.takeIf { it != last }, parent, parent != null && parent.id == top).also { last = time }
+        TimeRow(e, yearText(e.time?.year, e.time?.approx == true, unknown), parent, parent != null && parent.id == top)
     }
-}
-
-/** [id]와 같은 해(또는 같은 「때 모름」)의 사건들, 지금 차례대로. */
-internal fun sameYear(ordered: List<WikiPage>, id: String): List<String> {
-    val me = ordered.firstOrNull { it.id == id } ?: return emptyList()
-    return ordered.filter { it.time?.year == me.time?.year }.map { it.id }
-}
-
-/** [id]를 [to]의 자리로. 해가 다르거나 옮길 것이 없으면 null — 연도는 끌어서 바꾸지 않는다. */
-internal fun moveInYear(ordered: List<WikiPage>, id: String, to: String): List<WikiPage>? {
-    if (id == to || to !in sameYear(ordered, id)) return null
-    val target = ordered.indexOfFirst { it.id == to }
-    return ordered.toMutableList().apply { val from = indexOfFirst { it.id == id }; add(target, removeAt(from)) }
-}
-
-/** 같은 해 안에서 [by]칸(−1 위로, 1 아래로). 끝이면 null. */
-internal fun stepInYear(ordered: List<WikiPage>, id: String, by: Int): List<WikiPage>? {
-    val year = sameYear(ordered, id)
-    return year.getOrNull(year.indexOf(id) + by)?.let { moveInYear(ordered, id, it) }
 }

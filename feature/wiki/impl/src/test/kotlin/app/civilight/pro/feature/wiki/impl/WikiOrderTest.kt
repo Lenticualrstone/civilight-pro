@@ -57,24 +57,12 @@ class WikiOrderTest {
         assertEquals(setOf("가", "나"), timelineOrder(listOf(event("가", 1, "나"), event("나", 1, "가"))).map { it.id }.toSet())
     }
 
-    @Test fun `연도는 윗줄과 다를 때만 적는다`() {
+    @Test fun `연도는 같은 해가 이어져도 줄마다 적는다`() {
         val o = timelineOrder(listOf(event("가", 312), event("나", 312, "가"), event("다", 318), event("라", null, "가")))
         val r = timelineRows(o, o, "때 모름")
-        assertEquals(listOf("312년", null, "318년", "때 모름"), r.map { it.label })
+        assertEquals(listOf("312년", "312년", "318년", "때 모름"), r.map { it.time })
         assertEquals(listOf(false, true, false, false), r.map { it.under })
         assertEquals("가", r[3].parent?.id)
-    }
-
-    @Test fun `순서는 같은 해 안에서만 바뀐다`() {
-        val o = timelineOrder(listOf(event("가", 1), event("나", 1), event("다", 1), event("라", 2)))
-        assertEquals(listOf("나", "다", "가", "라"), moveInYear(o, "가", "다")?.map { it.id })
-        assertEquals(listOf("다", "가", "나", "라"), moveInYear(o, "다", "가")?.map { it.id })
-        assertNull(moveInYear(o, "가", "라"))
-        assertNull(moveInYear(o, "가", "title"))
-        assertNull(stepInYear(o, "가", -1))
-        assertNull(stepInYear(o, "다", 1))
-        assertEquals(listOf("나", "가", "다", "라"), stepInYear(o, "가", 1)?.map { it.id })
-        assertEquals(listOf("가", "나", "다"), sameYear(o, "나"))
     }
 
     @Test fun `간추린 속성은 시안의 차례대로, 빈 것은 뺀다`() {

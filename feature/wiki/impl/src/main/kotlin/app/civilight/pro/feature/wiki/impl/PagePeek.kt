@@ -4,14 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -51,6 +50,7 @@ import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageFace
+import app.civilight.pro.core.ui.PeekLanding
 import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.affiliationAllowed
@@ -86,7 +86,8 @@ fun PagePeek(key: PageKey) {
         return
     }
     val tones = rememberTones(store)
-    val links by produceState<Backlinks?>(null, key.pageId, pages) { value = runCatching { store.backlinks(key.pageId) }.getOrNull() }
+    // 다른 페이지로 갈아타는 순간 앞 페이지의 백링크가 비치지 않게 페이지마다 따로 둔다.
+    val links by key(key.pageId) { produceState<Backlinks?>(null, pages) { value = runCatching { store.backlinks(key.pageId) }.getOrNull() ?: value } }
     val open: (String) -> Unit = { shell.peek(PageKey(key.projectId, it)) }
     val full = { nav.go(key) }
 
@@ -125,16 +126,16 @@ fun PagePeek(key: PageKey) {
 @Composable
 private fun PeekHead(page: WikiPage, kind: String, store: ProjectStore, tones: Tones, button: Boolean, onFull: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
     Row(
-        Modifier.weight(1f).bleed(12.dp).fillMaxWidth().tap(RowShape, onFull, label = "크게 열기").padding(horizontal = 12.dp),
+        Modifier.weight(1f).bleed(12.dp).fillMaxWidth().tap(RowShape, onFull, label = "전체 페이지 보기").padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (page.kind == Category.Character || page.portrait != null) PageFace(page, store, tones, size = 48.dp)
+        if (page.kind == Category.Character || page.portrait != null) PeekLanding("face-${page.id}") { PageFace(page, store, tones, size = 48.dp) }
         Column(Modifier.weight(1f)) {
-            Text(page.title, Modifier.semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            PeekLanding("name-${page.id}") { Text(page.title, Modifier.semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Text(listOfNotNull(kind, page.time?.displayText()).filter { it.isNotEmpty() }.joinToString(" · "), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (button) IconBtn(Ic.Full, "크게 열기", onFull, Modifier.bleed(0.dp, 14.dp))
+    if (button) IconBtn(Ic.Full, "전체 페이지 보기", onFull, Modifier.bleed(0.dp, 14.dp))
 }
 
 /** 백링크: 나온 장(대사 · 언급의 수)과 이 페이지를 적어 둔 페이지. 장을 누르면 처음 나온 자리로. */
@@ -146,7 +147,7 @@ private fun PeekLinks(b: Backlinks, store: ProjectStore, tones: Tones, modifier:
     Section("백링크", modifier)
     b.chapters.take(PeekRows).forEachIndexed { i, x ->
         CvRow(
-            chapterLabel(x.chapter.index, x.chapter.title), onClick = { nav.go(ChapterKey(store.projectId, x.chapter.id, x.firstBlockId)) }, lead = { RowIcon(Ic.Pen) },
+            chapterLabel(x.index, x.chapter.title), onClick = { nav.go(ChapterKey(store.projectId, x.chapter.id, x.firstBlockId)) }, lead = { RowIcon(Ic.Pen) },
             trail = listOfNotNull("대사 ${x.dialogue}".takeIf { x.dialogue > 0 }, "언급 ${x.mentions}".takeIf { x.mentions > 0 }).joinToString(" · "), line = i > 0,
         )
     }

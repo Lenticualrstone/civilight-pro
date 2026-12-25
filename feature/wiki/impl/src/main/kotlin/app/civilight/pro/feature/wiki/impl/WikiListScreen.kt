@@ -1,16 +1,18 @@
 package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +44,6 @@ import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalDetailPane
-import app.civilight.pro.core.ui.LocalPaperBottom
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ReadOnlyStrip
@@ -55,6 +56,7 @@ import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
+import app.civilight.pro.core.ui.risesFrom
 import app.civilight.pro.core.ui.webEditing
 import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
@@ -95,10 +97,12 @@ private fun WikiHome(projectId: String) {
             if (!readOnly) IconBtn(Ic.Plus, "새 페이지", { door.open(projectId, kinds.firstOrNull()?.id) })
             WikiMore(projectId, readOnly)
         }
-        Strips(store, readOnly)
+        val shown = remember { mutableStateOf<ScrollableState?>(null) }
+        Strips(store, readOnly, shown.value)
         if (!loaded) return@Column
         val keys = remember(kinds, recent) { listOf("title") + kinds.map { "k:${it.id}" } + "recent" + recent.map { it.id } }
         val list = rememberKeptList("wiki:$projectId", keys)
+        SideEffect { shown.value = list }
         ScrollLight(list)
         LazyColumn(Modifier.fillMaxSize(), list, pagePadding()) {
             item("title", "title") { PageTitle(copy.wiki, Modifier.padding(bottom = 16.dp)) }
@@ -139,8 +143,9 @@ private fun WikiKind(projectId: String, kind: String) {
     val roomy = LocalShell.current.wide && pane != null
     val split = roomy && items.isNotEmpty()
     CarryOver(split, selected?.takeIf { id -> items.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
-    // 넓은 화면에서는 새로 만든 것도 옆 칸에서 연다 — 두 칸 보기를 떠나지 않는다.
-    val door = rememberNewPage(app) { p -> if (roomy) { selected = p.id; made = p.id } else nav.go(PageKey(p.projectId, p.id)) }
+    // 넓은 화면에서는 새로 만든 것도 옆 칸에서 연다 — 두 칸 보기를 떠나지 않는다. 타임라인은 접은 화면에서도 머물고, 새 사건이 연도 순서의 제자리에 앉는다.
+    val door = rememberNewPage(app) { p -> if (roomy) selected = p.id; if (roomy || timeline) made = p.id else nav.go(PageKey(p.projectId, p.id)) }
+    door.seat.on = timeline
     val add = { door.open(projectId, kind, fixed = true) }
 
     val sortKey = "wiki-sort:$projectId:$kind"
@@ -162,14 +167,16 @@ private fun WikiKind(projectId: String, kind: String) {
                 MenuItem(s.label, checked = s == sort) { sort = s; app.session.setScroll(sortKey, ScrollMark(s.name)) }
             })
         }
-        Strips(store, readOnly)
+        // 목록의 상태는 읽고 난 뒤에야 생긴다(보던 자리를 찾으려면 줄이 있어야 한다) → 목록이 스스로 알린다.
+        val list = remember { mutableStateOf<ScrollableState?>(null) }
+        Strips(store, readOnly, list.value.takeIf { items.isNotEmpty() })
         if (!loaded) return@Column
         if (category == null) {
             EmptyKind("", "페이지 종류 없음", "프로젝트 설정에서 삭제된 종류") { SecondaryButton(copy.wiki, { nav.switchTo(WikiKey(projectId)) }, Modifier.fillMaxWidth()) }
             return@Column
         }
         if (items.isEmpty()) {
-            EmptyKind(name, "${category.name} 없음", emptyHint(category, copy.manuscript)) { if (!readOnly) PrimaryButton(new, add, Modifier.fillMaxWidth(), Ic.Plus) }
+            EmptyKind(name, "${category.name} 없음", emptyHint(category, copy.manuscript)) { if (!readOnly) PrimaryButton(new, add, Modifier.fillMaxWidth().risesFrom(door.rise, new), Ic.Plus) }
             return@Column
         }
         val ordered = remember(items) { if (timeline) timelineOrder(items) else emptyList() }
@@ -177,8 +184,8 @@ private fun WikiKind(projectId: String, kind: String) {
         val shown = if (split) selected?.takeIf { id -> items.any { it.id == id } } ?: first else null
         val pick: (WikiPage) -> Unit = { if (split) selected = it.id else nav.go(PageKey(projectId, it.id)) }
         ListAndDetail(split, shown, { id -> pane?.invoke(PageKey(projectId, id)) }) {
-            if (timeline) Timeline(store, name, ordered, pages, shown, readOnly, made, { made = null }, pick, add.takeIf { !readOnly })
-            else KindList(store, "wiki:$projectId:$kind", name, groups.takeIf { titled } ?: groups.take(1), titled, sort, shown, readOnly, made, { made = null }, pick, add.takeIf { addInList && !readOnly }, new)
+            if (timeline) Timeline(store, name, ordered, pages, shown, readOnly, made, { made = null }, pick, add.takeIf { !readOnly && !LocalShell.current.wide }, door.seat) { list.value = it }
+            else KindList(store, "wiki:$projectId:$kind", name, groups.takeIf { titled } ?: groups.take(1), titled, sort, shown, readOnly, made, { made = null }, pick, add.takeIf { addInList && !readOnly }, new) { list.value = it }
         }
     }
 }
@@ -186,12 +193,13 @@ private fun WikiKind(projectId: String, kind: String) {
 @Composable
 private fun KindList(
     store: ProjectStore, place: String, name: String, groups: List<PageGroup>, titled: Boolean, sort: WikiSort, selected: String?, readOnly: Boolean,
-    made: String?, onShown: () -> Unit, onOpen: (WikiPage) -> Unit, onAdd: (() -> Unit)?, addLabel: String,
+    made: String?, onShown: () -> Unit, onOpen: (WikiPage) -> Unit, onAdd: (() -> Unit)?, addLabel: String, onList: (LazyListState) -> Unit,
 ) {
     val tones = rememberTones(store)
     val actions = rememberPageActions(store, readOnly)
     val keys = remember(groups, titled) { listOf("title") + groups.flatMap { g -> (if (titled) listOf(g.key) else emptyList()) + g.pages.map { it.id } } }
     val list = rememberKeptList(place, keys)
+    SideEffect { onList(list) }
     Reveal(list, keys, made, onShown)
     ScrollLight(list)
     LazyColumn(Modifier.fillMaxSize(), list, pagePadding()) {
@@ -215,11 +223,11 @@ private val PageGroup.key get() = "g:${id.orEmpty()}"
 internal fun LazyItemScope.moving(): Modifier =
     if (Cv.reducedMotion) Modifier else Modifier.animateItem(tween(CvMotion.IN), CvMotion.normal(), tween(CvMotion.OUT))
 
-/** 위 막대 아래의 띠. 웹에서 편집 중인 것은 껍데기의 막대가 이미 알린다. */
+/** 위 막대 아래의 띠. [list] = 저장 실패 띠가 내려올 때 읽던 줄을 제자리에 둘 목록. 웹에서 편집 중인 것은 껍데기의 막대가 이미 알린다. */
 @Composable
-private fun Strips(store: ProjectStore, readOnly: Boolean) {
+private fun Strips(store: ProjectStore, readOnly: Boolean, list: ScrollableState?) {
     val pad = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-    if (readOnly && !webEditing()) ReadOnlyStrip(pad) else SaveStrip(store, pad)
+    if (readOnly && !webEditing()) ReadOnlyStrip(pad) else SaveStrip(store, pad, list)
 }
 
 @Composable
