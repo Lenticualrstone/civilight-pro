@@ -36,6 +36,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -79,6 +81,8 @@ fun TopBar(
     onTitle: (() -> Unit)? = null,
     titleLabel: String? = null,
     line: Boolean = true,
+    /** 이름을 눌러 여는 메뉴가 열려 있는지: 화살표가 뒤집힌다. */
+    titleOpen: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = Cv.colors
@@ -96,7 +100,7 @@ fun TopBar(
                 crumbs.forEachIndexed { i, x ->
                     val last = i == crumbs.lastIndex
                     if (i > 0) Text("/", style = Cv.type.plain, color = c.sub)
-                    val text = @Composable { Text(x.label, Modifier.padding(horizontal = 8.dp), style = Cv.type.plain, color = if (last) c.on else c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val text = @Composable { Text(x.label, Modifier.padding(horizontal = 8.dp).then(if (last) Modifier.semantics { heading() } else Modifier), style = Cv.type.plain, color = if (last) c.on else c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     if (x.onClick != null && !last) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(12.dp), x.onClick), contentAlignment = Alignment.Center) { text() }
                     else Box(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).then(if (last && onTitle != null) Modifier.tap(RoundedCornerShape(12.dp), onTitle, label = titleLabel) else Modifier), contentAlignment = Alignment.Center) { text() }
                 }
@@ -109,7 +113,10 @@ fun TopBar(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = Cv.type.section, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (onTitle != null) Icon(Ic.Down, null, Modifier.size(18.dp), tint = c.sub)
+                    if (onTitle != null) {
+                        val turn = animateFloatAsState(if (titleOpen) 180f else 0f, CvMotion.quick<Float>().orSnap(), label = "이름 메뉴")
+                        Icon(Ic.Down, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value }, tint = c.sub)
+                    }
                 }
             }
         }
@@ -119,15 +126,16 @@ fun TopBar(
 
 /** 띠: 계속 알려 줄 것(읽기 전용 · 저장 실패). 화면 안에 자리를 차지한다. */
 @Composable
-fun CvStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+fun CvStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, action: String? = null, actionEnabled: Boolean = true, onAction: () -> Unit = {}) {
     val c = Cv.colors
     Row(
         modifier.fillMaxWidth().background(c.fill, CardShape).heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RowIcon(icon)
-        Text(text, Modifier.weight(1f).padding(vertical = 8.dp), style = Cv.type.plain, color = c.on)
-        if (action != null) Box(Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(20.dp), onAction).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        CvSwap(text, Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { Text(it, Modifier.fillMaxWidth(), style = Cv.type.plain, color = c.on) }
+        val seen = animateFloatAsState(if (actionEnabled) 1f else 0.4f, CvMotion.vanish(), label = "띠의 버튼")
+        if (action != null) Box(Modifier.graphicsLayer { alpha = seen.value }.heightIn(min = 48.dp).tap(RoundedCornerShape(20.dp), onAction, actionEnabled).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             Text(action, style = Cv.type.strong.copy(textDecoration = TextDecoration.Underline), color = c.on, maxLines = 1)
         } else Spacer(Modifier.size(8.dp))
     }
@@ -219,6 +227,12 @@ fun rememberPickSlide(): PickSlide = remember { PickSlide() }
 @Composable
 fun Modifier.pickSlide(slide: PickSlide, selected: Any?): Modifier {
     val color = Cv.colors.pick
+    return slideMark(slide, selected) { r, a -> drawRoundRect(color, r.topLeft, r.size, CornerRadius(16.dp.toPx()), alpha = a) }
+}
+
+/** 고른 칸을 따라 미끄러지는 표시 하나. [mark]가 지금 자리와 짙기로 그린다. */
+@Composable
+internal fun Modifier.slideMark(slide: PickSlide, selected: Any?, mark: DrawScope.(Rect, Float) -> Unit): Modifier {
     // 앞자리와의 차이만 0으로 줄인다 — 옮겨 가는 동안 줄이 밀려도 어긋나지 않게.
     val gap = remember { Animatable(0f) }
     val from = remember { arrayOfNulls<Rect>(1) }
@@ -232,7 +246,7 @@ fun Modifier.pickSlide(slide: PickSlide, selected: Any?): Modifier {
         val g = gap.value
         val r = if (f == null || g == 0f) t else lerp(t, f, g)
         slide.shown = r
-        if (alpha > 0f) drawRoundRect(color, r.topLeft, r.size, CornerRadius(16.dp.toPx()), alpha = alpha)
+        if (alpha > 0f) mark(r, alpha)
     }
 }
 

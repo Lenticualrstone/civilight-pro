@@ -105,14 +105,17 @@ fun Modifier.tap(
     val focused by source.collectIsFocusedAsState()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val haptic = LocalHapticFeedback.current
+    val seating = LocalSeating.current
+    val seat = remember { SeatRef() }
     val look = remember(c, onInk) { if (onInk) CvIndication(c.inv, 0.18f, 0.08f) else CvIndication(c.on, 0.075f, 0.035f) }
     return this
+        .then(if (seating == null || seating.panel) Modifier else SeatElement(seat, seating.seats))
         .focusRing(focused && keyboard, shape, c.accent)
         .clip(shape)
         .combinedClickable(
             interactionSource = source, indication = look, enabled = enabled, role = role, onClickLabel = label, onLongClickLabel = longLabel,
             onLongClick = onLongClick?.let { { haptic.performHapticFeedback(HapticFeedbackType.LongPress); it() } }, hapticFeedbackEnabled = false,
-            onClick = onClick,
+            onClick = { seating?.seats?.press(seat.node, seating.panel); onClick() },
         )
 }
 

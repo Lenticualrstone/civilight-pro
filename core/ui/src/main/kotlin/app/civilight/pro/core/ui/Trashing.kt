@@ -6,9 +6,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.data.ProjectStore
-import app.civilight.pro.core.data.TrashEntry
 import app.civilight.pro.core.data.RestorePlan
 import app.civilight.pro.core.data.RestoreTarget
+import app.civilight.pro.core.data.TrashEntry
 import app.civilight.pro.core.designsystem.CvConfirm
 import app.civilight.pro.core.designsystem.CvNotice
 import app.civilight.pro.core.designsystem.LocalConfirm
@@ -18,8 +18,11 @@ import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.TrashItem
+import app.civilight.pro.core.model.TrashKind
 import app.civilight.pro.core.model.WikiPage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 삭제 · 복원 · 숨기기의 한 길. 어느 화면에서 하든 같은 글로 묻고, 같은 알림에 「되돌리기」를 둔다.
@@ -37,11 +40,24 @@ class Trasher internal constructor(
 ) {
     private val scope get() = app.scope
 
-    /** 원고 블록. */
-    fun block(store: ProjectStore, chapterId: String, b: Block) {
-        val kind = when (b.type) { BlockType.Dialogue -> "대사"; BlockType.Direction -> "지침"; BlockType.Scene -> "장면" }
-        ask("$kind ${store.quoted(b.text)}") { store.deleteBlock(chapterId, b.id) }
+    private val pile = Pile()
+    /** 되돌리기를 잇따라 눌러도 누른 차례대로 돌아오게. */
+    private val line = Mutex()
+
+    /** 원고 블록. 잇따라 지우면 알림 하나에 모이고, 되돌리기는 마지막 것부터 하나씩. */
+    fun block(store: ProjectStore, chapterId: String, b: Block) =
+        ask("${b.type.word} ${store.quoted(b.text)}", done = { id -> pile.add(id, b.type.word, notice.current); tellPile() }) { store.deleteBlock(chapterId, b.id) }
+
+    private fun tellPile() {
+        notice.show(pile.text ?: return, "되돌리기") {
+            val id = pile.pop()
+            if (id != null) scope.launch { line.withLock { putBack(id) } }
+            tellPile()
+        }
+        pile.told = notice.current
     }
+
+    private suspend fun putBack(id: String) { if (runCatching { app.projects.restore(id) }.getOrNull() == null) notice.show("되돌리지 못함 · 휴지통에 그대로 있음") }
 
     /** 장. [after] = 지운 뒤(다음 장으로 가기 등). */
     fun chapter(store: ProjectStore, c: Chapter, blocks: Int, after: () -> Unit = {}) =
@@ -64,7 +80,8 @@ class Trasher internal constructor(
         ask("「${meta.title}」", if (holds.isEmpty()) KEEP else "$holds · $KEEP", after) { app.projects.delete(meta.id) }
     }
 
-    private fun ask(name: String, body: String = KEEP, after: () -> Unit = {}, delete: suspend () -> String?) {
+    /** [done] = 지운 뒤의 알림을 따로 띄울 때(휴지통의 id). */
+    private fun ask(name: String, body: String = KEEP, after: () -> Unit = {}, done: ((String) -> Unit)? = null, delete: suspend () -> String?) {
         confirm.ask("$name 삭제", body, "삭제", danger = true) {
             scope.launch {
                 val id = runCatching { delete() }.getOrNull()
@@ -72,9 +89,7 @@ class Trasher internal constructor(
                 after()
                 // 빈 것은 휴지통에 남기지 않고 바로 지운다 — 되돌릴 것이 없다.
                 if (id == TrashItem.NOTHING) { notice.show("삭제됨 · 빈 것이라 휴지통에 남지 않음"); return@launch }
-                notice.show("$name 삭제됨", "되돌리기") {
-                    scope.launch { if (runCatching { app.projects.restore(id) }.getOrNull() == null) notice.show("되돌리지 못함 · 휴지통에 그대로 있음") }
-                }
+                if (done != null) done(id) else notice.show("$name 삭제됨", "되돌리기") { scope.launch { putBack(id) } }
             }
         }
     }
@@ -86,12 +101,13 @@ class Trasher internal constructor(
             val plan = runCatching { app.projects.restorePlan(e.id) }.getOrNull()
             if (plan == null) { notice.show("복원하지 못함 · 읽기 전용이거나 웹에서 편집 중"); return@launch }
             val (body, action) = when (plan) {
-                is RestorePlan.Original -> "${plan.place}의 원래 자리로" to "복원"
-                is RestorePlan.WithParent -> "속한 장 「${plan.chapterTitle}」도 휴지통에 있음 · 함께 복원" to "함께 복원"
-                is RestorePlan.AppendTo -> "원래 자리 없음 · 「${plan.chapterTitle}」의 맨 끝으로" to "복원"
+                // 숨긴 채 지운 프로젝트는 숨긴 채 돌아온다.
+                is RestorePlan.Original -> (if (e.kind == TrashKind.Project && e.projectId in app.settings.settings.value.hiddenProjects) "${copy().hiddenProject} 목록으로" else home(e.kind, plan.place)) to "복원"
+                is RestorePlan.WithParent -> "속한 장 「${trashedChapter(plan.chapterTitle)}」도 휴지통에 있음 · 함께 복원" to "함께 복원"
+                is RestorePlan.AppendTo -> "원래 자리 없음 · 「${trashedChapter(plan.chapterTitle)}」의 맨 끝으로" to "복원"
                 RestorePlan.NewParent -> "원래 장 없음 · 새 장을 만들어 복원" to "복원"
             }
-            confirm.ask("$name 복원", if (e.kind == "project") "모든 프로젝트 목록으로" else body, action) {
+            confirm.ask("$name 복원", body, action) {
                 scope.launch {
                     val t = runCatching { app.projects.restore(e.id) }.getOrNull()
                     if (t == null) notice.show("복원하지 못함 · 휴지통에 그대로 있음") else notice.show("$name 복원됨", "열기") { openTarget(t) }
@@ -129,9 +145,59 @@ class Trasher internal constructor(
     }
 
     private fun ProjectStore.quoted(text: String): String = "「${plainText(text).replace('\n', ' ').trim().ifEmpty { "빈 글" }.let { if (it.length > 24) it.take(24).trimEnd() + "…" else it }}」"
-    private fun TrashEntry.shownName(): String = when (kind) { "block" -> "대사"; else -> "" }.let { k -> if (k.isEmpty()) "「$title」" else title.takeIf { it.startsWith("대사") || it.startsWith("지침") || it.startsWith("장면") } ?: "「$title」" }
+    private fun TrashEntry.shownName(): String = listName(24).let { if (kind == TrashKind.Block) it else "「$it」" }
+
+    /** 돌아갈 자리. 메모와 메모 관계도는 있던 종류 이름이 비어 있기도 해서 늘 「메모」로 말한다. */
+    private fun home(kind: String, place: String): String = when (kind) {
+        TrashKind.Block -> "「${trashedChapter(place)}」의 원래 자리로"
+        TrashKind.Page -> "위키 › ${place}의 원래 자리로"
+        TrashKind.Chapter -> "${copy().manuscript}의 원래 자리로"
+        TrashKind.Project -> "모든 프로젝트 목록으로"
+        else -> "메모 목록으로"
+    }
 
     private companion object { const val KEEP = "휴지통에 30일 보관" }
+}
+
+/** 잇따라 지운 블록들. 제 알림([told])이 떠 있는 동안에만 모인다 — 사라졌거나 다른 알림이 덮었으면 새로 센다(앞의 것은 휴지통에 남아 있다). */
+internal class Pile {
+    private val ids = ArrayDeque<Pair<String, String>>()
+    var told: Any? = null
+
+    /** [now] = 지금 떠 있는 알림. */
+    fun add(id: String, word: String, now: Any?) {
+        if (told == null || now !== told) ids.clear()
+        ids.addLast(id to word)
+    }
+    fun pop(): String? = ids.removeLastOrNull()?.first
+    val text: String? get() = if (ids.size > 1) "블록 ${ids.size}개 삭제됨" else ids.lastOrNull()?.let { "${it.second} 삭제됨" }
+}
+
+private val BlockType.word get() = when (this) { BlockType.Dialogue -> "대사"; BlockType.Direction -> "지침"; BlockType.Scene -> "장면" }
+
+/** 휴지통에 보일 것, 새로 지운 것부터. 숨긴 프로젝트의 것은 그 프로젝트의 휴지통([projectId])에서만 보인다. 휴지통 화면의 줄과 설정의 수가 모두 이것을 쓴다. */
+fun trashOf(all: List<TrashEntry>, hidden: Collection<String>, projectId: String? = null): List<TrashEntry> = all
+    .filter { if (projectId != null) it.projectId == projectId && it.kind != TrashKind.Project else it.projectId !in hidden }
+    .sortedByDescending { it.deletedAt }
+
+/** 휴지통에 적힌 장 이름. 지울 때의 번호는 지금 차례와 다를 수 있어 뺀다(이름 없이 번호뿐이면 그대로). */
+private fun trashedChapter(title: String): String = chapterName(title).ifEmpty { title.ifBlank { "이름 없는 장" } }
+
+/** 휴지통 목록의 이름: 「겨울섬의 선장」. 블록은 종류와 글의 앞부분: 대사 「거기 누구야」. [max] = 블록 글을 자를 길이. */
+fun TrashEntry.listName(max: Int = Int.MAX_VALUE): String = when (kind) {
+    TrashKind.Block -> "${(blockType ?: BlockType.Dialogue).word} 「${if (title.length > max) title.take(max).trimEnd() + "…" else title}」"
+    TrashKind.Chapter -> trashedChapter(title)
+    else -> title.ifBlank { "제목 없음" }
+}
+
+/** 휴지통 목록의 있던 자리: 종류 이름 · 장 이름 · 「메모」 「프로젝트」. */
+fun TrashEntry.listPlace(manuscript: String): String = when (kind) {
+    TrashKind.Block -> trashedChapter(place)
+    TrashKind.Chapter -> manuscript
+    TrashKind.Note -> "메모"
+    TrashKind.Map -> "메모 관계도"
+    TrashKind.Project -> "프로젝트"
+    else -> place.ifBlank { "페이지" }
 }
 
 @Composable

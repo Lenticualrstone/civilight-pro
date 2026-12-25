@@ -1,7 +1,10 @@
 package app.civilight.pro.core.designsystem
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,11 +12,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
@@ -21,7 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,13 +42,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,6 +106,8 @@ fun SectionIcon(icon: ImageVector, label: String, onClick: () -> Unit, enabled: 
  * 목록의 줄 하나. 홈 · 위키 · 메모 · 설정 · 검색이 모두 이 부품이다.
  * 글과 아이콘은 칸의 끝에 맞고, 고르거나 누른 면만 좌우 12 밖으로 나간다.
  * [line] = 이 줄 위의 선([rowLine]). 높이: 한 줄 56(설정 · 사이드바 밖의 짧은 목록 48), 두 줄 64.
+ * [clickLabel] = 누르면 하는 일(읽어 주기). 여는 것이 아닐 때만 적는다. [marks] · [descMarks] = 검색에서 맞은 글자의 자리.
+ * [titleModifier] = 이름 글에만(화면 사이로 이어지는 이름). [name] = 이름 글을 손수 그릴 때(장 번호의 교대). 글자 모양은 같게.
  */
 @Composable
 fun CvRow(
@@ -110,6 +128,12 @@ fun CvRow(
     role: Role? = Role.Button,
     maxLines: Int = 1,
     bleed: Boolean = true,
+    clickLabel: String? = null,
+    marks: List<IntRange> = emptyList(),
+    descMarks: List<IntRange> = emptyList(),
+    titleModifier: Modifier = Modifier,
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+    name: (@Composable () -> Unit)? = null,
 ) {
     val c = Cv.colors
     val t = Cv.type
@@ -117,7 +141,7 @@ fun CvRow(
         modifier.then(if (bleed) Modifier.bleed(12.dp) else Modifier).fillMaxWidth()
             .then(if (line) Modifier.lineAbove(c.line, 12.dp) else Modifier)
             .then(if (selected) Modifier.background(c.sel, RowShape) else Modifier)
-            .then(if (onClick != null) Modifier.tap(RowShape, onClick, enabled, role, onLongClick = onLongClick, longLabel = longLabel) else Modifier)
+            .then(if (onClick != null) Modifier.tap(RowShape, onClick, enabled, role, clickLabel, onLongClick = onLongClick, longLabel = longLabel, source = source) else Modifier)
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
             .alpha(if (enabled) 1f else 0.38f)
             .heightIn(min = minHeight).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -125,21 +149,42 @@ fun CvRow(
     ) {
         lead?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = if (selected) t.strong else t.item, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-            if (!desc.isNullOrEmpty()) Text(desc, style = t.caption, color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (name != null) name() else MarkedText(title, marks, if (selected) t.strong else t.item, color, maxLines, titleModifier)
+            if (!desc.isNullOrEmpty()) MarkedText(desc, descMarks, t.caption, c.sub, 1, Modifier)
         }
         if (!trail.isNullOrEmpty()) Text(trail, Modifier.widthIn(max = 160.dp), style = t.caption, color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         end?.invoke(this)
     }
 }
 
+/** 맞은 글자([marks])에 바탕을 깐 글. 새로 맞은 것은 글의 앞에서부터 번지고, 이어 친 글자는 그대로 늘어난다. */
+@Composable
+private fun MarkedText(text: String, marks: List<IntRange>, style: TextStyle, color: Color, maxLines: Int, modifier: Modifier) {
+    if (marks.isEmpty()) { Text(text, modifier, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis); return }
+    val ink = Cv.colors.tone(0).container
+    val still = Cv.reducedMotion
+    val grow = remember(text, marks.first().first) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(grow) { grow.animateTo(1f, tween(300, 80)) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
+        modifier = modifier.drawBehind {
+            val l = layout?.takeIf { it.layoutInput.text.text == text } ?: return@drawBehind
+            // 말줄임표 뒤로 넘어간 글자에는 칠하지 않는다.
+            val end = l.getLineEnd(l.lineCount - 1, visibleEnd = true)
+            for (m in marks) {
+                if (m.first >= end) break
+                val path = l.getPathForRange(m.first, minOf(m.last + 1, end))
+                val box = path.getBounds()
+                clipRect(box.left, box.top, box.left + box.width * grow.value, box.bottom) { drawPath(path, ink) }
+            }
+        },
+    )
+}
+
 /** 줄 앞의 아이콘(20, 보조색). */
 @Composable
 fun RowIcon(icon: ImageVector, tint: Color = Cv.colors.sub) = Icon(icon, null, Modifier.size(iconSize()), tint = tint)
-
-/** 줄 끝의 「고름」 표시. */
-@Composable
-fun RowCheck(on: Boolean) = Box(Modifier.size(iconSize())) { if (on) Icon(Ic.Check, "고름", Modifier.fillMaxSize(), tint = Cv.colors.on) }
 
 /** 줄 끝의 글자 버튼(휴지통의 「복원」). 글의 끝이 칸의 끝에 맞는다. */
 @Composable
@@ -192,6 +237,21 @@ fun Face(name: String, tone: CvTone, modifier: Modifier = Modifier, size: Dp = 3
 fun ProjectMark(name: String, tone: CvTone, modifier: Modifier = Modifier, size: Dp = 36.dp, photo: (@Composable () -> Unit)? = null) =
     Face(name.ifBlank { "이" }, tone, modifier, size, shape = RoundedCornerShape(size / 3), photo = photo)
 
+/** 알림이 이 요소를 가리지 않고 그 위에 뜬다. 화면 아래쪽에 놓이는 것(빈 화면의 글 · 입력 막대)에 붙인다. */
+@Composable
+fun Modifier.noticeAbove(): Modifier {
+    val density = LocalDensity.current
+    val safe = WindowInsets.safeDrawing.union(WindowInsets.ime)
+    var room by remember { mutableStateOf(0.dp) }
+    NoticeRoom(room)
+    return onGloballyPositioned { at ->
+        val all = at.findRootCoordinates().size.height
+        val up = all - at.positionInRoot().y - safe.getBottom(density)
+        // 화면의 반보다 높이 올라가면 아래쪽에 놓인 것이 아니다.
+        room = if (up > 0f && up < all / 2f) with(density) { up.toDp() } else 0.dp
+    }
+}
+
 /**
  * 빈 화면: 무엇이 없는지 한 줄, 무엇을 할 수 있는지 한 줄, 그 일을 하는 버튼.
  * 접은 화면에서는 손이 닿는 아래쪽에, 펼친 화면에서는 위쪽에 놓는다.
@@ -200,7 +260,7 @@ fun ProjectMark(name: String, tone: CvTone, modifier: Modifier = Modifier, size:
 fun ColumnScope.CvEmpty(title: String, desc: String, modifier: Modifier = Modifier, fill: Boolean = true, actions: (@Composable ColumnScope.() -> Unit)? = null) {
     val wide = Cv.frame.wide
     Column(modifier.then(if (fill && !wide) Modifier.weight(1f) else Modifier).fillMaxWidth(), verticalArrangement = if (wide) Arrangement.Top else Arrangement.Bottom) {
-        Text(title, Modifier.semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on)
+        Text(title, (if (fill && !wide) Modifier.noticeAbove() else Modifier).semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on)
         Spacer(Modifier.size(8.dp))
         Text(desc, style = Cv.type.input, color = Cv.colors.sub)
         if (actions != null) {

@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,7 +21,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.DialogProperties
 import app.civilight.pro.core.data.IoDispatcher
 import java.text.Collator
 import java.time.Instant
@@ -58,13 +56,12 @@ fun decodePhoto(bytes: ByteArray, maxEdge: Int = 2048): ImageBitmap? =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun imeVisible(): Boolean = WindowInsets.isImeVisible
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 fun imeTargetBottom(): Int = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current)
 
 fun plainTextClip(label: String, text: String): ClipEntry = ClipEntry(ClipData.newPlainText(label, text))
+
+/** 클립보드에 든 것의 글. 글이 아니면 null. */
+fun clipText(entry: ClipEntry): String? = entry.clipData.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
 
 fun koreanCollator(): Comparator<String> {
     val c = Collator.getInstance(Locale.KOREAN)
@@ -75,8 +72,6 @@ fun localParts(epochMs: Long): LocalParts {
     val t = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
     return LocalParts(t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute, t.dayOfWeek.value)
 }
-
-fun fullScreenDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
 /** 소리 없이 다른 앱으로 넘길 글(웹 버전 주소 보내기 등). */
 @Composable

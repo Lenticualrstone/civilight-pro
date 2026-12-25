@@ -22,8 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -93,39 +91,6 @@ fun rememberColorPickerState(initial: Long, minValue: Float = 0f): ColorPickerSt
 private fun Report(state: ColorPickerState, onChange: (Long) -> Unit) {
     val change by rememberUpdatedState(onChange)
     LaunchedEffect(state) { snapshotFlow { state.color }.drop(1).collect { change(it) } }
-}
-
-/**
- * 시트 없이 쓰는 색 고르기(쓰는 곳의 시트 안에 그대로 넣을 때).
- *
- * @param mode 직접 고르는 방식. 앱 전체가 하나로 기억하려면 [ColorPickerSheet]처럼 설정 값을 넘긴다.
- * @param onChange 움직일 때마다(미리보기). 취소하면 쓰는 곳이 [ColorPickerState.initial]로 되돌린다.
- * @param onRevert null이면 연 때의 색으로. 있으면 쓰는 곳이 정한다(「자동으로」).
- * @param onPhoto null이면 「사진」 버튼이 없다. 쓰는 곳이 사진을 고르고 [EyedropperScreen]을 띄운 뒤 [ColorPickerState.setColor].
- */
-@Composable
-fun ColorPicker(
-    state: ColorPickerState,
-    mode: ColorPickerMode,
-    onModeChange: (ColorPickerMode) -> Unit,
-    onCancel: () -> Unit,
-    onDone: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    title: String = "색 고르기",
-    revertLabel: String = "처음 색으로",
-    onRevert: (() -> Unit)? = null,
-    chipGroups: List<ColorChipGroup> = emptyList(),
-    showBaseSwatches: Boolean = true,
-    onPhoto: (() -> Unit)? = null,
-    onChange: (Long) -> Unit = {},
-) = Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Report(state, onChange)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on)
-        QuietButton(revertLabel, { onRevert?.invoke() ?: state.reset() }, edge = EdgeAlign.End)
-    }
-    PickerBody(state, mode, onModeChange, chipGroups, showBaseSwatches, onPhoto)
-    PickerEnd(onCancel) { onDone(state.color) }
 }
 
 /** 색 고르기 시트. 직접 고르는 방식(막대 · 판)은 기기에 하나로 기억한다. 그만두면 [onChange]로 처음 색을 한 번 알리고 [onCancel]. */

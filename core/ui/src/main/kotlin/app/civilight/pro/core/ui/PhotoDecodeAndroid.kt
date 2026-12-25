@@ -25,6 +25,13 @@ internal object PhotoDecode {
         return sample
     }
 
+    /** [sampleFor]보다 더 줄여도 짧은 변이 [step]보다 작아지지 않는 가장 큰 2의 거듭제곱. 작은 얼굴과 표지는 이만큼만 푼다(네모로 잘라 보이므로 짧은 변을 본다). */
+    fun sampleFor(width: Int, height: Int, step: Int): Int {
+        var sample = sampleFor(width, height)
+        while (minOf(width, height) / 2 / sample >= step) sample *= 2
+        return sample
+    }
+
     /** 그림 바이트. 크기만 먼저 읽고 긴 변 ≤ [maxEdge]로 줄여 읽고, EXIF 방향을 반영한다. */
     fun decodeBytes(bytes: ByteArray, maxEdge: Int = MAX_EDGE): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -43,13 +50,13 @@ internal object PhotoDecode {
         return applyOrientation(raw, orientation)
     }
 
-    /** 앱 안 그림 파일(프로젝트 사진 등). 크기만 먼저 읽고 긴 변 ≤ [MAX_EDGE]로 줄여 읽는다. */
-    fun decodeFile(file: File): Bitmap? {
+    /** 앱 안 그림 파일(프로젝트 사진 등). 크기만 먼저 읽고 긴 변 ≤ [MAX_EDGE]로, [step]을 주면 짧은 변이 그보다 작아지지 않는 데까지 더 줄여 읽는다. */
+    fun decodeFile(file: File, step: Int = Int.MAX_VALUE): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight)
+            inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight, step)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeFile(file.path, opts)

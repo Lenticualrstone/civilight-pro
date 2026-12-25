@@ -39,6 +39,9 @@ object CvMotion {
     /** 시트 · 사이드바 · 접고 펼 때의 칸(약 0.3초). */
     fun <T> slow(threshold: T? = null): FiniteAnimationSpec<T> = spring(0.9f, 300f, threshold)
 
+    /** 던져 놓은 것이 앉을 때: 조금 지나쳤다가 돌아온다(시트 · 옮기던 줄 · 덜 민 알림). */
+    fun <T> drop(threshold: T? = null): FiniteAnimationSpec<T> = spring(0.8f, 420f, threshold)
+
     fun <T> appear(): FiniteAnimationSpec<T> = tween(IN)
     fun <T> vanish(): FiniteAnimationSpec<T> = tween(OUT)
 
@@ -51,6 +54,18 @@ object CvMotion {
     const val Long = 450
     const val Moment = 900
 }
+
+/** 끝([min] · [max])을 넘으면 고무줄처럼 조금만 따라온다. [room] = 아무리 끌어도 넘을 수 있는 만큼(모두 같은 단위). */
+fun rubber(at: Float, min: Float, max: Float, room: Float): Float = when {
+    at < min -> min - give(min - at, room)
+    at > max -> max + give(at - max, room)
+    else -> at
+}
+
+private fun give(over: Float, room: Float): Float = room * 0.55f * over / (room + 0.55f * over)
+
+/** 던진 속도([speed], px/초)로 저절로 더 갈 거리(px). 놓은 자리가 아니라 닿을 자리로 멈출 곳을 고른다. */
+fun toss(speed: Float): Float = speed * 0.099f
 
 /** 동작 줄이기를 켠 기기에서는 자리와 폭을 바로 바꾼다. */
 @Composable
@@ -79,9 +94,14 @@ class CvPresence internal constructor() {
     val progress: Float get() = anim.value
     var present by mutableStateOf(false)
         internal set
+    /** 손가락으로 던져 닫을 때의 속도(진행/초). 닫히는 움직임이 그 속도에서 시작한다. */
+    internal var push = 0f
     /** 다 열린 뒤 지난 때를 재기 위한 표시. */
     var settled by mutableStateOf(false)
         internal set
+
+    /** 열리는 도중에 손가락이 잡았다: 남은 움직임을 그만두고 다 열린 것으로 친다. 보이던 자리는 부르는 쪽이 이어받는다. */
+    internal suspend fun finish() { anim.snapTo(1f); settled = true }
 }
 
 @Composable
@@ -95,7 +115,9 @@ fun rememberCvPresence(visible: Boolean, open: AnimationSpec<Float> = spring(0.9
             p.anim.animateTo(1f, if (reduced) tween(100) else open)
             p.settled = true
         } else if (p.present) {
-            p.anim.animateTo(0f, if (reduced) tween(100) else close)
+            val push = p.push
+            p.push = 0f
+            p.anim.animateTo(0f, if (reduced) tween(100) else close, if (reduced) 0f else push)
             p.present = false
         }
     }

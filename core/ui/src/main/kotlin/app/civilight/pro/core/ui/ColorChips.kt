@@ -44,10 +44,6 @@ private const val WEAK_EDGE = 1.5f
 @Composable
 private fun edgeOf(argb: Long): Color = if (contrast(argb.toColor(), Cv.colors.bg) < WEAK_EDGE) Cv.colors.edge else Cv.colors.line
 
-/** 대표색을 테로 그릴 때의 색. 바탕과 너무 비슷하면 회색으로 물러난다. */
-@Composable
-fun accentRingColor(argb: Long): Color = if (contrast(argb.toColor(), Cv.colors.bg) < WEAK_EDGE) Cv.colors.edge else argb.toColor()
-
 /** 색 하나(그림만): 둥근 네모와 테 1. */
 @Composable
 fun ColorSwatchChip(argb: Long, size: Dp, corner: Dp = 8.dp, modifier: Modifier = Modifier) {

@@ -1,8 +1,6 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.material3.Icon
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,12 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -181,47 +179,40 @@ fun ChipRow(modifier: Modifier = Modifier, bleed: Dp = Cv.gutter, content: @Comp
     horizontalArrangement = Arrangement.spacedBy(8.dp), content = content,
 )
 
-/** 스위치의 모양. 누르는 자리는 줄 전체이므로 [SwitchRow]로 쓴다. */
-@Composable
-fun CvSwitch(on: Boolean, modifier: Modifier = Modifier) {
-    val c = Cv.colors
-    val x by animateDpAsState(if (on) 18.dp else 0.dp, CvMotion.quick<Dp>().orSnap(), label = "스위치")
-    val bg by animateColorAsState(if (on) c.on else c.bg, tween(CvMotion.OUT), label = "스위치 바탕")
-    val line by animateColorAsState(if (on) c.on else c.edge, tween(CvMotion.OUT), label = "스위치 테두리")
-    val knob by animateColorAsState(if (on) c.inv else c.edge, tween(CvMotion.OUT), label = "스위치 손잡이")
-    Box(modifier.size(44.dp, 26.dp).background(bg, CircleShape).border(2.dp, line, CircleShape).padding(5.dp)) {
-        Box(Modifier.offset(x = x).size(16.dp).background(knob, CircleShape))
-    }
-}
-
 /** 켜고 끄는 줄. 바로 저장되며, 되묻는 일에는 쓰지 않는다. */
 @Composable
-fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, desc: String? = null, lead: (@Composable () -> Unit)? = null, enabled: Boolean = true, line: Boolean = false, bleed: Boolean = true) = CvRow(
-    title, modifier.semantics { role = Role.Switch; stateDescription = if (on) "켜짐" else "꺼짐" }, { onChange(!on) }, lead, desc, end = { CvSwitch(on) }, enabled = enabled, line = line, role = Role.Switch, bleed = bleed,
-)
+fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, desc: String? = null, lead: (@Composable () -> Unit)? = null, enabled: Boolean = true, line: Boolean = false, bleed: Boolean = true) {
+    val source = remember { MutableInteractionSource() }
+    CvRow(
+        title, modifier.semantics { role = Role.Switch; stateDescription = if (on) "켜짐" else "꺼짐" }, { onChange(!on) }, lead, desc,
+        end = { CvSwitch(on, source = source, onChange = onChange.takeIf { enabled }) }, enabled = enabled, line = line, role = Role.Switch, bleed = bleed, source = source,
+    )
+}
 
 /** 모드(대사 · 지침 · 장면): 고른 것은 굵게, 밑줄이 옮겨 간다. 칸의 폭은 굵은 글의 폭으로 고정. */
 @Composable
 fun CvModes(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Cv.colors
-    Row(modifier.bleed(10.dp, 0.dp).selectableGroup()) {
+    val slide = rememberPickSlide()
+    Row(
+        modifier.bleed(10.dp, 0.dp).selectableGroup().slideMark(slide, selected) { r, a ->
+            val h = 2.dp.toPx(); val side = MODE_SIDE.toPx()
+            drawRoundRect(c.on, Offset(r.left + side, r.bottom - (MODE_EDGE - 3.dp).toPx()), Size(r.width - side * 2, h), CornerRadius(h / 2), alpha = a)
+        },
+    ) {
         items.forEachIndexed { i, m ->
             val on = i == selected
-            val a by animateDpAsState(if (on) 2.dp else 0.dp, CvMotion.quick<Dp>().orSnap(), label = "밑줄")
             Box(
-                Modifier.heightIn(min = 48.dp).tap(RoundedCornerShape(12.dp), { onSelect(i) }, role = Role.Tab).semantics { this.selected = on }.padding(horizontal = 10.dp),
+                // 위아래 여백은 밑줄(글에서 3, 굵기 2)과 그 아래 8. 글자를 키워도 줄지 않는다.
+                Modifier.onPlaced { slide.place(i, it) }.heightIn(min = 48.dp).tap(RoundedCornerShape(12.dp), { onSelect(i) }, role = Role.Tab).semantics { this.selected = on }.padding(horizontal = MODE_SIDE, vertical = MODE_EDGE),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(m, Modifier.alpha(0f).clearAndSetSemantics {}, style = Cv.type.strong.copy(fontWeight = FontWeight.Bold), maxLines = 1)
-                Text(
-                    m,
-                    Modifier.drawBehind {
-                        val h = a.toPx()
-                        if (h > 0f) drawRoundRect(c.on, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, h), CornerRadius(h / 2))
-                    },
-                    style = if (on) Cv.type.strong.copy(fontWeight = FontWeight.Bold) else Cv.type.plain, color = if (on) c.on else c.sub, maxLines = 1,
-                )
+                Text(m, style = if (on) Cv.type.strong.copy(fontWeight = FontWeight.Bold) else Cv.type.plain, color = if (on) c.on else c.sub, maxLines = 1)
             }
         }
     }
 }
+
+private val MODE_SIDE = 10.dp
+private val MODE_EDGE = 13.dp

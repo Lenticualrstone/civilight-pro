@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
  * 완료하면 [save]가 그림을 저장하고(실패하면 이유가 뜨고 그대로 남는다) 자른 동그라미가 [face] 자리로 줄어든 뒤 [onDone]이 온다.
  */
 @Composable
-internal fun CropScreen(state: CropState, circle: Boolean, title: String, onCancel: () -> Unit, save: suspend (ImageBitmap) -> String?, onDone: (String) -> Unit, face: () -> Rect? = { null }) {
+internal fun CropScreen(state: CropState, circle: Boolean, title: String, onCancel: () -> Unit, save: suspend (ImageBitmap) -> String?, onDone: (String) -> Unit, face: () -> Rect? = { null }, open: Boolean = true) {
     val scope = rememberCoroutineScope()
     val fly = remember(state) { Animatable(0f) }
     var cut by remember(state) { mutableStateOf<ImageBitmap?>(null) }
@@ -71,7 +71,8 @@ internal fun CropScreen(state: CropState, circle: Boolean, title: String, onCanc
     val reduced = Cv.reducedMotion
 
     fun finish() {
-        if (busy) return
+        // 그만두고 물러나는 중에 눌린 「완료」는 받지 않는다.
+        if (busy || !open) return
         busy = true
         error = null
         scope.launch {
@@ -84,10 +85,10 @@ internal fun CropScreen(state: CropState, circle: Boolean, title: String, onCanc
     }
 
     PhotoLayer(
-        open = true, title = title, onCancel = { if (!busy) onCancel() }, stageColor = Cv.colors.press, error = error,
+        open = open, title = title, onCancel = { if (!busy) onCancel() }, stageColor = Cv.colors.press, error = error,
         footer = {
             SecondaryButton("취소", onCancel, Modifier.weight(1f), enabled = !busy)
-            PrimaryButton("완료", ::finish, Modifier.weight(1f), busy = busy)
+            PrimaryButton("완료", { finish() }, Modifier.weight(1f), busy = busy, busyText = "저장 중")
         },
         veil = { (fly.value / 0.4f).coerceIn(0f, 1f) },
         over = {

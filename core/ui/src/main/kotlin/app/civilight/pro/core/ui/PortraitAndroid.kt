@@ -24,6 +24,9 @@ internal suspend fun ProjectStore.savePhoto(image: ImageBitmap, maxEdge: Int): S
 /** 프로젝트 안의 그림(긴 변 2048까지). 없거나 못 읽으면 null. 메인 스레드에서 부르지 않는다. */
 internal fun ProjectStore.loadPhoto(path: String): ImageBitmap? = imageFile(path)?.let(EyedropperImages::fromFile)
 
+/** 그림 파일을 읽는다. [step] = 짧은 변이 이보다 작아지지 않는 데까지 줄여도 됨([PHOTO_FULL] = 긴 변 2048까지 그대로). 못 읽으면 null. */
+internal fun readPhoto(file: File, step: Int): ImageBitmap? = runCatching { PhotoDecode.decodeFile(file, step)?.asImageBitmap() }.getOrNull()
+
 /** 스포이트에 넣을 사진 읽기(메인 스레드에서 부르지 않는다). 사진은 저장하지 않는다. */
 object EyedropperImages {
     /** 기기 사진(시스템 사진 선택기로 받은 주소). EXIF 방향을 반영하고 긴 변 2048까지. */

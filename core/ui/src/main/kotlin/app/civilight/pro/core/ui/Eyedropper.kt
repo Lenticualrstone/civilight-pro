@@ -56,14 +56,14 @@ private val Stage = Color(0xFF0D0D0F)
  * @param minValue 색 고르기의 밝기 아래 한도와 같게(그 아래의 색은 올려서 돌려준다).
  */
 @Composable
-fun EyedropperScreen(image: ImageBitmap, onUse: (Long) -> Unit, onCancel: () -> Unit, minValue: Float = 0f) {
+fun EyedropperScreen(image: ImageBitmap, onUse: (Long) -> Unit, onCancel: () -> Unit, minValue: Float = 0f, open: Boolean = true) {
     // 고른 자리(그림 좌표). 처음은 가운데.
     var point by remember(image) { mutableStateOf(IntOffset(image.width / 2, image.height / 2)) }
     var dragging by remember { mutableStateOf(false) }
     val picked = remember(image, point) { ColorValues.clampValue(sampleAverage(image, point), minValue) }
 
     PhotoLayer(
-        open = true, title = "사진에서 고르기", onCancel = onCancel, stageColor = Stage,
+        open = open, title = "사진에서 고르기", onCancel = onCancel, stageColor = Stage,
         info = {
             Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ColorSwatchChip(picked, 48.dp, 16.dp)

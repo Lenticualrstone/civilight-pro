@@ -1,13 +1,18 @@
 package app.civilight.pro.core.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -16,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -24,6 +31,8 @@ import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.data.RestoreTarget
 import app.civilight.pro.core.designsystem.Crumb
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.Ic
+import app.civilight.pro.core.designsystem.LocalIconSeat
 import app.civilight.pro.core.designsystem.TopBar
 import app.civilight.pro.core.navigation.LocalNavigator
 
@@ -37,6 +46,9 @@ import app.civilight.pro.core.navigation.LocalNavigator
 interface Shell {
     /** 사이드바가 늘 보이는 넓은 화면(840 이상)인지. */
     val wide: Boolean
+
+    /** 지금 들어와 있는 프로젝트(메모처럼 그 위에 띄운 화면이어도). 프로젝트 밖이면 null. */
+    val project: String? get() = null
 
     /** 접은 화면의 사이드바(서랍)를 연다. 넓은 화면에서는 아무 일도 없다. */
     fun openSidebar()
@@ -82,6 +94,7 @@ fun PageBar(
     titleLabel: String? = null,
     line: Boolean = true,
     onBack: (() -> Unit)? = null,
+    titleOpen: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val shell = LocalShell.current
@@ -90,17 +103,31 @@ fun PageBar(
         TopBar(title = "", modifier = modifier, line = false, actions = actions)
         return
     }
-    TopBar(
+    CompositionLocalProvider(LocalIconSeat provides BarSeat) { Box(modifier.holds()) { TopBar(
         title = title,
-        modifier = modifier,
         crumbs = if (shell.wide) crumbs.ifEmpty { if (title.isEmpty()) emptyList() else listOf(Crumb(title)) } else emptyList(),
         onMenu = if (root && !shell.wide) ({ shell.openSidebar() }) else null,
         onBack = if (root) null else onBack ?: ({ nav.back() }),
         onTitle = onTitle,
         titleLabel = titleLabel,
-        line = line,
+        line = false,
+        titleOpen = titleOpen,
         actions = actions,
     )
+        if (line) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().stays("bar-line").height(1.dp).background(Cv.colors.line))
+    } }
+}
+
+/** 화면을 옮겨도 위 막대에서 제자리에 남는 아이콘들. 그 밖의 아이콘은 화면과 함께 바뀐다. */
+private val BarSeat: @Composable (ImageVector) -> Modifier = { icon ->
+    when (icon) {
+        Ic.Back -> Modifier.stays("bar-back")
+        Ic.Menu -> Modifier.stays("bar-menu")
+        Ic.More -> Modifier.stays("bar-more")
+        // 메인 홈의 검색 칸 · 검색 화면의 입력란과 이어진다.
+        Ic.Search -> Modifier.shared("search")
+        else -> Modifier
+    }
 }
 
 /**

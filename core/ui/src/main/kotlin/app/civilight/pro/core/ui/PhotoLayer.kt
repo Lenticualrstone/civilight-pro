@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -36,6 +42,16 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
 import app.civilight.pro.core.designsystem.CvPortal
 import app.civilight.pro.core.designsystem.TopBar
+import kotlinx.coroutines.delay
+
+/** [now]가 비어도 물러나는 움직임이 끝날 때까지 마지막 것을 그려 둔다. 속에는 지금 열려 있는지를 함께 준다. */
+@Composable
+fun <T : Any> Lingering(now: T?, content: @Composable (T, open: Boolean) -> Unit) {
+    var last by remember { mutableStateOf(now) }
+    if (now != null) last = now
+    LaunchedEffect(now == null) { if (now == null) { delay(500); last = null } }
+    last?.let { key(it) { content(it, now != null) } }
+}
 
 /**
  * 사진만 보는 전체 화면(자르기 · 사진에서 색 고르기): 위 막대, 무대, 아래 버튼. 부른 시트 위를 덮는다.

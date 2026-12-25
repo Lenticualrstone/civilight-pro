@@ -2,6 +2,7 @@ package app.civilight.pro.core.designsystem
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,11 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,19 +58,26 @@ import kotlinx.coroutines.delay
 fun iconSize(base: Dp = 20.dp): Dp = (base * LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceAtMost(28.dp).coerceAtLeast(base)
 
 @Composable
-private fun ButtonBody(text: String, style: TextStyle, icon: ImageVector?, side: Dp, busy: Boolean, alternatives: List<String>, color: Color) {
-    val lead = icon != null || busy
-    Row(
-        Modifier.padding(start = if (lead) side - 4.dp else side, end = side).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (busy) Spinner(color) else if (icon != null) Icon(icon, null, Modifier.size(iconSize()), tint = color)
-        // 글이 바뀌는 버튼은 가장 긴 글의 폭으로 고정한다.
-        Box(contentAlignment = Alignment.Center) {
-            for (t in alternatives) Text(t, Modifier.alpha(0f).clearAndSetSemantics {}, style = style, maxLines = 1)
-            if (alternatives.isEmpty()) Text(text, style = style, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            else CvSwap(text) { Text(it, style = style, color = color, maxLines = 1) }
+private fun ButtonBody(text: String, style: TextStyle, icon: ImageVector?, side: Dp, busy: Boolean, busyText: String?, alternatives: List<String>, color: Color) {
+    val shown = if (busy && busyText != null) busyText else text
+    val widths = if (busyText == null) alternatives else alternatives + text + busyText
+    // 도는 표시는 아이콘 자리에, 아이콘이 없으면 글 자리에 겹쳐 교대한다. 바뀔 글([busyText])이 있으면 글만. 어느 쪽이든 폭은 그대로다.
+    val over = busy && icon == null && busyText == null
+    val turn = animateFloatAsState(if (over) 1f else 0f, if (over) tween(CvMotion.IN) else tween(CvMotion.OUT), label = "진행")
+    Box(Modifier.padding(start = if (icon != null) side - 4.dp else side, end = side).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.graphicsLayer { alpha = 1f - turn.value },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) CvSwap(busy) { if (it) Spinner(color, size = iconSize()) else Icon(icon, null, Modifier.size(iconSize()), tint = color) }
+            // 글이 바뀌는 버튼은 가장 긴 글의 폭으로 고정한다.
+            Box(contentAlignment = Alignment.Center) {
+                for (t in widths) Text(t, Modifier.alpha(0f).clearAndSetSemantics {}, style = style, maxLines = 1)
+                if (widths.isEmpty()) Text(shown, style = style, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                else CvSwap(shown) { Text(it, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
         }
+        if (over) Spinner(color)
     }
 }
 
@@ -89,11 +98,11 @@ fun Spinner(color: Color = Cv.colors.sub, modifier: Modifier = Modifier, size: D
     }
 }
 
-/** 주 버튼. 한 화면에 하나. [busy]면 0.3초 뒤부터 도는 표시, 그동안 다시 눌리지 않는다. */
+/** 주 버튼. 한 화면에 하나. [busy]면 0.3초 뒤부터 도는 표시와 [busyText](「가져오는 중」), 그동안 다시 눌리지 않는다. 폭은 바뀌지 않는다. */
 @Composable
 fun PrimaryButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true,
-    busy: Boolean = false, alternatives: List<String> = emptyList(), danger: Boolean = false, pair: Boolean = false,
+    busy: Boolean = false, alternatives: List<String> = emptyList(), danger: Boolean = false, pair: Boolean = false, busyText: String? = null,
 ) {
     val c = Cv.colors
     val shape = CircleShape
@@ -101,17 +110,17 @@ fun PrimaryButton(
         modifier.alpha(if (enabled) 1f else 0.38f).heightIn(min = 48.dp).tap(shape, onClick, enabled && !busy, onInk = true)
             .background(if (danger) c.danger else c.on).semantics { if (busy) stateDescription = "진행 중" },
         contentAlignment = Alignment.Center,
-    ) { ButtonBody(text, Cv.type.strong, icon, if (pair) 20.dp else 24.dp, rememberLate(busy), alternatives, c.inv) }
+    ) { ButtonBody(text, Cv.type.strong, icon, if (pair) 20.dp else 24.dp, rememberLate(busy), busyText, alternatives, c.inv) }
 }
 
 /** 보조 버튼. 주 버튼 옆이나 덜 중요한 일. */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, alternatives: List<String> = emptyList()) {
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, alternatives: List<String> = emptyList(), busyText: String? = null) {
     val c = Cv.colors
     Box(
         modifier.alpha(if (enabled) 1f else 0.38f).heightIn(min = 48.dp).background(c.fill, CircleShape).tap(CircleShape, onClick, enabled && !busy).semantics { if (busy) stateDescription = "진행 중" },
         contentAlignment = Alignment.Center,
-    ) { ButtonBody(text, Cv.type.item, icon, 20.dp, rememberLate(busy), alternatives, c.on) }
+    ) { ButtonBody(text, Cv.type.item, icon, 20.dp, rememberLate(busy), busyText, alternatives, c.on) }
 }
 
 /** 글자 버튼의 글이나 아이콘을 칸의 어느 끝에 맞출지. */
@@ -130,8 +139,11 @@ fun QuietButton(
         modifier.then(out).alpha(if (enabled) 1f else 0.38f).heightIn(min = 48.dp).tap(CircleShape, onClick, enabled)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
         contentAlignment = Alignment.Center,
-    ) { ButtonBody(text, if (strong) Cv.type.strong else Cv.type.plain, icon, 20.dp, false, emptyList(), if (strong) c.on else c.sub) }
+    ) { ButtonBody(text, if (strong) Cv.type.strong else Cv.type.plain, icon, 20.dp, false, null, emptyList(), if (strong) c.on else c.sub) }
 }
+
+/** 위 막대의 아이콘이 화면을 옮겨도 그 자리에 남게 하는 것. 화면 틀(`PageBar`)이 막대 안에만 넣는다. */
+val LocalIconSeat = compositionLocalOf<(@Composable (ImageVector) -> Modifier)?> { null }
 
 /** 아이콘 버튼: 누르는 자리 48, 그림 22. 이름([label])은 읽어 주기와 웹의 도움말에 쓴다. */
 @Composable
@@ -140,10 +152,13 @@ fun IconBtn(
     enabled: Boolean = true, on: Boolean? = null,
 ) {
     Box(
-        modifier.size(48.dp).alpha(if (enabled) 1f else 0.38f).tap(CircleShape, onClick, enabled)
+        modifier.then(LocalIconSeat.current?.invoke(icon) ?: Modifier).size(48.dp).alpha(if (enabled) 1f else 0.38f).tap(CircleShape, onClick, enabled)
             .semantics { contentDescription = label; if (on != null) stateDescription = if (on) "켜짐" else "꺼짐" },
         contentAlignment = Alignment.Center,
-    ) { CvSwap(icon) { Icon(it, null, Modifier.size(size), tint = tint) } }
+    ) {
+        if (icon === Ic.Star || icon === Ic.StarOn) StarMark(icon === Ic.StarOn, size, Cv.colors.on)
+        else CvSwap(icon) { Icon(it, null, Modifier.size(size), tint = tint) }
+    }
 }
 
 /** 접은 화면의 관계도에만 있는 추가 버튼. */

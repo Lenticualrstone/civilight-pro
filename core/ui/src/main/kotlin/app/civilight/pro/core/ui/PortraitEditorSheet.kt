@@ -115,7 +115,8 @@ fun PortraitEditorSheet(
     was[0] = open
     val draft = rememberSaveable(round[0], saver = PortraitDraft.Saver) { PortraitDraft(current) }
     var icons by remember(round[0]) { mutableStateOf(startWithIcon == true) }
-    var custom by remember(round[0]) { mutableStateOf(false) }
+    // 직접 고르기를 연 때의 색. null이면 닫혀 있다.
+    var custom by remember(round[0]) { mutableStateOf<Long?>(null) }
     var crop by remember(round[0]) { mutableStateOf<CropState?>(null) }
     var reading by remember(round[0]) { mutableStateOf(false) }
     var error by remember(round[0]) { mutableStateOf<String?>(null) }
@@ -170,20 +171,18 @@ fun PortraitEditorSheet(
             c.tones.forEachIndexed { i, t -> ToneDot(t, at == i, ToneNames[i]) { draft.color = ToneKeys[i] } }
             // 정한 색이 넷 가운데 없으면 그 색이 이 자리에 보인다.
             val own = at < 0 && (draft.color != null || tone != null)
-            ToneDot(if (own) shown else c.plain, own, "직접 고르기", mark = true) { custom = true }
+            ToneDot(if (own) shown else c.plain, own, "직접 고르기", mark = true) { custom = customColor(draft.color) ?: (0xFF000000L or (shown.name.value shr 32).toLong()) }
         }
     }
 
-    if (custom) {
-        val first = customColor(draft.color) ?: (0xFF000000L or (shown.name.value shr 32).toLong())
-        val picker = rememberColorPickerState(first)
-        ColorPickerSheet(picker, { custom = false }, { draft.color = ColorValues.toHex(it); custom = false })
+    Lingering(custom) { first, up ->
+        ColorPickerSheet(rememberColorPickerState(first), { custom = null }, { draft.color = ColorValues.toHex(it); custom = null }, open = up)
     }
-    crop?.let { state ->
+    Lingering(crop) { state, up ->
         CropScreen(
             state, circle = !cover, title = "$name 자르기", onCancel = { crop = null },
             save = { img -> store.savePhoto(img, use.maxEdge)?.also { keepPhoto(store, it, img) } },
-            onDone = { draft.photo(it); crop = null }, face = { face },
+            onDone = { draft.photo(it); crop = null }, face = { face }, open = up,
         )
     }
 }

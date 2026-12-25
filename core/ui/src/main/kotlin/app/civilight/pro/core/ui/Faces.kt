@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,15 +55,19 @@ fun rememberTones(store: ProjectStore): Tones {
     val on = meta?.personColor != false
     return remember(pages, on, c) {
         val people = pages.filter { it.kind == Category.Character }.sortedBy { it.id }
-        Tones(people.withIndex().associate { (i, p) -> p.id to i }, pages.mapNotNull { p -> (p.shownAccent?.let { toneOf(it, c.dark) } ?: portraitTone(p.portrait?.color, c))?.let { p.id to it } }.toMap(), on, c)
+        Tones(people.withIndex().associate { (i, p) -> p.id to i }, pages.mapNotNull { p -> ownTone(p, c)?.let { p.id to it } }.toMap(), on, c)
     }
 }
 
+/** 페이지에 정한 대표색: 색상 블록이 먼저, 다음은 프로필에서 고른 색. */
+private fun ownTone(p: WikiPage, c: CvColors): CvTone? = p.shownAccent?.let { toneOf(it, c.dark) } ?: portraitTone(p.portrait?.color, c)
+
 /** 프로필 그림. 사진이나 아이콘이 있으면 그것, 없으면 null(이름 첫 글자). */
 @Composable
-fun portraitContent(portrait: Portrait?, store: ProjectStore?, tone: CvTone, size: Dp): (@Composable () -> Unit)? {
-    val image = rememberProjectImage(store, portrait?.image)
-    val icon = portrait?.icon
+fun portraitContent(portrait: Portrait?, store: ProjectStore?, tone: CvTone, size: Dp): (@Composable () -> Unit)? =
+    portraitContent(rememberProjectImage(store, portrait?.image, with(LocalDensity.current) { size.roundToPx() }), portrait?.icon, size)
+
+private fun portraitContent(image: ImageBitmap?, icon: String?, size: Dp): (@Composable () -> Unit)? {
     return when {
         image != null -> ({ Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) })
         icon != null -> ({
@@ -88,7 +94,25 @@ fun kindIcon(c: Category): ImageVector = if (c.builtin && c.id == Category.Term 
 fun PageMark(page: WikiPage, store: ProjectStore, tones: Tones, modifier: Modifier = Modifier, size: Dp = 36.dp) {
     val meta by store.meta.collectAsState()
     if (page.kind == Category.Character || page.portrait != null) PageFace(page, store, tones, modifier, size)
-    else Box(modifier.size(size), contentAlignment = Alignment.Center) { RowIcon(meta?.categories?.firstOrNull { it.id == page.kind }?.let(::kindIcon) ?: Ic.category(page.kind)) }
+    else KindMark(page, meta, modifier, size)
+}
+
+/**
+ * 저장소를 열지 않고 그리는 앞자리: 여러 프로젝트의 페이지가 섞이는 목록(검색 결과 · 최근 페이지)에서. 모습은 위와 같다.
+ * [meta] = 그 페이지의 프로젝트, [nth] = 인물의 만든 차례(`SearchHit.nth` · `RecentItem.nth`).
+ */
+@Composable
+fun PageMark(page: WikiPage, meta: ProjectMeta, nth: Int, modifier: Modifier = Modifier, size: Dp = 36.dp) {
+    if (page.kind != Category.Character && page.portrait == null) { KindMark(page, meta, modifier, size); return }
+    val c = Cv.colors
+    val tone = remember(page, nth, meta.personColor, c) { if (!meta.personColor) c.plain else ownTone(page, c) ?: if (nth >= 0) c.tone(nth) else c.plain }
+    val image = rememberProjectImage(meta.id, page.portrait?.image, with(LocalDensity.current) { size.roundToPx() })
+    Face(page.title, tone, modifier, size, photo = portraitContent(image, page.portrait?.icon, size))
+}
+
+@Composable
+private fun KindMark(page: WikiPage, meta: ProjectMeta?, modifier: Modifier, size: Dp) = Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    RowIcon(meta?.categories?.firstOrNull { it.id == page.kind }?.let(::kindIcon) ?: Ic.category(page.kind))
 }
 
 /** 대표색 넷이 파일에 적히는 열쇠와 이름. */
@@ -113,16 +137,12 @@ fun portraitTone(key: String?, c: CvColors): CvTone? = customColor(key)?.let { t
 /** 커버의 색을 정하지 않은 프로젝트의 색. id로 정해 두어 목록이 바뀌어도 그대로다. */
 internal fun autoCoverTone(projectId: String): Int = (projectId.hashCode() and 0x7fffffff) % ToneKeys.size
 
-/** 프로필을 바꾼 페이지. 대표색을 새로 골랐으면 색상 블록에서 정한 대표색은 물러난다. */
-fun WikiPage.withPortrait(p: Portrait?): WikiPage = copy(portrait = p, accent = if (p?.color != portrait?.color) null else accent)
-
 /** 프로젝트의 네모 표지. 색은 커버의 대표색, 없으면 [autoCoverTone]. */
 @Composable
 fun ProjectFace(meta: ProjectMeta, modifier: Modifier = Modifier, size: Dp = 36.dp) {
-    val app = LocalAppContainer.current
     val c = Cv.colors
     val color = remember(meta.id, meta.cover?.color, c) { portraitTone(meta.cover?.color, c) ?: c.tone(autoCoverTone(meta.id)) }
-    // 표지 사진이 있을 때만 저장소를 연다(목록에서 모든 프로젝트를 열지 않게).
-    val store = if (meta.cover?.image != null) rememberProjectStore(meta.id) else null
-    ProjectMark(meta.title, color, modifier, size, photo = portraitContent(meta.cover, store, color, size))
+    // 저장소는 열지 않는다 — 목록에 표지가 있다고 모든 프로젝트를 통째로 읽지 않게.
+    val image = rememberProjectImage(meta.id, meta.cover?.image, with(LocalDensity.current) { size.roundToPx() })
+    ProjectMark(meta.title, color, modifier, size, photo = portraitContent(image, meta.cover?.icon, size))
 }

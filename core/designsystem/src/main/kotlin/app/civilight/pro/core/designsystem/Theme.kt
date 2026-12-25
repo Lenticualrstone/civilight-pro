@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
@@ -83,28 +84,6 @@ data class CvColors(
     /** 색이 없는 인물 · 인물이 아닌 것. */
     val plain: CvTone get() = CvTone(fill, sub)
     fun tone(index: Int): CvTone = if (index < 0) plain else tones[index % tones.size]
-
-    // ── 옛 것(옮기는 동안만) ──
-    val onAccent get() = inv
-    val accentContainer get() = sel
-    val linkContainer get() = fill
-    val subtle get() = sub
-    val subtleContainer get() = fill
-    val meta get() = sub
-    val glow get() = accent
-    val mark get() = gold
-    val onMark get() = inv
-    val markLine get() = line
-    val markContainer get() = fill
-    val band get() = fill
-    val onBand get() = on
-    val onBandVariant get() = sub
-    val accentOnBand get() = accent
-    val linkOnBand get() = link
-    val markOnBand get() = gold
-    val subtleOnBand get() = sub
-    val bandSelection get() = pick
-    val hairline get() = line
 }
 
 private fun argb(v: Long) = Color(v.toInt())
@@ -164,6 +143,8 @@ class CvType(ui: FontFamily, script: FontFamily) {
         fontFamily = ui,
         // 어절 단위로 줄을 바꾸고, 줄 높이의 가운데에 글을 놓는다.
         lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase),
+        // 어절 단위 줄바꿈은 글의 언어를 알아야 켜진다 — 기기 언어가 한국어가 아니어도 같게.
+        localeList = LocaleList("ko-KR"),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 
@@ -213,7 +194,8 @@ data class CvFrame(val width: Dp, val height: Dp) {
     val compact: Boolean get() = width < 600.dp
     /** 접은 화면을 가로로: 입력 막대를 한 줄로. */
     val short: Boolean get() = height < 480.dp
-    val gutter: Dp get() = if (wide) 48.dp else if (medium) 36.dp else 24.dp
+    /** 낮은 창(접은 화면을 가로로)은 폭이 넓어도 접은 화면과 같은 24. */
+    val gutter: Dp get() = if (wide) 48.dp else if (medium && !short) 36.dp else 24.dp
 }
 
 val LocalCvColors = staticCompositionLocalOf<CvColors> { error("CivilightTheme 밖") }
@@ -232,13 +214,6 @@ object Cv {
     val reducedMotion: Boolean @Composable get() = LocalReducedMotion.current
     /** 한 줄이 길어지지 않게: 본문의 가장 넓은 폭. */
     val readable = 680.dp
-
-    // ── 옛 것(옮기는 동안만) ──
-    val surfaces = CvSurfaces()
-    val shapes = CvShapes()
-
-    @Composable
-    fun surfaceColors(part: String): Pair<Color, Color> = colors.bg to colors.on
 }
 
 private fun CvColors.scheme(): ColorScheme {
