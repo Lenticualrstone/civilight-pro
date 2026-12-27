@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,21 +18,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.DamagedProject
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvEmpty
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalConfirm
@@ -43,7 +39,6 @@ import app.civilight.pro.core.designsystem.RowAction
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.iconSize
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.ui.AuthResult
@@ -66,14 +61,10 @@ internal fun HiddenShelf() {
     val title = LocalAppCopy.current.hiddenProject
     val open = LocalHiddenSession.current.unlocked
     val wide = Cv.frame.wide
-    // 열릴 때만 옅은 데서 떠오른다. 잠길 때는 그 자리에서 사라진다 — 앱으로 돌아온 첫 순간에 이름이 비치지 않게.
-    val shown = remember { Animatable(if (open) 1f else 0f) }
-    val appear = CvMotion.appear<Float>().orSnap()
-    LaunchedEffect(open) { if (open) shown.animateTo(1f, appear) else shown.snapTo(0f) }
 
     Column(Modifier.fillMaxSize()) {
         PageBar(if (wide) "" else title, root = wide)
-        if (open) Box(Modifier.weight(1f).graphicsLayer { alpha = shown.value }) { HiddenList(title.takeIf { wide }) }
+        if (open) Box(Modifier.weight(1f)) { HiddenList(title.takeIf { wide }) }
         else Locked(title.takeIf { wide }, Modifier.weight(1f))
     }
 }
@@ -147,11 +138,11 @@ private fun HiddenList(title: String?) {
         CvEmpty("숨긴 ${copy.project} 없음", "${copy.project} 메뉴의 「숨기기」로 홈 · 목록 · 검색에서 숨김")
     }
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = pagePadding(top = 12.dp, horizontal = 0.dp)) {
-        if (title != null) item("title", "title") { Moving { BigTitle(title) } }
-        item("note", "note") { Moving { Text("5분 뒤 다시 잠김", Modifier.padding(bottom = 12.dp), style = Cv.type.plain, color = Cv.colors.sub) } }
+        if (title != null) item("title", "title") { Paged { BigTitle(title) } }
+        item("note", "note") { Paged { Text("5분 뒤 다시 잠김", Modifier.padding(bottom = 12.dp), style = Cv.type.plain, color = Cv.colors.sub) } }
         itemsIndexed(list, { _, m -> m.id }, { _, _ -> true }) { i, m ->
             val bad = damaged.firstOrNull { it.id == m.id }
-            Moving {
+            Paged {
                 CvRow(
                     m.title, onClick = { if (bad != null) broken = bad else shell.openProject(m.id) }, lead = { if (bad != null) BrokenMark() else ProjectFace(m) },
                     desc = if (bad != null) "열 수 없음" else countsLine(counts[m.id], copy), line = i > 0,
@@ -160,9 +151,9 @@ private fun HiddenList(title: String?) {
             }
         }
         // 숨긴 채 지운 것은 휴지통에 이름을 드러내지 않고 여기에만 있다. 되살리면 숨긴 채로 돌아온다.
-        if (gone.isNotEmpty()) item("trash", "part") { Moving { Section("휴지통", Modifier.padding(top = if (list.isEmpty()) 0.dp else 24.dp), line = false) } }
+        if (gone.isNotEmpty()) item("trash", "part") { Paged { Section("휴지통", Modifier.padding(top = if (list.isEmpty()) 0.dp else 24.dp), line = false) } }
         itemsIndexed(gone, { _, e -> "trash-${e.id}" }, { _, _ -> true }) { i, e ->
-            Moving {
+            Paged {
                 CvRow(
                     e.listName(), onClick = { if (web) notice.show(WEB_LOCKED) else door.trasher.purge(e) }, lead = { RowIcon(Ic.Book) }, desc = trashLine(e, copy.manuscript, now, false),
                     line = i > 0, clickLabel = "영구 삭제", end = { RowAction("복원", { door.trasher.restore(e) }, enabled = !web, description = "${e.listName(24)} 복원") },

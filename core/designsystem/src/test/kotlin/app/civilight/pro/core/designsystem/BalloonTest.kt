@@ -7,7 +7,7 @@ import org.junit.Test
 class BalloonTest {
     // 화면 400 × 800, 끝에서 12. 누른 것은 폭 8, 줄 높이 28.
     private fun place(x: Float, y: Float, need: Float, bottom: Float = 788f) =
-        Rect(x, y, x + 8f, y + 28f).let { balloonPlace(it, it, need, 320f, 12f, 388f, 12f, bottom, 8f) }
+        Rect(x, y, x + 8f, y + 28f).let { balloonPlace(it, need, 320f, 12f, 388f, 12f, bottom, 8f) }
 
     @Test fun `가운데에 맞추되 끝에서 12 안쪽`() {
         assertEquals(44f, place(200f, 100f, 56f).left, 0f)

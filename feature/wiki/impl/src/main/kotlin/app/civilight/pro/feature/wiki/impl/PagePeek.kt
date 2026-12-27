@@ -50,7 +50,6 @@ import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageFace
-import app.civilight.pro.core.ui.PeekLanding
 import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.affiliationAllowed
@@ -129,9 +128,9 @@ private fun PeekHead(page: WikiPage, kind: String, store: ProjectStore, tones: T
         Modifier.weight(1f).bleed(12.dp).fillMaxWidth().tap(RowShape, onFull, label = "전체 페이지 보기").padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (page.kind == Category.Character || page.portrait != null) PeekLanding("face-${page.id}") { PageFace(page, store, tones, size = 48.dp) }
+        if (page.kind == Category.Character || page.portrait != null) PageFace(page, store, tones, size = 48.dp)
         Column(Modifier.weight(1f)) {
-            PeekLanding("name-${page.id}") { Text(page.title, Modifier.semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(page.title, Modifier.semantics { heading() }, style = Cv.type.heading, color = Cv.colors.on, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(kind, page.time?.displayText()).filter { it.isNotEmpty() }.joinToString(" · "), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -44,7 +44,7 @@ import app.civilight.pro.core.designsystem.CvPortal
 import app.civilight.pro.core.designsystem.TopBar
 import kotlinx.coroutines.delay
 
-/** [now]가 비어도 물러나는 움직임이 끝날 때까지 마지막 것을 그려 둔다. 속에는 지금 열려 있는지를 함께 준다. */
+/** [now]가 비어도 옅어져 사라질 때까지 마지막 것을 그려 둔다. 속에는 지금 열려 있는지를 함께 준다. */
 @Composable
 fun <T : Any> Lingering(now: T?, content: @Composable (T, open: Boolean) -> Unit) {
     var last by remember { mutableStateOf(now) }
@@ -55,7 +55,6 @@ fun <T : Any> Lingering(now: T?, content: @Composable (T, open: Boolean) -> Unit
 
 /**
  * 사진만 보는 전체 화면(자르기 · 사진에서 색 고르기): 위 막대, 무대, 아래 버튼. 부른 시트 위를 덮는다.
- * [veil] = 화면을 옅게 만드는 정도(1이면 보이지 않음) — 자른 그림이 얼굴 자리로 날아가는 동안 쓴다. [over]는 그때도 남는 그림.
  */
 @Composable
 internal fun PhotoLayer(
@@ -66,14 +65,12 @@ internal fun PhotoLayer(
     footer: @Composable RowScope.() -> Unit,
     info: (@Composable () -> Unit)? = null,
     error: String? = null,
-    veil: () -> Float = { 0f },
-    over: (@Composable () -> Unit)? = null,
     stage: @Composable BoxScope.() -> Unit,
 ) = CvPortal(open) { p ->
     val c = Cv.colors
     CvBack(open, onCancel)
     Box(Modifier.fillMaxSize().semantics { paneTitle = title; isTraversalGroup = true }) {
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = (p.progress * (1f - veil())).coerceIn(0f, 1f) }.background(c.bg).pointerInput(Unit) { detectTapGestures {} }) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = p.progress.coerceIn(0f, 1f) }.background(c.bg).pointerInput(Unit) { detectTapGestures {} }) {
             TopBar(
                 title, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
                 crumbs = listOf(Crumb(title)), onBack = onCancel, line = false,
@@ -88,6 +85,5 @@ internal fun PhotoLayer(
                 Row(Modifier.widthIn(max = 540.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = footer)
             }
         }
-        over?.invoke()
     }
 }

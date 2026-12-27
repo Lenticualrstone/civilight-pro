@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,15 +32,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.DamagedProject
 import app.civilight.pro.core.data.ProjectSummary
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvEmpty
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
@@ -56,10 +51,8 @@ import app.civilight.pro.core.designsystem.SecondaryButton
 import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.iconSize
 import app.civilight.pro.core.designsystem.lineAbove
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
@@ -69,8 +62,6 @@ import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ProjectFace
 import app.civilight.pro.core.ui.dayLabel
-import app.civilight.pro.core.ui.risesFrom
-import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.home.api.TrashKey
@@ -101,18 +92,16 @@ internal fun ProjectList() {
     }) { it.id }
     val kept = rememberStill(shelf.archived) { it.id }
     val list = rememberLazyListState()
-    ScrollLight(list)
-    // 새 줄은 맨 위에 앉는다. 아래를 보고 있었으면 그리로 간다. 도중에 줄이 빛나며 잊혀도([Arrived]) 끝까지 간다.
+    // 새 줄은 맨 위에 앉는다. 아래를 보고 있었으면 그리로 간다. 줄을 짚어 잊혀도([Arrived]) 끝까지 간다.
     val scope = rememberCoroutineScope()
-    val calm = Cv.reducedMotion
-    LaunchedEffect(Arrived.id, lines) { if (lines.any { it.id == Arrived.id }) scope.launch { if (calm) list.scrollToItem(0) else list.animateScrollToItem(0) } }
+    LaunchedEffect(Arrived.id, lines) { if (lines.any { it.id == Arrived.id }) scope.launch { list.scrollToItem(0) } }
 
     Column(Modifier.fillMaxSize()) {
         ListBar(copy.library, start)
         if (!loaded) return@Column
         if (shelf.empty) Column(Modifier.weight(1f).page().padding(top = 8.dp, bottom = LocalPaperBottom.current)) {
             CvEmpty("${copy.project} 없음", "이름만 정하면 바로 쓰기") {
-                PrimaryButton("새 ${copy.project}", start.newProject, Modifier.fillMaxWidth().risesFrom(start.rise, "새 ${copy.project}"), Ic.Plus)
+                PrimaryButton("새 ${copy.project}", start.newProject, Modifier.fillMaxWidth(), Ic.Plus)
                 SecondaryButton("가져오기", start.import, Modifier.fillMaxWidth(), Ic.Download)
             }
         }
@@ -121,26 +110,24 @@ internal fun ProjectList() {
                 Text(copy.library, Modifier.page().padding(top = 12.dp, bottom = 12.dp).semantics { heading() }, style = Cv.type.title, color = Cv.colors.on)
             }
             itemsIndexed(lines, { _, x -> x.id }, { _, x -> x is Line.Open }) { i, x ->
-                Moving { when (x) {
+                Paged { when (x) {
                     is Line.Open -> ProjectLine(x.meta, counts[x.id], door, i > 0)
                     is Line.Broken -> BrokenLine(x.project, door, i > 0) { broken = x.project }
                 } }
             }
-            item("new", "new") { Moving { Box(Modifier.padding(top = 8.dp)) { QuietButton("새 ${copy.project}", start.newProject, icon = Ic.Plus, edge = EdgeAlign.Start) } } }
+            item("new", "new") { Paged { Box(Modifier.padding(top = 8.dp)) { QuietButton("새 ${copy.project}", start.newProject, icon = Ic.Plus, edge = EdgeAlign.Start) } } }
             if (kept.isNotEmpty()) {
-                item("kept", "kept") { Moving { FoldHead(copy.archived, kept.size, !folded, Modifier.padding(top = 16.dp)) { folded = !folded } } }
-                if (!folded) itemsIndexed(kept, { _, m -> m.id }, { _, _ -> true }) { i, m -> Moving { ProjectLine(m, counts[m.id], door, i > 0) } }
+                item("kept", "kept") { Paged { FoldHead(copy.archived, kept.size, !folded, Modifier.padding(top = 16.dp)) { folded = !folded } } }
+                if (!folded) itemsIndexed(kept, { _, m -> m.id }, { _, _ -> true }) { i, m -> Paged { ProjectLine(m, counts[m.id], door, i > 0) } }
             }
         }
     }
     BrokenSheet(broken, door) { broken = null }
 }
 
-/** 한 단 안의 줄. 빠지고 들어오는 것만 옅어지고 나머지는 자리를 옮긴다. */
+/** 한 단 안의 줄. */
 @Composable
-internal fun LazyItemScope.Moving(content: @Composable () -> Unit) = Box(
-    Modifier.animateItem(CvMotion.appear<Float>().orSnap(), CvMotion.normal<IntOffset>().orSnap(), CvMotion.vanish<Float>().orSnap()).page(),
-) { content() }
+internal fun Paged(content: @Composable () -> Unit) = Box(Modifier.page()) { content() }
 
 @Composable
 private fun ListBar(title: String, start: HomeStart) {
@@ -167,10 +154,9 @@ private fun ProjectLine(m: ProjectMeta, counts: ProjectSummary?, door: ProjectDo
     val c = Cv.colors
     val shell = LocalShell.current
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.arriving(m.id, RowShape, DpSize(12.dp, 0.dp))) {
+    Box(Modifier.arriving(m.id, 16.dp, 12.dp)) {
         CvRow(
             m.title, onClick = { shell.openProject(m.id) }, lead = { ProjectFace(m) }, desc = countsLine(counts, LocalAppCopy.current), line = line, onLongClick = { menu = true }, longLabel = "메뉴",
-            titleModifier = Modifier.sharedText("name-${m.id}", Cv.type.item, Cv.type.title),
             end = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(dayLabel(lastUsed(m)), style = Cv.type.caption, color = c.sub, maxLines = 1)
@@ -207,7 +193,6 @@ private fun BrokenLine(p: DamagedProject, door: ProjectDoor, line: Boolean, onOp
 @Composable
 private fun FoldHead(title: String, count: Int, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Cv.colors
-    val turn by animateFloatAsState(if (open) 90f else 0f, CvMotion.quick<Float>().orSnap(), label = "펼침")
     Box(modifier.fillMaxWidth().lineAbove(c.edge).padding(top = 8.dp)) {
         Row(
             Modifier.bleed(12.dp).fillMaxWidth().tap(RowShape, onClick, label = if (open) "접기" else "펼치기").semantics { heading(); stateDescription = if (open) "펼쳐짐" else "접힘" }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
@@ -215,7 +200,7 @@ private fun FoldHead(title: String, count: Int, open: Boolean, modifier: Modifie
         ) {
             Text(title, Modifier.weight(1f), style = Cv.type.section, color = c.on)
             Text("$count", style = Cv.type.caption, color = c.sub)
-            Icon(Ic.Right, null, Modifier.size(18.dp).rotate(turn), tint = c.sub)
+            Icon(Ic.Right, null, Modifier.size(18.dp).rotate(if (open) 90f else 0f), tint = c.sub)
         }
     }
 }

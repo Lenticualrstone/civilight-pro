@@ -31,8 +31,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -40,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvField
 import app.civilight.pro.core.designsystem.CvModes
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
 import app.civilight.pro.core.designsystem.PrimaryButton
@@ -65,8 +62,6 @@ internal class ComposerActs(
     val speak: (String) -> Unit,
     val voices: () -> Unit,
     val link: () -> Unit,
-    /** 입력란이 놓인 자리(보낸 글이 여기서 떠난다). */
-    val place: (LayoutCoordinates) -> Unit,
 )
 
 /**
@@ -92,29 +87,26 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
             }
         },
         content = {
-            CvSwap(editing, align = Alignment.CenterStart) { e ->
-                if (e) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Ic.Pen, null, Modifier.size(18.dp), tint = Cv.colors.sub)
-                    Text("편집 중", style = Cv.type.strong, color = Cv.colors.on, maxLines = 1)
-                    QuietButton("취소", acts.cancel, description = "편집 취소")
-                } else Box(Modifier.bleed(10.dp, 0.dp).horizontalScroll(rememberScrollState())) {
-                    Box(Modifier.padding(start = 10.dp)) { CvModes(Modes.map { it.label() }, Modes.indexOf(pen.mode), { pen.turn(Modes[it]) }) }
-                }
+            if (editing) Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Ic.Pen, null, Modifier.size(18.dp), tint = Cv.colors.sub)
+                Text("편집 중", style = Cv.type.strong, color = Cv.colors.on, maxLines = 1)
+                QuietButton("취소", acts.cancel, description = "편집 취소")
+            } else Box(Modifier.bleed(10.dp, 0.dp).horizontalScroll(rememberScrollState())) {
+                Box(Modifier.padding(start = 10.dp)) { CvModes(Modes.map { it.label() }, Modes.indexOf(pen.mode), { pen.turn(Modes[it]) }) }
             }
-            CvSwap(pen.mode, align = if (short) Alignment.CenterStart else Alignment.CenterEnd) { m ->
-                when (m) {
-                    BlockType.Dialogue -> Faces(row, pen.speaker, slide, cast, acts, end = if (short) 0.dp else 6.dp)
-                    BlockType.Direction -> Box(Modifier.bleed(0.dp, if (short) 0.dp else 13.dp)) { IconBtn(Ic.Clip, "페이지 링크 추가", acts.link, tint = Cv.colors.sub) }
-                    BlockType.Scene -> Spacer(Modifier.height(48.dp))
-                }
+            when (pen.mode) {
+                BlockType.Dialogue -> Faces(row, pen.speaker, slide, cast, acts, end = if (short) 0.dp else 6.dp)
+                BlockType.Direction -> Box(Modifier.bleed(0.dp, if (short) 0.dp else 13.dp)) { IconBtn(Ic.Clip, "페이지 링크 추가", acts.link, tint = Cv.colors.sub) }
+                BlockType.Scene -> Spacer(Modifier.height(48.dp))
             }
             val name = if (pen.mode == BlockType.Dialogue) pen.speaker?.let { "${cast.name(it)}의 대사" } ?: "대사" else pen.mode.label()
-            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus).onPlaced(acts.place), maxLines = if (short) 2 else 5, transform = look)
+            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus), maxLines = if (short) 2 else 5, transform = look)
             RoundAction(if (editing) Ic.Check else Ic.Send, if (editing) "편집 완료" else "보내기", acts.send, enabled = pen.input.text.isNotBlank())
         },
     ) { (head, side, field, send), c ->
         val gap = 8.dp.roundToPx()
-        val free = c.copy(minWidth = 0, minHeight = 0)
+        // 높이는 묶지 않는다: 키보드가 오르내리는 동안 매 장면 바뀌어, 얼굴 줄을 다시 짜게 한다.
+        val free = Constraints(maxWidth = c.maxWidth)
         val s = send.measure(free)
         // 글자가 커서 한 줄짜리 입력란이 버튼보다 높으면, 버튼은 마지막 줄의 가운데에.
         val drop = ((lineHeight.roundToPx() + 20.dp.roundToPx() - s.height) / 2).coerceAtLeast(0)

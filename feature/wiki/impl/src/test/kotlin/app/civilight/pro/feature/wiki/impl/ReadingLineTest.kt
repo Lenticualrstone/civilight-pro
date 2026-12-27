@@ -19,4 +19,16 @@ class ReadingLineTest {
         assertEquals("a", readingLine(seen, keys, null, 0f)?.key)
         assertNull(readingLine(seen.take(1), keys, null, 0f))
     }
+
+    @Test fun `키보드에 가려지는 만큼만 넘긴다`() {
+        assertEquals(0, coveredBy(100f, 130f, 1000, 900, 40f))
+        assertEquals(70, coveredBy(900f, 930f, 1000, 900, 40f))
+        assertEquals(0, coveredBy(830f, 860f, 1000, 900, 40f))
+    }
+
+    @Test fun `보이지 않던 커서는 따라가지 않고 위로 밀려 나가지도 않는다`() {
+        assertEquals(0, coveredBy(-10f, 20f, 1000, 500, 40f))
+        assertEquals(0, coveredBy(990f, 1020f, 1000, 500, 40f))
+        assertEquals(50, coveredBy(50f, 400f, 1000, 100, 40f))
+    }
 }

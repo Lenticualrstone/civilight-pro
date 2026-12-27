@@ -2,7 +2,6 @@ package app.civilight.pro.core.brand
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -11,8 +10,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import app.civilight.pro.core.designsystem.Cv
 
 /**
@@ -73,10 +70,7 @@ internal fun DrawScope.drawBook(dark: Boolean, ink: Color = bookInk(dark), pose:
 @Composable
 fun BookMark(modifier: Modifier = Modifier) {
     val dark = Cv.colors.dark
-    DisposableEffect(Unit) { onDispose { BookSeat.place = null } }
-    Canvas(modifier.onGloballyPositioned { BookSeat.place = it.boundsInRoot() }) {
-        // 시작 장면의 책이 와서 앉기 전에는 비워 둔다.
-        if (BookSeat.at < SEATED) return@Canvas
+    Canvas(modifier) {
         val unit = size.minDimension / 72f
         withTransform({
             translate((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)

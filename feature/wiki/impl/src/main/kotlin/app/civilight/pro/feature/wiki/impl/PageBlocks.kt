@@ -1,8 +1,5 @@
 package app.civilight.pro.feature.wiki.impl
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +30,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -43,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvType
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.Reorder
@@ -163,7 +157,7 @@ internal fun LazyItemScope.BlockItem(
 ) {
     val c = Cv.colors
     val held = r.moving(b.id)
-    val face by animateColorAsState(if (held) c.menu else if (picked) c.fill else c.fill.copy(alpha = 0f), tween(if (picked || held) CvMotion.IN else CvMotion.OUT), label = "고른 블록")
+    val face = if (held) c.menu else if (picked) c.fill else null
     val writing = env.ed.block == b.id
     val shape = remember(gap) { LiftShape(gap - FillY) }
     val section = b.shownType == PageBlock.Section
@@ -176,7 +170,7 @@ internal fun LazyItemScope.BlockItem(
             Modifier.fillMaxWidth()
                 .landingLight(if (r.landed == b.id) r.landings else null, RoundedCornerShape(16.dp), pad = DpSize(FillX, FillY))
                 .drawBehind {
-                    if (face.alpha == 0f) return@drawBehind
+                    if (face == null) return@drawBehind
                     val x = FillX.toPx(); val y = FillY.toPx()
                     drawRoundRect(face, Offset(-x, -y), Size(size.width + x * 2, size.height + y * 2), CornerRadius(16.dp.toPx()))
                 }
@@ -196,7 +190,7 @@ internal fun LazyItemScope.BlockItem(
     }
 }
 
-/** 글 블록 다섯(텍스트 · 제목 1 · 제목 2 · 인용 · 콜아웃). 종류를 바꿔도 같은 칸이 남아 커서와 키보드가 이어지고 글자 크기만 따라간다. */
+/** 글 블록 다섯(텍스트 · 제목 1 · 제목 2 · 인용 · 콜아웃). 종류를 바꿔도 같은 칸이 남아 커서와 키보드가 이어진다. */
 @Composable
 private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, hint: String?, first: Boolean) {
     val c = Cv.colors
@@ -206,7 +200,7 @@ private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, 
     val title = env.note && first
     val quote = kind == PageBlock.Quote
     val callout = kind == PageBlock.Callout
-    val style = easedStyle(if (title) type.title else textStyle(kind, type))
+    val style = if (title) type.title else textStyle(kind, type)
     val writing = env.ed.block == b.id
     val rewound = env.draft.rewound
     val acts = if (edit) env.textActs(b.id) else null
@@ -246,18 +240,6 @@ internal fun textStyle(kind: String, type: CvType): TextStyle = when (kind) {
     PageBlock.Subsection -> type.body.copy(fontWeight = FontWeight.Bold)
     PageBlock.Callout -> type.direction
     else -> type.body
-}
-
-/** 종류를 바꾸면 글은 그대로 두고 크기만 이어서 바꾼다. */
-@Composable
-private fun easedStyle(target: TextStyle): TextStyle {
-    // 도중에 또 바꾸면 보이던 크기에서 이어 간다.
-    val shown = remember { arrayOf(target) }
-    val from = remember(target) { shown[0] }
-    val t = remember(target) { Animatable(if (from == target) 1f else 0f) }
-    if (Cv.reducedMotion) return target.also { shown[0] = it }
-    LaunchedEffect(t) { t.animateTo(1f, CvMotion.quick(0.001f)) }
-    return (if (t.value >= 1f) target else lerp(from, target, t.value)).also { shown[0] = it }
 }
 
 private fun typeHint(kind: String): String = when (kind) {

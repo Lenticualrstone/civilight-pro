@@ -1,8 +1,7 @@
 package app.civilight.pro.feature.scenario.impl
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,12 +17,8 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -35,7 +30,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -55,12 +49,9 @@ import app.civilight.pro.core.designsystem.Reorder
 import app.civilight.pro.core.designsystem.RowShape
 import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.page
-import app.civilight.pro.core.designsystem.rememberCvPresence
 import app.civilight.pro.core.designsystem.reorderHandle
 import app.civilight.pro.core.designsystem.reorderItem
 import app.civilight.pro.core.designsystem.tap
-import app.civilight.pro.core.effects.light.ScrollTrail
-import app.civilight.pro.core.effects.light.trails
 import app.civilight.pro.core.model.BlockType
 
 /** 고른 면이 블록 밖으로 나가는 폭. 자리는 차지하지 않는다. */
@@ -86,17 +77,12 @@ internal fun LazyItemScope.BlockItem(
     line: Line,
     speaker: Speaker,
     links: Links,
-    trail: ScrollTrail,
     r: Reorder,
     acts: BlockActs,
     selected: Boolean,
+    /** 찾아온 블록: 옅은 면이 잠깐 놓였다가 한 번 옅어진다. */
+    flash: Boolean,
     light: Int,
-    rise: Boolean,
-    onRisen: () -> Unit,
-    flights: Flights,
-    fold: Folds.Fold?,
-    /** 접히는 줄이 있다: 이웃은 스프링 없이 그 높이를 따라간다. */
-    still: Boolean,
     /** 사이드바로 나르는 중인 블록의 줄은 옅다([Carry.veil]). */
     carry: Carry?,
     /** 블록에 붙는 것: 추가할 자리 표시, 메뉴. */
@@ -107,27 +93,22 @@ internal fun LazyItemScope.BlockItem(
     val b = line.block
     val gutter = Cv.gutter
     val held = r.moving(b.id) && !r.away
-    val motion = rememberBodyMotion()
-    DisposableEffect(flights, b.id, motion) { if (fold?.leaving != true) flights.sit(b.id, motion); onDispose { flights.leave(b.id, motion) } }
     val finger = remember { booleanArrayOf(false) }
-    val face by animateColorAsState(if (held) c.menu else if (selected) c.fill else c.fill.copy(alpha = 0f), tween(if (selected || held) CvMotion.IN else CvMotion.OUT), label = "고른 블록")
-    val up = remember(b.id) { Animatable(if (rise && !r.list.isScrollInProgress) 1f else 0f) }
-    val calm = Cv.reducedMotion
-    if (rise) LaunchedEffect(b.id) { up.animateTo(0f, if (calm) tween(CvMotion.IN) else CvMotion.normal(0.001f)); onRisen() }
+    val lit by animateFloatAsState(if (flash) 1f else 0f, if (flash) snap() else CvMotion.vanish(), label = "찾아온 블록")
     val over = (line.gap.dp - TapY * 2).coerceAtLeast(0.dp)
-    // 사본이 떠 있으면 줄의 그림자는 그 사본이 갖는다.
-    val copied = carry?.load?.id == b.id
+    // 카드가 떠 있으면 줄의 그림자는 그 카드가 갖는다.
+    val copied = carry?.load?.block?.id == b.id
     val shape = remember(over, gutter, copied) { if (copied) NoShape else LiftShape(over + TapY - FillY, gutter) }
     Box(
-        Modifier.zIndex(if (held || marked) 1f else if (selected) -1f else 0f).then(reorderItem(r, b.id, shape, still)).folding(fold)
-            .page().trails(trail).padding(top = over)
+        Modifier.zIndex(if (held || marked) 1f else if (selected || flash) -1f else 0f).then(reorderItem(r, b.id, shape))
+            .page().padding(top = over)
             // 옅은 동안에도 테두리 빛이 줄의 끝에서 잘리지 않게 한 장으로 굽지 않는다.
-            .graphicsLayer { if (!calm) translationY = up.value * 28.dp.toPx(); alpha = (1f - up.value) * (carry?.veil(b.id) ?: 1f); compositingStrategy = CompositingStrategy.ModulateAlpha },
+            .graphicsLayer { alpha = carry?.veil(b.id) ?: 1f; compositingStrategy = CompositingStrategy.ModulateAlpha },
     ) {
         Box(
             Modifier.fillMaxWidth().bleed(FillX)
                 .drawBehind {
-                    if (face.alpha == 0f) return@drawBehind
+                    val face = if (held) c.menu else if (selected) c.fill else if (lit > 0f) c.fill.copy(alpha = c.fill.alpha * lit) else return@drawBehind
                     val y = (FillY - TapY).toPx()
                     drawRoundRect(face, Offset(0f, -y), Size(size.width, size.height + y * 2), CornerRadius(16.dp.toPx()))
                 }
@@ -138,36 +119,26 @@ internal fun LazyItemScope.BlockItem(
                 )
                 .padding(horizontal = FillX, vertical = TapY),
         ) {
-            BlockBody(
-                line, speaker, links, Modifier.fillMaxWidth(), motion, light, coming = flights.send?.id == b.id, oldFace = flights.face?.id == b.id,
-                onFace = if (acts.edit) ({ acts.face(b.id) }) else null,
-            )
+            BlockBody(line, speaker, links, Modifier.fillMaxWidth(), light, onFace = if (acts.edit) ({ acts.face(b.id) }) else null)
         }
         extra()
     }
 }
 
-/** 추가할 자리 · 옮길 자리의 표시. 두 블록 사이의 틈에 얹혀 이웃을 밀지 않는다. 글에서 양옆으로 선이 자라고, 닫을 때는 거꾸로. [shift] = 블록의 끝에서 틈의 가운데까지. */
+/** 추가할 자리 · 옮길 자리의 표시. 두 블록 사이의 틈에 얹혀 이웃을 밀지 않는다. [shift] = 블록의 끝에서 틈의 가운데까지. */
 @Composable
 internal fun BoxScope.Slot(on: Boolean, text: String, top: Boolean, shift: Dp, onClick: (() -> Unit)? = null) {
-    var used by remember { mutableStateOf(false) }
-    if (on) used = true
-    if (!used) return
-    val p = rememberCvPresence(on, CvMotion.normal(0.001f), CvMotion.quick(0.001f))
-    if (!p.present) return
+    if (!on) return
     val c = Cv.colors
-    val calm = Cv.reducedMotion
-    fun Modifier.grow(from: Float) = graphicsLayer { scaleX = if (calm) 1f else p.progress.coerceAtLeast(0f); transformOrigin = TransformOrigin(from, 0.5f) }
     Row(
         Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth()
             .layout { m, cons -> val p = m.measure(cons); layout(p.width, 0) { p.place(0, -p.height / 2 + (if (top) -shift else shift).roundToPx()) } }
-            .graphicsLayer { alpha = (p.progress * 2f).coerceIn(0f, 1f); compositingStrategy = CompositingStrategy.ModulateAlpha }
-            .then(if (onClick == null || !on) Modifier else Modifier.tap(CircleShape, onClick, label = "추가할 자리 취소")),
+            .then(if (onClick == null) Modifier else Modifier.tap(CircleShape, onClick, label = "추가할 자리 취소")),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.weight(1f).grow(1f).height(2.dp).background(c.accent, CircleShape))
+        Box(Modifier.weight(1f).height(2.dp).background(c.accent, CircleShape))
         Text(text, Modifier.background(c.bg, CircleShape), style = Cv.type.caption.copy(fontWeight = FontWeight.SemiBold), color = c.accent, maxLines = 1)
-        Box(Modifier.weight(1f).grow(0f).height(2.dp).background(c.accent, CircleShape))
+        Box(Modifier.weight(1f).height(2.dp).background(c.accent, CircleShape))
     }
 }
 

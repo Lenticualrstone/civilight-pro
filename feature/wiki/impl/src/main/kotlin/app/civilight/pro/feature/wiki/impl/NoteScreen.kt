@@ -129,7 +129,7 @@ internal fun NoteDetailScreen(key: NoteKey) {
         hint = { b -> "내용 입력".takeIf { p.blocks.size == 2 && p.blocks[1].id == b.id && b.isBare } },
         tail = { gap ->
             footnotes(desk, p, numbers, ctx, gap, !readOnly)
-            if (!store.isBlankNote(p.id)) item("~보내기") { SecondaryButton("${copy.project.ro()} 보내기", send, Modifier.animateItem().padding(top = 16.dp), icon = Ic.Right) }
+            if (!store.isBlankNote(p.id)) item("~보내기") { SecondaryButton("${copy.project.ro()} 보내기", send, Modifier.padding(top = 16.dp), icon = Ic.Right) }
         },
         tailKeys = if (p.footnotes.isEmpty()) emptyList() else listOf("~각주") + notesInOrder(p, numbers).map { "각주:${it.id}" },
     )

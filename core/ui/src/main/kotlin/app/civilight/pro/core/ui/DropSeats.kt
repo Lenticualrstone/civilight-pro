@@ -1,6 +1,5 @@
 package app.civilight.pro.core.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,8 +24,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.effects.light.landingLight
 
 /**
@@ -73,13 +70,12 @@ fun Modifier.dropSeat(key: Any): Modifier {
     val seats = LocalDropSeats.current
     val me = remember(key) { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(seats, key) { onDispose { seats.forget(key, me[0]) } }
-    val on by remember(seats, key) { derivedStateOf { if (seats.over == key) 1f else if (key in seats.faint) 0.3f else 0f } }
-    val lit by animateFloatAsState(on, CvMotion.quick<Float>().orSnap(), label = "놓을 자리")
+    val lit by remember(seats, key) { derivedStateOf { if (seats.over == key) 1f else if (key in seats.faint) 0.3f else 0f } }
     val land = seats.lands[key]
     val face = Cv.colors.pick
     val edge = Cv.colors.accent
     return onPlaced { me[0] = it; seats.place(key, it) }.drawBehind {
-        val a = lit.coerceIn(0f, 1f)
+        val a = lit
         if (a == 0f) return@drawBehind
         val r = CornerRadius(16.dp.toPx()); val w = 2.dp.toPx()
         drawRoundRect(face, cornerRadius = r, alpha = a)

@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.wiki.impl
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,8 +47,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.CardShape
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.floating
@@ -63,7 +59,6 @@ import app.civilight.pro.core.format.WikiText.Mark
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.ui.kindIcon
-import app.civilight.pro.core.ui.paperBottom
 import app.civilight.pro.core.ui.koreanCollator
 
 /** 키보드 위 막대의 가장 낮은 높이(위아래 여백 포함). 큰 글자에서는 [EditorState.barTall]만큼 자란다. */
@@ -73,15 +68,17 @@ internal class BarActs(val block: () -> Unit, val link: () -> Unit, val note: ()
 
 /**
  * 키보드 위 막대: 블록 · 링크 · 각주 · 전환 · 닫기. 글을 고르면 같은 다섯 칸이 굵게 · 기울임 · 취소선 · 스포일러 · 링크가 된다.
- * 칸의 수 · 폭 · 자리는 늘 같다. 누르면서 입력란의 초점을 빼앗지 않는다.
+ * 칸의 수 · 폭 · 자리는 늘 같다. 누르면서 입력란의 초점을 빼앗지 않는다. 키보드 위에 서는 일은 [KeyboardDock]이 한다.
+ * [live]가 false면(키보드와 함께 내려가는 중) 마지막 모습 그대로 있다.
  */
 @Composable
-internal fun EditorBar(ed: EditorState, canTurn: Boolean, acts: BarActs) {
+internal fun EditorBar(ed: EditorState, turns: Boolean, acts: BarActs, live: Boolean) {
     val v = ed.handle?.value()
-    val picked = v != null && !v.selection.collapsed
-    val on = remember(v?.text, v?.selection) { if (v == null || v.selection.collapsed) emptySet() else Mark.entries.filter { WikiText.hasMark(v.text, v.selection.min, v.selection.max, it) }.toSet() }
+    val marks = remember(v?.text, v?.selection) { if (v == null || v.selection.collapsed) emptySet() else Mark.entries.filter { WikiText.hasMark(v.text, v.selection.min, v.selection.max, it) }.toSet() }
+    val last = remember { arrayOfNulls<BarLook>(1) }
+    val (picked, canTurn, on) = last[0]?.takeIf { !live } ?: BarLook(v != null && !v.selection.collapsed, turns, marks).also { last[0] = it }
     // 넓은 화면에서도 칸이 본문의 폭보다 벌어지지 않는다.
-    Box(Modifier.fillMaxWidth().paperBottom().onSizeChanged { ed.barTall = it.height }.padding(horizontal = 8.dp, vertical = 4.dp).focusProperties { canFocus = false }, contentAlignment = Alignment.Center) { Row(Modifier.widthIn(max = Cv.readable).fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().onSizeChanged { ed.barTall = it.height }.padding(horizontal = 8.dp, vertical = 4.dp).focusProperties { canFocus = false }, contentAlignment = Alignment.Center) { Row(Modifier.widthIn(max = Cv.readable).fillMaxWidth()) {
         Slot(picked, "블록", Ic.Plus, acts.block, "굵게", Mark.Bold in on, LetterBold) { ed.toggle(Mark.Bold) }
         Slot(picked, "링크", Ic.Link, acts.link, "기울임", Mark.Italic in on, LetterItalic) { ed.toggle(Mark.Italic) }
         Slot(picked, "각주", Ic.Note, acts.note, "취소선", Mark.Strike in on, LetterStrike) { ed.toggle(Mark.Strike) }
@@ -89,6 +86,9 @@ internal fun EditorBar(ed: EditorState, canTurn: Boolean, acts: BarActs) {
         Slot(picked, "닫기", Ic.Down, acts.close, "링크", false, null, Ic.Link, onPicked = acts.link)
     } }
 }
+
+/** 막대에 보이는 것: 글을 골랐는지 · 전환할 수 있는지 · 켜진 서식. */
+private data class BarLook(val picked: Boolean, val turns: Boolean, val on: Set<Mark>)
 
 private val LetterBold = SpanStyle(fontWeight = FontWeight.ExtraBold)
 private val LetterItalic = SpanStyle(fontStyle = FontStyle.Italic)
@@ -102,21 +102,18 @@ private fun RowScope.Slot(
     val c = Cv.colors
     val shape = RoundedCornerShape(16.dp)
     val live = picked || enabled
-    val face by animateColorAsState(if (picked && on) c.fill else c.fill.copy(alpha = 0f), tween(if (on) CvMotion.IN else CvMotion.OUT), label = "켜진 서식")
     Box(
-        Modifier.weight(1f).heightIn(min = 56.dp).background(face, shape).tap(shape, { if (picked) onPicked() else onClick() }, live)
+        Modifier.weight(1f).heightIn(min = 56.dp).then(if (picked && on) Modifier.background(c.fill, shape) else Modifier).tap(shape, { if (picked) onPicked() else onClick() }, live)
             .semantics { contentDescription = if (picked) mark else name; if (picked) stateDescription = if (on) "켜짐" else "꺼짐" },
         contentAlignment = Alignment.Center,
     ) {
-        CvSwap(picked) { p ->
-            Column(Modifier.clearAndSetSemantics {}.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val tint = if (live) c.on else c.on.copy(alpha = 0.38f)
-                Box(Modifier.heightIn(min = iconSize()), contentAlignment = Alignment.Center) {
-                    if (p && letter != null) Text("가", style = Cv.type.strong.merge(TextStyle(fontSize = Cv.type.body.fontSize)).merge(letter), color = tint, maxLines = 1)
-                    else Icon(if (p) markIcon else icon, null, Modifier.size(iconSize()), tint = tint)
-                }
-                Text(if (p) mark else name, style = Cv.type.caption, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.clearAndSetSemantics {}.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val tint = if (live) c.on else c.on.copy(alpha = 0.38f)
+            Box(Modifier.heightIn(min = iconSize()), contentAlignment = Alignment.Center) {
+                if (picked && letter != null) Text("가", style = Cv.type.strong.merge(TextStyle(fontSize = Cv.type.body.fontSize)).merge(letter), color = tint, maxLines = 1)
+                else Icon(if (picked) markIcon else icon, null, Modifier.size(iconSize()), tint = tint)
             }
+            Text(if (picked) mark else name, style = Cv.type.caption, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -149,7 +146,7 @@ internal fun AskCard(ed: EditorState, pages: List<WikiPage>, categories: List<Ca
     // 사라지는 동안에는 마지막에 보이던 목록 그대로 옅어진다.
     var last by remember { mutableStateOf<Offer?>(null) }
     if (open && ask != null) last = Offer(ask, found, typed.takeIf { lacks })
-    val presence = rememberCvPresence(open, CvMotion.quick(), tween(CvMotion.OUT))
+    val presence = rememberCvPresence(open)
     if (!presence.present) { ed.askAt = Rect.Zero; return }
     val (shown, list, name) = last ?: return
     val c = Cv.colors

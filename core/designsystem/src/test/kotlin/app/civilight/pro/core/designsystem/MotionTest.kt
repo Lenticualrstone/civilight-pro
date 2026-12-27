@@ -14,6 +14,14 @@ class MotionTest {
         assertEquals(-(far - 1f), rubber(-8f, 0f, 1f, 0.1f), 1e-5f)
     }
 
+    @Test fun `세게 던져도 놓일 자리를 넘지 않는다`() {
+        assertEquals(-900f, landing(-900f, 400f))
+        val v = landing(-90_000f, -100f)
+        // 감쇠 1의 스프링이 자리를 넘지 않는 한계: 빠르기 ≤ 거리 × √세기.
+        assertTrue(v > -90_000f && -v <= 100f * kotlin.math.sqrt(CvMotion.SLOW) + 0.01f)
+        assertEquals(0f, landing(500f, 0f), 0f)
+    }
+
     @Test fun `되돌린 뒤의 글은 무엇을 되돌렸는지 남긴다`() {
         assertEquals("대사 되돌림", undone("대사 삭제됨"))
         assertEquals("속성 「나이」 되돌림", undone("속성 「나이」 삭제됨"))

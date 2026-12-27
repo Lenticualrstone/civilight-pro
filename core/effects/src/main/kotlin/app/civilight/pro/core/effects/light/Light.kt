@@ -30,10 +30,8 @@ val LocalLightPalette: ProvidableCompositionLocal<LightPalette?> = staticComposi
 object LightDebug {
     /** 빛의 시각(초). */
     var time: Float? by mutableStateOf(null)
-    /** 진입의 자리 0–1. */
+    /** 연결의 빛이 한 바퀴 도는 자리 0–1. */
     var way: Float? by mutableStateOf(null)
-    /** 스크롤의 세기: 아래로 내리면 0–1, 위로 올리면 -1–0. */
-    var roll: Float? by mutableStateOf(null)
     /** 테두리 빛의 지난 시간(ms). */
     var ring: Float? by mutableStateOf(null)
     /** 셰이더를 못 쓰는 기기처럼. */
@@ -84,11 +82,11 @@ internal fun calmLight(shader: LightShader?): Boolean = Cv.reducedMotion || Ligh
 internal fun rememberLightShader(): LightShader? = if (LightDebug.plain) null else remember { lightShader(LIGHT_SHADER) }
 
 /** 빛 한 장을 닿는 자리에만 칠한다. 좌표는 종이의 왼쪽 위가 (0, 0). */
-internal fun DrawScope.drawLight(shader: LightShader, f: LightField, veil: LightVeil, w: Float, h: Float, top: Boolean) {
+internal fun DrawScope.drawLight(shader: LightShader, f: LightField, veil: LightVeil, w: Float, h: Float) {
     f.push(shader, density, veil)
     val brush = shader.brush()
     fun part(x: Float, y: Float, pw: Float, ph: Float) {
-        if (pw > 0 && ph > 0) drawRect(brush, Offset(x * density, (if (top) h - y - ph else y) * density), Size(pw * density, ph * density))
+        if (pw > 0 && ph > 0) drawRect(brush, Offset(x * density, y * density), Size(pw * density, ph * density))
     }
     // 이음매가 화소 가운데에 걸리면 겹쳐 진해지므로 화소에 맞춘다
     fun snap(v: Float) = kotlin.math.round(v * density) / density

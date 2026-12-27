@@ -46,9 +46,6 @@ import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ReadOnlyStrip
 import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.SaveStrip
-import app.civilight.pro.core.ui.arrives
-import app.civilight.pro.core.ui.arriving
-import app.civilight.pro.core.ui.rememberArrivals
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
@@ -107,9 +104,6 @@ internal fun ProjectHome(key: OverviewKey) {
         val tones = rememberTones(store)
         val openPart: (@Composable (Modifier) -> Unit) = { ChapterGroup(live, store, m.lastChapterId, two, it, if (readOnly) null else ({ i, c -> acts.chapter(live, i, c) }), { id -> nav.go(ChapterKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id, NewChapter, fixed = true) })) }
         val wikiPart: (@Composable (Modifier) -> Unit) = { KindGroup(kinds, it, { id -> nav.go(WikiKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id) })) }
-
-        // 이름이 먼저 닿고, 묶음은 그 뒤에 차례로 올라온다(처음 들어올 때만).
-        val rise = rememberArrivals(arriving())
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(bottom = 48.dp + LocalPaperBottom.current)) {
             // 띠가 있으면 띠의 위아래가 같도록 8, 없으면 12.
             item("strips", "strips") {
@@ -122,16 +116,16 @@ internal fun ProjectHome(key: OverviewKey) {
             item("head", "head") { ProjectTitle(m, store, readOnly, Modifier.page().padding(top = if (Cv.frame.compact) 4.dp else 12.dp)) }
             item("resume", "resume") { ResumePart(m, live, readOnly, two, Modifier.page().padding(top = gap)) { id -> if (id != null) nav.go(ChapterKey(m.id, id)) else maker.open(m.id, NewChapter, fixed = true) } }
             if (two) item("parts", "parts") {
-                Row(Modifier.arrives(rise, 0).page().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(32.dp)) { openPart(Modifier.weight(1f)); wikiPart(Modifier.weight(1f)) }
+                Row(Modifier.page().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(32.dp)) { openPart(Modifier.weight(1f)); wikiPart(Modifier.weight(1f)) }
             } else {
-                item("chapters", "chapters") { openPart(Modifier.arrives(rise, 0).page().padding(top = gap)) }
-                item("kinds", "kinds") { wikiPart(Modifier.arrives(rise, 1).page().padding(top = gap)) }
+                item("chapters", "chapters") { openPart(Modifier.page().padding(top = gap)) }
+                item("kinds", "kinds") { wikiPart(Modifier.page().padding(top = gap)) }
             }
             if (stars.isNotEmpty()) {
-                item("stars", "stars") { Box(Modifier.arrives(rise, 2).page().padding(top = gap)) { Section(copy.favorites) } }
+                item("stars", "stars") { Box(Modifier.page().padding(top = gap)) { Section(copy.favorites) } }
                 itemsIndexed(stars, { _, p -> starKey(p.id) }, { _, _ -> "star" }) { i, p ->
                     StarRow(
-                        p, m.categories.firstOrNull { it.id == p.kind }?.name.orEmpty(), i > 0, order, reorder, store, tones, Modifier.arrives(rise, 3 + i), move = !readOnly && stars.size > 1,
+                        p, m.categories.firstOrNull { it.id == p.kind }?.name.orEmpty(), i > 0, order, reorder, store, tones, move = !readOnly && stars.size > 1,
                         menu = { acts.star(p, if (stars.size > 1) stepItems(i, stars.size) { order.step(p.id, it) } else emptyList(), readOnly) },
                     ) { nav.go(PageKey(m.id, p.id)) }
                 }

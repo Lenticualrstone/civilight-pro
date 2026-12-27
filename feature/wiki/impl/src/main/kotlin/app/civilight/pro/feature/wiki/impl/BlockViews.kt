@@ -76,6 +76,7 @@ import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.plainTextClip
+import app.civilight.pro.core.ui.rememberImageRatio
 import app.civilight.pro.core.ui.rememberProjectImage
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -91,7 +92,7 @@ internal fun ImageBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean
     val name = remember(b.text, ctx) { WikiPlain(b.text, ctx.names::get) }.ifBlank { "이미지" }
     if (img != null) Image(
         img, name, Modifier.fillMaxWidth().clip(CardShape).tap(CardShape, { b.image?.let(env.onEnlarge) }, label = "크게 보기", onInk = true), contentScale = ContentScale.FillWidth,
-    ) else Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(c.fill, CardShape).then(if (edit) Modifier.tap(CardShape, { env.onImage(b.id) }, label = "이미지 변경") else Modifier), contentAlignment = Alignment.Center) { Icon(Ic.Image, name, Modifier.size(iconSize()), tint = c.sub) }
+    ) else Box(Modifier.fillMaxWidth().aspectRatio(rememberImageRatio(env.store, b.image) ?: (4f / 3f)).background(c.fill, CardShape).then(if (edit) Modifier.tap(CardShape, { env.onImage(b.id) }, label = "이미지 변경") else Modifier), contentAlignment = Alignment.Center) { Icon(Ic.Image, name, Modifier.size(iconSize()), tint = c.sub) }
     if (b.text.isNotEmpty() || (edit && env.ed.opened == b.id)) RichField(
         b.id, b.text, "이미지 설명", ctx, env.ed, env.draft.rewound, if (edit) env.lineActs(b.id, b.id) { x, v -> x.copy(text = v) } else null,
         Cv.type.caption, env.onSpot, Modifier.fillMaxWidth(), hint = "설명", color = c.sub,

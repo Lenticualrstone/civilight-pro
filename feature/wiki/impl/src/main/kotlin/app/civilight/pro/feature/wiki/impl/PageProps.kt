@@ -1,10 +1,5 @@
 package app.civilight.pro.feature.wiki.impl
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,18 +27,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.QuietButton
 import app.civilight.pro.core.designsystem.lineAbove
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.format.WikiText.Seg
@@ -58,8 +50,6 @@ import app.civilight.pro.core.ui.affiliationAllowed
 import app.civilight.pro.core.ui.affiliationLabel
 import app.civilight.pro.core.ui.belongOptions
 import app.civilight.pro.core.ui.displayText
-import app.civilight.pro.core.ui.shared
-import app.civilight.pro.core.ui.sharedText
 
 internal val WikiPage.isEvent get() = kind == Category.Event
 
@@ -72,11 +62,11 @@ internal fun PageHead(p: WikiPage, kind: String, env: BlockEnv, ctx: RichCtx, to
 ) {
     if (p.kind == Category.Character || p.portrait != null) Box(
         if (edit) Modifier.tap(CircleShape, onFace, label = "프로필 변경", onInk = true).semantics { contentDescription = "프로필" } else Modifier,
-    ) { PageFace(p, env.store, tones, Modifier.shared("face-${p.id}"), 48.dp) }
+    ) { PageFace(p, env.store, tones, size = 48.dp) }
     val acts = remember(env) { TitleActs(env, onDone) }
     Column(Modifier.weight(1f)) {
         Box(Modifier.semantics { heading() }) {
-            RichClipboard(null, { null }, plain = true) { RichField(TitleField, p.title, "이름", ctx, env.ed, env.draft.rewound, if (edit) acts else null, Cv.type.title, { _, _ -> }, Modifier.sharedText("name-${p.id}", Cv.type.title, Cv.type.item).fillMaxWidth(), hint = "이름", keepHint = true) }
+            RichClipboard(null, { null }, plain = true) { RichField(TitleField, p.title, "이름", ctx, env.ed, env.draft.rewound, if (edit) acts else null, Cv.type.title, { _, _ -> }, Modifier.fillMaxWidth(), hint = "이름", keepHint = true) }
         }
         Text(listOfNotNull(kind, p.time?.displayText()?.takeIf { p.isEvent }).joinToString(" · "), style = Cv.type.caption, color = Cv.colors.sub)
     }
@@ -163,11 +153,7 @@ internal fun PageProps(p: WikiPage, pages: List<WikiPage>, env: BlockEnv, ctx: R
     }
     shown.drop(1).forEach { field(it) }
     if (p.tags.isNotEmpty()) row("태그", acts.tags.takeIf { edit }) { PlainValue(p.tags.joinToString(", "), "태그", acts.tags.takeIf { edit }) }
-    // 잠그면 버튼 하나의 높이만큼 아래가 이어서 올라온다.
-    AnimatedVisibility(
-        edit, enter = expandVertically(CvMotion.normal<IntSize>().orSnap(), Alignment.Top) + fadeIn(CvMotion.appear<Float>().orSnap()),
-        exit = shrinkVertically(CvMotion.normal<IntSize>().orSnap(), Alignment.Top) + fadeOut(CvMotion.vanish<Float>().orSnap()),
-    ) { QuietButton("속성 추가", acts.add, icon = Ic.Plus, edge = EdgeAlign.Start) }
+    if (edit) QuietButton("속성 추가", acts.add, icon = Ic.Plus, edge = EdgeAlign.Start)
 }
 
 private fun freshLabel(kind: String): String? = if (kind == Category.Character) "역할" else null

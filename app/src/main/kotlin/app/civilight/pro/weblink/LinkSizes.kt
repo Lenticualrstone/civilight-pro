@@ -31,7 +31,10 @@ internal data class PlateSizes(
     val whoStyle: TextStyle,
     /** 글 아래로 비울 높이(버튼과 여백). */
     val footDp: Dp, val barButtonDp: Dp, val barHeightDp: Dp, val barBottomDp: Dp,
-)
+) {
+    /** 판의 높이. 종이보다 크지 않게. */
+    fun panelHeight(stage: LinkStage): Float = (if (stage == LinkStage.More) moreH else if (stage == LinkStage.Ask) askH else panelH).coerceAtMost(roomH)
+}
 
 /** 자세히의 한 줄 위아래. 글이 두 줄이 되어도 옆 줄과 붙지 않게. */
 internal val ROW_GAP = 6.dp

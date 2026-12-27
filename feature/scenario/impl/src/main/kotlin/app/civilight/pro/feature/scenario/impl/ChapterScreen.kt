@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.scenario.impl
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,9 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -37,8 +36,6 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
 import app.civilight.pro.core.designsystem.CvEmpty
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
 import app.civilight.pro.core.designsystem.LocalConfirm
@@ -49,8 +46,6 @@ import app.civilight.pro.core.designsystem.lineAbove
 import app.civilight.pro.core.designsystem.noticeAbove
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.rememberReorder
-import app.civilight.pro.core.effects.light.ScrollLight
-import app.civilight.pro.core.effects.light.rememberScrollTrail
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
@@ -70,7 +65,6 @@ import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterName
 import app.civilight.pro.core.ui.chapterSeat
 import app.civilight.pro.core.ui.comma
-import app.civilight.pro.core.ui.keeps
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
@@ -119,7 +113,6 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     val notice = LocalNotice.current
     val confirm = LocalConfirm.current
     val scope = rememberCoroutineScope()
-    val calm = Cv.reducedMotion
     val keyboard = LocalSoftwareKeyboardController.current
     val cid = chapter.id
 
@@ -167,8 +160,6 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     OnFlush { writer.saveEdit(); writer.remember(); look() }
     DisposableEffect(writer) { onDispose { writer.leaveEdit() } }
     writer.atEnd = { follow.atEnd }
-    val trail = rememberScrollTrail()
-    ScrollLight(list, trail)
 
     // ── 고르는 중인 것 ──
     val ui = remember { ChapterUi() }
@@ -178,18 +169,35 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     val focus = remember { FocusRequester() }
     val overlay = LocalOverlay.current
     // 메뉴나 시트가 떠 있는 동안에는 뒤 화면이 포커스를 받지 못한다 → 다 닫힌 뒤에.
-    fun write() { scope.launch { snapshotFlow { overlay.open }.first { !it }; withFrameNanos { }; runCatching { focus.requestFocus() }; keyboard?.show() } }
+    // 닫힌 바로 그때 한 번: 시트의 입력란이 치워지기 전에 초점을 이어받아야 키보드가 접히지 않는다. 그때 받지 못했으면 다음 장면에 다시.
+    fun write() {
+        scope.launch {
+            snapshotFlow { overlay.open }.first { !it }
+            runCatching { focus.requestFocus() }
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+    }
     // 쓰던 중에 다른 장으로 넘어왔으면 키보드를 내리지 않고 이어 쓴다.
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     fun typing() = ime.getBottom(density) > 0
     LaunchedEffect(Unit) { if (typingTo == cid) { typingTo = null; write() } }
-    // 시트가 뜨면 뒤의 입력란을 놓는다 — 시트를 보며 친 글이 뒤의 대사로 들어가지 않게. 쓰던 중이었을 때만 키보드를 되돌린다.
+    // 시트가 뜨면 뒤의 입력란은 초점을 놓는다 — 시트를 보며 친 글이 뒤의 대사로 들어가지 않게.
+    // 쓰던 중이었고 시트에 검색란이 있으면 키보드를 띄운 채 초점만 그리로 옮기고, 없거나 낮은 창이면 키보드를 내린다. 닫히면 쓰던 자리로.
     val focuser = LocalFocusManager.current
+    val searchable by rememberUpdatedState(!Cv.frame.short to people.isNotEmpty())
     LaunchedEffect(Unit) {
         var back = false
         snapshotFlow { ui.sheet }.collect { open ->
-            if (open) { back = typing() && ui.speakers.isNullOrEmpty(); focuser.clearFocus(); keyboard?.hide() } else if (back) { back = false; write() }
+            if (open) {
+                back = typing()
+                val (tall, some) = searchable
+                ui.find = back && tall && (ui.linking || ui.side || ui.speakers != null && some)
+                // 이름 시트의 칸은 스스로 초점을 받는다.
+                if (!ui.find && ui.rename == null) { focuser.clearFocus(); keyboard?.hide() }
+            } else { ui.find = false; if (back) { back = false; write() } }
         }
     }
     LaunchedEffect(pen.editing?.id, pen.after) { follow.hold = pen.editing?.id ?: pen.after }
@@ -217,27 +225,12 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
 
     // ── 다른 장으로 ──
     val others = remember(live, cid) { live.filter { it.id != cid } }
-    fun sendTo(id: String, to: String): Boolean {
-        val line = lines.firstOrNull { it.block.id == id } ?: return false
-        return writer.sendTo(id, to, chapterLabel(live.indexOfFirst { it.id == to }, "")) { back -> ui.carry?.back(line.copy(block = writer.block(back) ?: line.block), chapterSeat(to)) { writer.light(back) } ?: writer.light(back) }
-    }
+    fun sendTo(id: String, to: String): Boolean = writer.sendTo(id, to, chapterLabel(live.indexOfFirst { it.id == to }, ""))
     val carry = rememberCarry(
-        Cv.frame.wide, ui.flights, takes = { k -> others.any { chapterSeat(it.id) == k } }, lineOf = { id -> lines.firstOrNull { it.block.id == id } },
+        Cv.frame.wide, takes = { k -> others.any { chapterSeat(it.id) == k } }, lineOf = { id -> lines.firstOrNull { it.block.id == id } },
         give = { id, seat -> others.firstOrNull { chapterSeat(it.id) == seat }?.let { sendTo(id, it.id) } == true }, leave = { order.value = null },
     )
-    // 사이드바가 나란히 보이는 화면에서만 끌어 보낸다. 접은 화면은 메뉴로.
-    ui.carry = carry.takeIf { Cv.frame.wide }
 
-    /** 입력란의 글이 떠올라 블록이 된다. 위를 읽는 중이면(새 블록이 보이지 않으면) 읽던 자리 그대로. */
-    fun send() {
-        val from = ui.flights.fieldBox().takeIf { pen.editing == null && !calm }
-        val between = pen.after != null
-        writer.send()
-        val s = writer.sent?.takeIf { it.id == writer.fresh } ?: return
-        if (from != null && (writer.trailing || between)) { writer.fresh = null; ui.flights.send = Flights.Send(s.id, from) }
-    }
-
-    val sendNow by rememberUpdatedState<() -> Unit>({ send() })
     val trash = rememberTrasher(app)
     val export = rememberTextSender()
     val newPage = rememberNewPage(app) { made -> if (made.isChapter) nav.replace(ChapterKey(made.projectId, made.id)) else ui.pick(made.id, writer) }
@@ -263,7 +256,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                         if (door != null) add(MenuItem(door.title, Ic.Globe) { door.start() })
                         if (!readOnly) add(MenuItem("장 이름 변경", Ic.Pen) { ui.rename = chapter })
                         if (next != null) add(MenuItem("다음 장", Ic.Right) { open(next) })
-                        if (list.canScrollBackward) add(MenuItem("맨 위로", Ic.Up) { scope.launch { follow.toTop(calm) } })
+                        if (list.canScrollBackward) add(MenuItem("맨 위로", Ic.Up) { scope.launch { follow.toTop() } })
                         if (blocks.isNotEmpty()) add(MenuItem("내보내기", Ic.Download) { export(chapterText(label, blocks, links::title)) })
                         if (!readOnly) {
                             if (chapter.archived) add(MenuItem("복원", Ic.Undo) {
@@ -275,50 +268,50 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                     }, title = "더 보기")
                 }
             }
-            // 메뉴가 제목 아래에서 펼쳐지도록 제목이 놓인 자리만 잡아 준다.
+            // 메뉴가 제목 아래에 놓이도록 제목이 놓인 자리만 잡아 준다.
             Box(Modifier.matchParentSize().padding(start = 56.dp, end = 160.dp)) {
                 ChapterMenu(ui.chapters, { ui.chapters = false }, live, cid, !readOnly, { open(it) }, { newPage.open(key.projectId, NewChapter, fixed = true) }) { ui.ordering = true }
             }
         }
         SaveStrip(store, Modifier.page().padding(vertical = 8.dp), list)
         BlockListPane(
-            Modifier.weight(1f).fillMaxWidth(), lines, order.value, list, follow, reorder, writer, ui, cast, links, voices, chapter, index, header, trail, edit = !readOnly, carry = ui.carry.takeIf { !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
+            Modifier.weight(1f).fillMaxWidth(), lines, order.value, list, follow, reorder, writer, ui, cast, links, voices, chapter, index, header, edit = !readOnly,
+            // 사이드바가 나란히 보이는 화면에서만 끌어 보낸다. 접은 화면은 메뉴로.
+            carry = carry.takeIf { Cv.frame.wide && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
             onBegin = { writer.begin(it); write() }, onAfter = { if (pen.editing != null) writer.leaveEdit(); pen.insertAfter(it.id); write() },
             // 고치던 글도 휴지통에 함께 담기게 먼저 저장한다. 확인 창에서 그만두면 편집은 이어진다.
             onDelete = { writer.saveEdit(); trash.block(store, cid, writer.block(it.id) ?: it) },
         )
         // 막대가 바뀌어도 본문과의 선은 한 줄로 그대로 있다. 띠만 있는 자리에서는 아래에 글이 더 남았을 때만 보인다.
         val more by remember(list) { derivedStateOf { list.canScrollForward } }
-        val edge by animateColorAsState(if (more || !readOnly) Cv.colors.line else Cv.colors.line.copy(alpha = 0f), CvMotion.appear(), label = "막대의 선")
-        CvSwap(if (web) "web" else if (readOnly) "lock" else if (ui.moving != null) "move" else "write", Modifier.keeps("composer-${key.projectId}").fillMaxWidth().noticeAbove().lineAbove(edge), Alignment.BottomCenter) { what ->
-            when (what) {
-                "web" -> BarRoom()
-                "lock" -> BarRoom { ReadOnlyStrip() }
-                "move" -> ui.moving.let { m ->
-                    val at = blocks.indexOfFirst { it.id == m?.id }
-                    MoveBar(m != null && m.to > 0, m != null && m.to < blocks.lastIndex, m != null && m.to != at, { d -> ui.moving = m?.let { it.copy(to = (it.to + d).coerceIn(blocks.indices)) } }, { ui.moving = null }) {
-                        if (m != null) { if (writer.move(m.id, m.to)) { writer.sent = Writer.Sent(m.id, light = true); writer.trailing = true }; ui.moving = null }
-                    }
+        // 막대는 키보드의 높이를 스스로 더하므로, 크기를 한 장면이라도 늦추는 것으로 감싸지 않는다.
+        Box(Modifier.fillMaxWidth().noticeAbove().lineAbove(if (more || !readOnly) Cv.colors.line else Color.Transparent)) {
+            val m = ui.moving
+            when {
+                web -> BarRoom()
+                readOnly -> BarRoom { ReadOnlyStrip() }
+                m != null -> MoveBar(m.to > 0, m.to < blocks.lastIndex, m.to != blocks.indexOfFirst { it.id == m.id }, { d -> ui.moving = m.copy(to = (m.to + d).coerceIn(blocks.indices)) }, { ui.moving = null }) {
+                    if (writer.move(m.id, m.to)) { writer.sent = Writer.Sent(m.id, light = true); writer.trailing = true }
+                    ui.moving = null
                 }
                 // 복사한 글에 링크의 기호가 나가지 않고, 앱에서 복사한 링크는 붙여도 링크로 남는다.
                 else -> RichClipboard(null, { links.title(it) }, literal = true) {
-                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ sendNow() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }) { ui.flights.field = it } })
+                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }) })
                 }
             }
         }
     }
 
     val people2 = remember(voices, people) { voices.mapNotNull { v -> people.firstOrNull { it.id == v } } }
-    SpeakerSheet(ui.speakers != null, { ui.speakers = null }, store, tones, people2, people, ui.speakers.let { t -> if (t.isNullOrEmpty()) pen.speaker else blocks.firstOrNull { it.id == t }?.speaker }, { ui.pick(it.id, writer) }) { name ->
+    SpeakerSheet(ui.speakers != null, { ui.speakers = null }, store, tones, people2, people, ui.speakers.let { t -> if (t.isNullOrEmpty()) pen.speaker else blocks.firstOrNull { it.id == t }?.speaker }, ui.find, { ui.pick(it.id, writer) }) { name ->
         newPage.open(key.projectId, Category.Character, fixed = true, title = name)
     }
-    PageSheet(ui.linking, { ui.linking = false }, "페이지 링크", store, tones, pages) { ui.linking = false; pen.insert(WikiText.linkToken(it.id)) }
-    PageSheet(ui.side, { ui.side = false }, "사이드 보기", store, tones, pages) { ui.side = false; shell.peek(PageKey(key.projectId, it.id)) }
+    PageSheet(ui.linking, { ui.linking = false }, "페이지 링크", store, tones, pages, ui.find) { ui.linking = false; pen.insert(WikiText.linkToken(it.id)) }
+    PageSheet(ui.side, { ui.side = false }, "사이드 보기", store, tones, pages, ui.find) { ui.side = false; shell.peek(PageKey(key.projectId, it.id)) }
     SendSheet(ui.sending != null, { ui.sending = null }, live, cid) { c ->
         val id = ui.sending
         ui.sending = null
-        val line = lines.firstOrNull { it.block.id == id }
-        if (line != null) ui.carry?.send(line, chapterSeat(c.id)) { sendTo(line.block.id, c.id) } ?: sendTo(line.block.id, c.id)
+        if (id != null) sendTo(id, c.id)
     }
     OrderSheet(ui.ordering, { ui.ordering = false }, store, live)
     RenameSheet(ui.rename, { ui.rename = null }) { c, t -> store.rename(c.id, t.ifEmpty { chapterLabel(index, "") }, notice) }

@@ -33,26 +33,21 @@ internal class NoteOut(private val app: AppContainer, private val sender: NoteSe
     /** 둘째 줄. 방금 보낸 메모는 「위키로 보냄 · 원래 글」. */
     fun desc(l: NoteLine, copy: AppCopy): String = given[l.id]?.let { sentDesc(if (it == GivePlace.Wiki) copy.wiki else copy.manuscript, l.desc) } ?: l.desc
 
-    /** 들어와 있는 프로젝트로 보낸다. [fly] = 메뉴로 보냈으니 종이가 줄에서 떠난다(끌어 놓았으면 이미 날고 있다). */
-    fun give(id: String, to: GivePlace, fly: Boolean) {
+    /** 들어와 있는 프로젝트로 보낸다. */
+    fun give(id: String, to: GivePlace) {
         val project = here ?: return
         // 옆 칸에서 쓰던 글까지 함께 간다.
         flusher.flush()
         app.scope.launch {
             val s = if (to == GivePlace.Wiki) sender.toWiki(id, project) else sender.toManuscript(id, project)
-            if (s != null) sent(s, fly) else sender.failed(project)
+            if (s != null) sent(s) else sender.failed(project)
         }
     }
 
-    fun sent(s: SentNote, fly: Boolean) {
-        val l = lines.firstOrNull { it.id == s.noteId }
-        val to = if (s.chapter) GivePlace.Manuscript else GivePlace.Wiki
+    fun sent(s: SentNote) {
         val was = given[s.noteId]
-        if (l != null && s.projectId == here) {
-            if (fly) hand.send(l.id, l.title, l.desc, to)
-            given[l.id] = to
-        }
-        sender.tell(s) { if (was == null) given.remove(s.noteId) else given[s.noteId] = was; if (l != null) hand.back(l.id, l.title, l.desc, to) }
+        if (s.projectId == here && lines.any { it.id == s.noteId }) given[s.noteId] = if (s.chapter) GivePlace.Manuscript else GivePlace.Wiki
+        sender.tell(s) { if (was == null) given.remove(s.noteId) else given[s.noteId] = was }
     }
 }
 
@@ -66,7 +61,7 @@ internal fun rememberNoteOut(lines: List<NoteLine>): NoteOut {
     val here = LocalShell.current.project
     val sender = rememberNoteSender()
     val out = remember(app, sender, flusher, here) { NoteOut(app, sender, flusher, here) }
-    out.hand = rememberNoteHand({ here?.let(sender::refusal) }, { notice.show(it) }) { id, to -> out.give(id, to, fly = false) }
+    out.hand = rememberNoteHand({ here?.let(sender::refusal) }, { notice.show(it) }) { id, to -> out.give(id, to) }
     SideEffect { out.lines = lines }
     return out
 }

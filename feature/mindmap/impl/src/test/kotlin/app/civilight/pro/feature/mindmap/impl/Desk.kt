@@ -34,14 +34,14 @@ internal class Desk {
     init { flow(); state.view.open(MapView(400f, 0f, 1f)); rest() }
     /** 화면이 하는 일: 저장된 것을 판에 들이고, 고른 것을 알리고, 몇 장면을 보낸다. */
     fun flow() {
-        state.sync(cardsOf(shelf.now.map, pages.associateBy { it.id }, emptyMap(), Category.Defaults, CardWords("원고", "메모", "보관")), { Tile(60f, 28f) }, linesOf(shelf.now.map), { s, _ -> Label(s.length * 12, 20, null) }, g.takeGive(), jump = !state.view.ready)
+        state.sync(cardsOf(shelf.now.map, pages.associateBy { it.id }, emptyMap(), Category.Defaults, CardWords("원고", "메모", "보관")), { Tile(60f, 28f) }, linesOf(shelf.now.map), { s, _ -> Label(s.length * 12, 20, null) })
         g.settle(); state.focusOn(g.kept.picked, g.grips)
     }
     fun rest(frames: Int = 240) { flow(); repeat(frames) { state.tick() } }
     fun dim(id: String) = state.nodes.getValue(id).dim
     fun line(label: String) = linesOf(shelf.now.map).first { it.label == label }
     fun at(x: Float, y: Float = 0f) = Offset(state.view.screenX(x), state.view.screenY(y))
-    fun dot(side: Int) = assertNotNull(state.tie.dotAt(at(state.tie.owner!!.x + side * 60f)))
+    fun dot(side: Int): Int = assertNotNull(state.tie.dotAt(at(state.tie.owner!!.x + side * 60f)))
     /** 두 번 누름이 아닌 것으로 가려져 고름이 풀릴 때까지. */
     fun freed() { val end = System.nanoTime() + 5_000_000_000; while (g.kept.picked != null && System.nanoTime() < end) Thread.sleep(10); rest() }
     /** 풀릴 것이었으면 풀렸을 만큼. */

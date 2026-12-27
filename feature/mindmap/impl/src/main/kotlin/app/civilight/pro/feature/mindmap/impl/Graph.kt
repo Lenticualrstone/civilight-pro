@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.geometry.Offset
 import app.civilight.pro.core.model.Ids
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +36,6 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     var word = "관계도"
     /** 고른 카드의 막대가 판의 왼쪽 아래에 붙박여 있는지(펼친 화면은 카드 곁을 따라다닌다). */
     var barBelow = false
-    /** 다음에 들어올 자리들은 천천히(자동 정렬 · 되돌리기). */
-    private var give: Give? = null
     /** 고른 페이지가 바뀌면 열려 있는 사이드 보기도 따라간다. */
     var onPick: (CardInfo) -> Unit = {}
 
@@ -49,8 +46,6 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     val card: CardInfo? get() = kept.picked?.let { state.node(it)?.info }
     val line: Line? get() = state.line(kept.line)?.line
     fun name(id: String?) = state.node(id)?.info?.name.orEmpty()
-
-    fun takeGive(): Give = (give ?: Give(0.9f, 700f)).also { give = null }
 
     private fun light(id: String?) { kept.lit = id; state.light(id) }
 
@@ -79,7 +74,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
         when {
             id == from -> Unit
             state.joined(from, id) -> missed()
-            else -> { out.buzz(true); aim(id, drawn = false) }
+            else -> { out.buzz(true); aim(id) }
         }
     }
     /** 막대에 덮일 카드면 판을 그만큼 올린다. */
@@ -102,7 +97,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     fun back(): Boolean {
         when {
             // 끌고 있던 선만 놓는다. 고른 카드는 그대로.
-            state.tie.pull?.let { it.quick && !it.back } == true -> state.tie.rewind()
+            state.tie.pull?.quick == true -> state.tie.rewind()
             kept.writing != null -> { endText(); kept.picked?.let(::uncover) }
             kept.renaming -> dropRename()
             kept.to != null -> leaveLink()
@@ -171,9 +166,8 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
         out.buzz(false)
         tidying = scope.launch {
             val to = withContext(Dispatchers.Default) { arrange(tiles, links, aspect, mid.x, mid.y) }
-            give = TIDY
             val step = desk.edit { b -> b.moved(nodes.indices.associate { nodes[it].id to to[it] }) }
-            if (step == null) { give = null; out.tell("이미 정렬됨"); view.fit(); return@launch }
+            if (step == null) { out.tell("이미 정렬됨"); view.fit(); return@launch }
             awaitSync(); view.fit()
             // 알림은 다른 화면으로 가도 남는다. 되돌리기는 바로 하고, 판을 맞추는 일만 이 화면에 맡긴다.
             out.tell("자동 정렬됨", "되돌리기") { if (revert(step)) out.tell("자동 정렬 되돌림"); scope.launch { awaitSync(); view.fit() } }
@@ -184,9 +178,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
 
     fun revert(step: GraphDesk.Step? = null): Boolean {
         endText()
-        give = TIDY
         val done = if (step != null) desk.undo(step) else desk.undo()
-        if (!done) give = null
         kept.picked = kept.picked?.takeIf { p -> desk.board().map.node(p) != null }
         return done
     }
@@ -202,15 +194,13 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     override fun missed() = out.tell("이미 연결된 카드")
     override fun linked(to: String) {
         if (kept.from == null) { kept.label = ""; kept.way = Way.Both; kept.from = state.tie.pull?.from?.id ?: return }
-        aim(to, drawn = true)
+        aim(to)
     }
-    /** 이을 카드가 정해졌다: 선을 미리 긋고, 선이 닿은 자리에서 그 카드의 테두리가 빛난다. */
-    private fun aim(to: String, drawn: Boolean) {
+    /** 이을 카드가 정해졌다: 선을 미리 긋는다. */
+    private fun aim(to: String) {
         val from = kept.from ?: return
-        val end = state.tie.pull?.takeIf { drawn }?.let { Offset(it.x, it.y) }
         kept.to = to
-        state.tie.draft(from, to, drawn); state.tie.aimDraft(kept.way, from)
-        state.node(to)?.let { n -> n.landAt = end?.let { Offset(it.x - n.x + n.hw, it.y - n.y + n.hh) * state.density }; n.landPower = if (drawn) 1f else 0.7f; n.landed++ }
+        state.tie.draft(from, to); state.tie.aimDraft(kept.way, from)
     }
     fun aimWay(way: Way) { kept.way = way; kept.from?.let { state.tie.aimDraft(way, it) } }
     fun leaveLink() { if (kept.to != null) state.tie.dropDraft(); state.tie.end(); kept.from = null; kept.to = null; kept.label = "" }
@@ -223,7 +213,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     /** 앱이 되살아났을 때 잇던 자리로. */
     fun resume() {
         val from = kept.from
-        if (from != null) { val to = kept.to; if (state.node(from) == null || to != null && state.node(to) == null) leaveLink() else if (to != null) { state.tie.draft(from, to, drawn = true); state.tie.aimDraft(kept.way, from) } else state.tie.start(from) }
+        if (from != null) { val to = kept.to; if (state.node(from) == null || to != null && state.node(to) == null) leaveLink() else if (to != null) { state.tie.draft(from, to); state.tie.aimDraft(kept.way, from) } else state.tie.start(from) }
         light(kept.lit)
         kept.writing?.let { id ->
             // 꺼져 있던 사이에 지워졌으면 쓰던 글만 새 카드로 살린다.
@@ -237,18 +227,16 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     fun startRename(id: String) { val l = state.line(id)?.line ?: return; kept.picked = null; kept.line = id; kept.label = l.label; kept.old = l.label; named = desk.board(); kept.renaming = true; light(id) }
     /** 이름을 고치기 전의 관계도(되돌리기에는 한 걸음으로 남긴다). */
     private var named: Board? = null
-    /** 입력란이 이름표로 줄어드는 동안 보일 이름. */
-    var called by mutableStateOf(""); private set
     /** 완료 키 · 바깥을 누름 · 다른 일을 시작함: 고친 이름으로. */
-    fun endRename() { val l = written(); val was = named ?: desk.board(); val text = kept.label.trim(); quitRename(text); if (l != null) { desk.quiet { it.renamed(l, text) }; desk.mark(was) } }
+    fun endRename() { val l = written(); val was = named ?: desk.board(); val text = kept.label.trim(); quitRename(); if (l != null) { desk.quiet { it.renamed(l, text) }; desk.mark(was) } }
     /** 뒤로 · Esc: 그만두고 옛 이름으로. 그 사이 [flush]로 적힌 것도 물린다. */
-    private fun dropRename() { val l = written(); val old = kept.old; quitRename(old); if (l != null) desk.quiet { it.renamed(l, old) } }
-    private fun quitRename(name: String) { called = name; named = null; kept.renaming = false; kept.line = null; kept.label = ""; kept.old = ""; light(null) }
+    private fun dropRename() { val l = written(); val old = kept.old; quitRename(); if (l != null) desk.quiet { it.renamed(l, old) } }
+    private fun quitRename() { named = null; kept.renaming = false; kept.line = null; kept.label = ""; kept.old = ""; light(null) }
     /** 고치는 선의 저장된 모습. 판의 것은 한 장면 늦을 수 있다. */
     private fun written(): Line? = kept.line?.let { id -> linesOf(desk.board().map).firstOrNull { it.id == id } }
     /** 고치던 선이 사라졌으면(위키에서 그 관계를 지움 · 되돌리기) 입력란도, 고름과 강조도 거둔다. 남으면 뒤로가 한 번 헛돈다. */
     fun settle() {
-        if (kept.renaming && line == null) quitRename("")
+        if (kept.renaming && line == null) quitRename()
         if (state.order.isEmpty()) return
         if (kept.line != null && line == null) kept.line = null
         if (kept.lit != null && state.line(kept.lit) == null) light(null)
@@ -355,7 +343,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
     /** 고칠 수 없게 되었다(웹 편집 시작). 글은 그 직전에 [flush]로 적혔으니 하던 일을 거두기만 한다. */
     fun halt() {
         saving?.cancel(); letting?.cancel(); origin = null
-        kept.writing = null; quitRename(kept.label.trim())
+        kept.writing = null; quitRename()
         leaveLink()
     }
     /** 쓰던 글과 고치던 이름을 끝맺는다. 다른 일은 모두 이것부터 하고 시작한다. */

@@ -15,16 +15,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -45,11 +42,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -65,7 +62,6 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
 import app.civilight.pro.core.designsystem.CvEmpty
 import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalOverlay
@@ -75,7 +71,6 @@ import app.civilight.pro.core.designsystem.SecondaryButton
 import app.civilight.pro.core.designsystem.has
 import app.civilight.pro.core.designsystem.rememberReorder
 import app.civilight.pro.core.designsystem.watchOutside
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
@@ -153,14 +148,14 @@ internal fun PageDetailScreen(key: PageKey) {
         },
         head = { side ->
             item("~제목") {
-                PageHead(p, kind, desk.env, ctx, tones, edit, { desk.portrait = true }, { calls.toFirst() }, Modifier.animateItem())
+                PageHead(p, kind, desk.env, ctx, tones, edit, { desk.portrait = true }, { calls.toFirst() })
             }
-            if (!side) item("~속성") { PageProps(p, pages, desk.env, ctx, edit, fresh, calls.props, Modifier.animateItem().padding(top = 12.dp)) }
+            if (!side) item("~속성") { PageProps(p, pages, desk.env, ctx, edit, fresh, calls.props, Modifier.padding(top = 12.dp)) }
         },
         side = { PageProps(p, pages, desk.env, ctx, edit, fresh, calls.props) },
         hint = { b -> hints[b.id] ?: "내용 입력".takeIf { isUnwritten(p) } },
         tail = { gap ->
-            if (edit && isUnwritten(p)) item("~시작") { Starters(desk, Modifier.animateItem()) }
+            if (edit && isUnwritten(p)) item("~시작") { Starters(desk) }
             footnotes(desk, p, numbers, ctx, gap, edit)
             val quiet = p.isEvent || isUnwritten(p)
             ties(tieList, edit && !quiet, gap, store, tones, { calls.open(it) }, { desk.pick = PagePick("관계 추가", tie = true) }) { desk.tie = TieEdit(it.page, it) }
@@ -187,7 +182,7 @@ internal fun lastSeen(id: String, now: WikiPage?): WikiPage? {
 /** 새 페이지의 첫 걸음 셋. 무엇이든 적으면 사라진다. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Starters(desk: PageDesk, modifier: Modifier) = FlowRow(modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+private fun Starters(desk: PageDesk) = FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
     SecondaryButton("소개", {
         val body = textBlock()
         desk.draft.blocks { listOf(textBlock("소개", PageBlock.Section), body) }
@@ -231,7 +226,6 @@ internal fun PageFrame(
     val keys = remember(blocks, heads, tailKeys) { heads + blocks.map { it.id } + tailKeys }
     val list = rememberKeptList(name, keys)
     val reading = remember(list) { ReadingLine(list) }
-    ScrollLight(list)
     val reorder = rememberReorder(
         list,
         onMove = { a, b ->
@@ -246,7 +240,7 @@ internal fun PageFrame(
 
     // ── 커서 ──
     val focus = LocalFocusManager.current
-    EndWithKeyboard(ed, LocalWindowInfo.current.containerSize) { if (ed.noting != null) desk.closeNote() else focus.clearFocus() }
+    EndWithKeyboard(ed, LocalWindowInfo.current.containerSize) { desk.closeNote(back = false); focus.clearFocus() }
     KeepCursor(ed)
     CvBack(ed.noting != null) { desk.closeNote() }
     CvBack(ed.asking != null) { ed.asking = null }
@@ -262,27 +256,32 @@ internal fun PageFrame(
     var had by remember { mutableStateOf(false) }
     val writing = edit && (ed.block != null || (had && (overlay.open || ed.want != null)))
     SideEffect { had = writing || ed.noting?.back != null }
+    // 키보드 위에 설 것: 적는 각주 · 서식 막대([Unit]) · 없음. 다 적은 각주의 칸은 커서가 쓰던 문장으로 옮겨 간 뒤에 거둔다 — 초점이 끊기면 키보드가 접혔다 오른다.
+    val noted = remember { arrayOfNulls<NoteEdit>(1) }
+    val dock: Any? = if (!edit) null else ed.noting ?: noted[0]?.takeIf { ed.want != null && ed.active == it.field } ?: if (writing) Unit else null
+    SideEffect { noted[0] = dock as? NoteEdit }
+    LaunchedEffect(dock == null) { if (dock == null && ed.active?.startsWith(NoteField) == true) focus.clearFocus() }
     // 빈자리를 눌러 만든 빈 블록은 커서가 떠나면 남기지 않는다.
     LaunchedEffect(ed.active, ed.want, overlay.open) { if (desk.spare != null && ed.active != desk.spare && ed.want == null && !overlay.open) { delay(300); desk.dropSpare() } }
 
     // ── 각주 ──
     val balloon = remember { BalloonState() }
     var body by remember { mutableStateOf(Rect.Zero) }
-    val still = Cv.reducedMotion
     val lift = with(density) { 8.dp.toPx() }
+    val calm = Cv.reducedMotion
     val places by rememberUpdatedState(keys)
-    /** 본문의 번호를 보이는 자리로. [center]면 화면의 45% 높이로, 아니면 가려진 만큼만. */
+    /** 본문의 번호를 보이는 자리로. [center]면 화면의 45% 높이로 바로, 아니면 가려진 만큼만. */
     suspend fun bring(l: NoteLit, center: Boolean) {
         if (ed.seatOf(l) == null) {
             val at = places.indexOf(l.field.substringBefore(':'))
             if (at < 0) return
             val down = -(list.layoutInfo.viewportSize.height * 0.45f).toInt()
-            if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) { if (still) list.scrollToItem(at, down) else list.animateScrollToItem(at, down) }
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == at }) list.scrollToItem(at, down)
             withTimeoutOrNull(600) { snapshotFlow { ed.seatOf(l) }.first { it != null } }
         }
         val r = ed.seatOf(l) ?: return
         val by = if (center) r.center.y - (body.top + body.height * 0.45f) else if (r.bottom > body.bottom - lift) r.bottom - body.bottom + lift else if (r.top < body.top + lift) r.top - body.top - lift else 0f
-        if (abs(by) > 1f) { if (still) list.scrollBy(by) else list.animateScrollBy(by, CvMotion.normal(0.5f)) }
+        if (abs(by) > 1f) { if (center || calm) list.scrollBy(by) else list.animateScrollBy(by, CvMotion.quick(0.5f)) }
     }
     LaunchedEffect(ed.lit == null) { if (ed.lit == null) ed.litAt = null }
     // 적는 도중에 잠기거나 웹에서 편집하기 시작하면 막대를 거둔다. 적은 글은 초안이 쥐고 있다.
@@ -298,7 +297,8 @@ internal fun PageFrame(
     val imeTo = imeTargetBottom()
     LaunchedEffect(ed.noting, imeTo) {
         val l = ed.noting?.lit ?: return@LaunchedEffect
-        // 키보드가 다 올라와 본문의 높이가 정해진 뒤에.
+        // 화면 밖의 번호는 먼저 데려와 키보드가 오른 뒤에 또 넘기지 않는다. 보이던 것은 키보드가 다 올라와 본문의 높이가 정해진 뒤에.
+        if (ed.seatOf(l) == null) bring(l, center = false)
         withTimeoutOrNull(1200) { snapshotFlow { ime.getBottom(density) }.first { it == imeTo } }
         withFrameNanos { }
         bring(l, center = false)
@@ -313,6 +313,9 @@ internal fun PageFrame(
         // [keys]는 한 번 늦게 따라오므로 지금 짜는 차례를 따로 넘긴다.
         reading.keys = (if (desk.note) emptyList() else if (two) listOf("~제목") else listOf("~제목", "~속성")) + blocks.map { it.id } + tailKeys
         reading.hold = ed.block
+        reading.margin = with(density) { CursorLine.toPx() }
+        // 각주를 적는 칸은 목록 밖에, 옆에 세운 속성은 제 칸에 있다.
+        reading.cursor = { ed.active?.takeIf { !it.startsWith(NoteField) && !(two && it.startsWith("@prop")) }?.let { ed.fields[it] }?.cursorAt?.invoke() }
         val column = (if (two) room - SideWidth - SideGap else room).coerceAtMost(Cv.readable)
         val whole = if (two) column + SideGap + SideWidth else column
         val left = gutter + (room - whole) / 2
@@ -328,11 +331,13 @@ internal fun PageFrame(
             bar(named)
             SaveStrip(desk.store, band.padding(vertical = 8.dp), list)
             PageStrips(desk, p, band.padding(vertical = 8.dp))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { body = it.boundsInWindow() }) {
+            // 키보드가 오르내리면 이 자리의 높이가 매 장면 바뀐다. BoxWithConstraints로 감싸면 그때마다 본문을 모두 다시 짠다.
+            Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { body = it.boundsInWindow() }) {
                 val pad = pagePadding(top = if (wide) 24.dp else 16.dp)
                 val gap = if (wide) 24.dp else 16.dp
                 val line = with(density) { CursorLine.toPx() }
-                CompositionLocalProvider(LocalBringIntoViewSpec provides remember(line) { CursorBand(line) }) {
+                val tall = with(density) { Cv.type.title.lineHeight.toPx() * 1.2f }
+                CompositionLocalProvider(LocalBringIntoViewSpec provides remember(line, tall, ed) { CursorBand(line, tall) { ed.active != null } }) {
                     LazyColumn(Modifier.fillMaxSize().keeps(reading).belowTap(list, edit) { if (!ed.guarded) desk.writeAtEnd() }, list, PaddingValues(start = left, end = full - left - column, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding())) {
                         head(two)
                         blocks.forEachIndexed { i, b ->
@@ -345,17 +350,16 @@ internal fun PageFrame(
                             }
                         }
                         tail(gap)
-                        if (edit && !desk.note) item("~추가") { QuietButton("블록 추가", { desk.adding = "" }, Modifier.animateItem().padding(top = 8.dp), icon = Ic.Plus, edge = EdgeAlign.Start) }
+                        if (edit && !desk.note) item("~추가") { QuietButton("블록 추가", { desk.adding = "" }, Modifier.padding(top = 8.dp), icon = Ic.Plus, edge = EdgeAlign.Start) }
                     }
-                    if (two) Beside(list, left + column + SideGap, maxHeight, pad, side!!)
+                    if (two) Beside(list, left + column + SideGap, pad, side!!)
                 }
                 if (edit) AskCard(ed, pages, categories, p.id, { ask, x -> calls.fill(ask, x) }, if (desk.note) null else ({ ask -> calls.fresh(ask) }))
                 NoteBalloon(desk, balloon, p, ctx.notes, ctx, edit)
             }
-            // 막대 · 각주 적기 · 빈자리가 같은 자리에서 교대한다.
-            CvSwap(if (edit) ed.noting ?: writing else false, Modifier.fillMaxWidth(), Alignment.BottomCenter, key = { if (it is NoteEdit) 2 else if (it == true) 1 else 0 }) { on ->
+            KeyboardDock<Any>(dock, { ed.active == null || ed.active == (it as? NoteEdit)?.field }) { on, live ->
                 if (on is NoteEdit) NoteBar(on, desk, p, ctx.notes, ctx, band)
-                else if (on == true) EditorBar(ed, p.blocks.firstOrNull { it.id == ed.block }?.isText == true && !(desk.note && p.blocks.firstOrNull()?.id == ed.block), calls.bar) else Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.ime))
+                else EditorBar(ed, p.blocks.firstOrNull { it.id == ed.block }?.isText == true && !(desk.note && p.blocks.firstOrNull()?.id == ed.block), calls.bar, live)
             }
         }
     } }
@@ -375,13 +379,16 @@ private fun Modifier.belowTap(list: LazyListState, on: Boolean, onTap: () -> Uni
 
 /** 본문 옆에 세운 속성. 제목 아래에서 시작해 제목이 넘어가면 위에 붙는다. 여기서 넘겨도 본문이 넘어간다. */
 @Composable
-private fun Beside(list: LazyListState, x: Dp, height: Dp, pad: PaddingValues, content: @Composable () -> Unit) {
+private fun Beside(list: LazyListState, x: Dp, pad: PaddingValues, content: @Composable () -> Unit) {
     val top = pad.calculateTopPadding()
     Box(
         Modifier.offset {
             val first = list.layoutInfo.visibleItemsInfo.firstOrNull()
             val y = if (first != null && first.index == 0) list.layoutInfo.beforeContentPadding + first.offset + first.size + 24.dp.roundToPx() else 0
             IntOffset(x.roundToPx(), y.coerceAtLeast(top.roundToPx()))
-        }.width(SideWidth).heightIn(max = height - top).scrollable(list, Orientation.Vertical, reverseDirection = true).verticalScroll(rememberScrollState()),
+        }.width(SideWidth).layout { m, c ->
+            val b = m.measure(c.copy(minHeight = 0, maxHeight = (c.maxHeight - top.roundToPx()).coerceAtLeast(0)))
+            layout(b.width, b.height) { b.place(0, 0) }
+        }.scrollable(list, Orientation.Vertical, reverseDirection = true).verticalScroll(rememberScrollState()),
     ) { Box(Modifier.padding(bottom = pad.calculateBottomPadding())) { content() } }
 }

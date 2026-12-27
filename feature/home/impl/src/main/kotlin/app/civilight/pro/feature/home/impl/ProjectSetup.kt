@@ -1,8 +1,6 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,11 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.FillCard
 import app.civilight.pro.core.designsystem.Ic
@@ -28,7 +23,6 @@ import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.StarMark
 import app.civilight.pro.core.designsystem.SwitchRow
 import app.civilight.pro.core.designsystem.iconSize
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.model.Portrait
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -99,7 +93,7 @@ internal fun ProjectSetup(key: ProjectSettingsKey) {
                 // 숨겨도 이 화면에 머문다. 떠나거나 5분이 지나면 잠긴다. 되돌리기로 다시 숨겨도 같다.
                 val keep = { session.keep(m.id) }
                 CvRow(
-                    if (hidden) copy.unhide else copy.hide, onClick = { if (hidden) door.trasher.unhide(m, keep) else door.trasher.hide(m, keep) }, lead = { LockMark(hidden) },
+                    if (hidden) copy.unhide else copy.hide, onClick = { if (hidden) door.trasher.unhide(m, keep) else door.trasher.hide(m, keep) }, lead = { RowIcon(if (hidden) Ic.Lock else Ic.Unlock) },
                     desc = if (hidden) "숨긴 ${copy.project}에만 보임" else "기기 잠금으로 열기", minHeight = 56.dp, line = true,
                 )
                 CvRow("삭제", onClick = { door.trasher.project(m) { nav.toHome() } }, lead = { RowIcon(Ic.Trash, Cv.colors.danger) }, color = Cv.colors.danger, line = true)
@@ -119,17 +113,3 @@ internal fun ProjectSetup(key: ProjectSettingsKey) {
 
 @Composable
 private fun Card(rows: @Composable ColumnScope.() -> Unit) = FillCard { Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), content = rows) }
-
-/** 숨김 줄의 자물쇠. 숨기면 열려 있던 고리의 끝이 내려와 닫힌다. */
-@Composable
-private fun LockMark(shut: Boolean) {
-    val at = animateFloatAsState(if (shut) 1f else 0f, CvMotion.normal(0.002f).orSnap(), label = "고리")
-    Box {
-        RowIcon(Ic.Unlock)
-        Box(Modifier.drawWithContent {
-            // 두 그림은 고리의 오른쪽 끝만 다르다. 그 끝을 위에서부터 드러낸다.
-            val t = at.value.coerceIn(0f, 1f)
-            if (t > 0f) clipRect(left = size.width / 2, bottom = size.height * (6.5f + 4f * t) / 24f) { this@drawWithContent.drawContent() }
-        }) { RowIcon(Ic.Lock) }
-    }
-}

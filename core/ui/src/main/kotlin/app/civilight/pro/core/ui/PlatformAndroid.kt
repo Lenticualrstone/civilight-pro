@@ -32,14 +32,16 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BackHandler(enabled: Boolean = true, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 
-/** 사진 고르기(시스템 사진 선택기, 권한 없음). 돌려준 것을 부르면 창이 뜨고, 고른 사진의 바이트가 [onPicked]로 온다(안 고르면 null). */
+/** 사진 고르기(시스템 사진 선택기, 권한 없음). 돌려준 것을 부르면 창이 뜨고, 고른 사진의 바이트가 [onPicked]로 온다(안 고르면 null). 고른 순간 [onChosen] — 클라우드의 사진은 읽는 데 오래 걸릴 수 있다. */
 @Composable
-fun rememberPhotoPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
+fun rememberPhotoPicker(onChosen: () -> Unit = {}, onPicked: (ByteArray?) -> Unit): () -> Unit {
+    val chosen = rememberUpdatedState(onChosen)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cb = rememberUpdatedState(onPicked)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) { cb.value(null); return@rememberLauncherForActivityResult }
+        chosen.value()
         scope.launch {
             val bytes = withContext(IoDispatcher) {
                 runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()

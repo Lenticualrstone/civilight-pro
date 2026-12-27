@@ -28,7 +28,6 @@ import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.MenuPlace
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.designsystem.LocalOverlay
-import kotlinx.coroutines.delay
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
@@ -117,11 +116,12 @@ internal fun rememberEditorCalls(desk: PageDesk, openPage: (String) -> Unit): Ed
     holder[0] = calls
     // 만들지 않고 닫았다: 쓰던 자리로. 시트가 바뀌는 사이는 닫은 것이 아니다.
     val overlay = LocalOverlay.current
-    LaunchedEffect(overlay.open) {
-        if (overlay.open || calls.asked == null) return@LaunchedEffect
-        delay(100)
-        calls.asked?.let { desk.ed.focus(it.field, it.range.max) }
-        calls.asked = null
+    LaunchedEffect(overlay, calls) {
+        snapshotFlow { overlay.open }.collect { up ->
+            if (up) return@collect
+            calls.asked?.let { desk.ed.focus(it.field, it.range.max) }
+            calls.asked = null
+        }
     }
     remember(desk) {
         desk.end = { focus.clearFocus(); keyboard?.hide() }
@@ -143,7 +143,7 @@ internal fun rememberEditorCalls(desk: PageDesk, openPage: (String) -> Unit): Ed
     return calls
 }
 
-/** 화면 키보드가 다 올라온 뒤 한 번, 커서 줄을 보이는 자리로. */
+/** 화면 키보드가 다 올라온 뒤 한 번, 커서 줄이 그래도 가려져 있으면 보이는 자리로. 오르는 동안은 [ReadingLine]이 지킨다. */
 @Composable
 internal fun KeepCursor(ed: EditorState) {
     val ime = WindowInsets.ime

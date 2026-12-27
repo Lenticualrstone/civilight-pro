@@ -5,16 +5,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,8 +49,6 @@ import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.SecondaryButton
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.page
-import app.civilight.pro.core.effects.light.ScrollLight
-import app.civilight.pro.core.effects.light.searchLight
 import app.civilight.pro.core.format.SearchText
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -65,8 +65,6 @@ import app.civilight.pro.core.ui.kindIcon
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
-import app.civilight.pro.core.ui.shared
-import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.NoteKey
@@ -142,11 +140,11 @@ fun SearchScreen(key: SearchKey) {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    // 목록의 아래 여백이 이미 비켜 둔 만큼은 키보드의 높이에서 뺀다.
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = LocalPaperBottom.current)))) {
         PageBar(if (wide) "" else "검색", root = wide) { if (wide) IconBtn(Ic.Close, "검색 닫기", nav::back) }
         SearchBox(query, { seek(it) }, if (scope == null) "모든 ${copy.project}에서 검색" else "제목과 본문 검색") { keepAsked(); keyboard?.hide() }
         val list = rememberLazyListState()
-        ScrollLight(list)
         var place by rememberSaveable { mutableStateOf("") }
         val here = "${shown?.query}\n$tab"
         // 찾는 말이나 칩이 바뀌면 맨 위부터. 돌아온 것이면 보던 자리 그대로.
@@ -161,10 +159,10 @@ fun SearchScreen(key: SearchKey) {
                     if (shown.rows.isNotEmpty()) group("recent", "최근 페이지", shown.rows, first = asks.isEmpty()) { open(it) }
                 }
                 shown.rows.isEmpty() -> item("none") {
-                    Moving { NothingFound(shown.query, scope == null, copy.project, !readOnly) { new.open(scope, title = shown.query) } }
+                    Paged { NothingFound(shown.query, scope == null, copy.project, !readOnly) { new.open(scope, title = shown.query) } }
                 }
                 else -> {
-                    item("chips") { Moving { FindChips(shown, tab, memos = scope == null, copy.manuscript, copy.notes) { tab = it } } }
+                    item("chips") { Paged { FindChips(shown, tab, memos = scope == null, copy.manuscript, copy.notes) { tab = it } } }
                     val names = mapOf(FindTab.Project to copy.project, FindTab.Page to "페이지", FindTab.Script to copy.manuscript, FindTab.Memo to copy.notes)
                     shown.sections(tab).forEach { t -> group(t.name, names[t].orEmpty(), shown.groups[t].orEmpty(), first = false) { open(it) } }
                 }
@@ -177,11 +175,10 @@ fun SearchScreen(key: SearchKey) {
 private fun SearchBox(query: String, onQuery: (String) -> Unit, hint: String, onSearch: () -> Unit) {
     val focus = remember { FocusRequester() }
     var entered by rememberSaveable { mutableStateOf(false) }
-    var lit by remember { mutableStateOf(false) }
     // 처음 들어왔을 때만 커서를 둔다. 결과를 보고 돌아왔을 때 자판이 결과를 가리지 않게.
-    LaunchedEffect(Unit) { if (!entered) { entered = true; lit = true; focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!entered) { entered = true; focus.requestFocus() } }
     Box(Modifier.page().padding(top = 12.dp, bottom = 12.dp)) {
-        CvSearch(query, onQuery, hint, Modifier.fillMaxWidth().shared("search").searchLight(lit, CircleShape).focusRequester(focus), onSearch = onSearch)
+        CvSearch(query, onQuery, hint, Modifier.fillMaxWidth().focusRequester(focus), onSearch = onSearch)
     }
 }
 
@@ -195,20 +192,20 @@ private fun FindChips(found: Found, tab: FindTab, memos: Boolean, manuscript: St
 
 /** 최근 검색. 누르면 그 말로 다시 찾는다. */
 private fun LazyListScope.askedRows(words: List<String>, onPick: (String) -> Unit) {
-    item("h:asked", "head") { Moving { Section("최근 검색") } }
+    item("h:asked", "head") { Paged { Section("최근 검색") } }
     itemsIndexed(words, { _, w -> "ask:$w" }, { _, _ -> "ask" }) { i, w ->
-        Moving { CvRow(w, onClick = { onPick(w) }, lead = { RowIcon(Ic.Clock) }, line = i > 0, minHeight = 48.dp, clickLabel = "검색") }
+        Paged { CvRow(w, onClick = { onPick(w) }, lead = { RowIcon(Ic.Clock) }, line = i > 0, minHeight = 48.dp, clickLabel = "검색") }
     }
 }
 
 /** [id] = 줄 열쇠에 쓰는 이름(보이는 이름은 설정에서 바꿀 수 있어 서로 같을 수 있다). [first] = 입력란 바로 아래의 묶음(입력란의 아래 여백이 이미 있다). */
 private fun LazyListScope.group(id: String, name: String, rows: List<FindRow>, first: Boolean, open: (FindRow) -> Unit) {
-    item("h:$id", "head") { Moving { Section(name, if (first) Modifier else Modifier.padding(top = 20.dp)) } }
-    if (rows.isEmpty()) item("n:$id", "none") { Moving { Text("결과 없음", Modifier.padding(vertical = 8.dp), style = Cv.type.caption, color = Cv.colors.sub) } }
+    item("h:$id", "head") { Paged { Section(name, if (first) Modifier else Modifier.padding(top = 20.dp)) } }
+    if (rows.isEmpty()) item("n:$id", "none") { Paged { Text("결과 없음", Modifier.padding(vertical = 8.dp), style = Cv.type.caption, color = Cv.colors.sub) } }
     itemsIndexed(rows, { _, r -> r.key }, { _, _ -> "row" }) { i, r ->
-        Moving {
+        Paged {
             val desc = if (r.project != null) countsLine(rememberSummaries()[r.projectId], LocalAppCopy.current) else r.desc
-            CvRow(r.title.ifBlank { "제목 없음" }, onClick = { open(r) }, lead = { FindMark(r) }, desc = desc, line = i > 0, minHeight = 64.dp, marks = r.marks, descMarks = r.descMarks, titleModifier = (r.project?.id ?: r.page?.id)?.let { Modifier.sharedText("name-$it", Cv.type.item, Cv.type.title) } ?: Modifier)
+            CvRow(r.title.ifBlank { "제목 없음" }, onClick = { open(r) }, lead = { FindMark(r) }, desc = desc, line = i > 0, minHeight = 64.dp, marks = r.marks, descMarks = r.descMarks)
         }
     }
 }
@@ -225,7 +222,7 @@ private fun FindMark(r: FindRow) {
             // 줄 하나를 그리려고 그 프로젝트를 통째로 열지 않는다.
             val metas by LocalAppContainer.current.projects.projects.collectAsState()
             val meta = metas.firstOrNull { it.id == r.projectId }
-            if (meta != null && (page.kind == Category.Character || page.portrait != null)) PageMark(page, meta, r.nth, Modifier.shared("face-${page.id}"), 32.dp)
+            if (meta != null && (page.kind == Category.Character || page.portrait != null)) PageMark(page, meta, r.nth, size = 32.dp)
             else RowIcon(meta?.categories?.firstOrNull { it.id == page.kind }?.let(::kindIcon) ?: Ic.category(page.kind))
         }
     }

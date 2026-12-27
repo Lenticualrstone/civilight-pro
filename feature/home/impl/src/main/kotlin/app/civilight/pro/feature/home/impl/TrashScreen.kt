@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,7 +30,6 @@ import app.civilight.pro.core.designsystem.RowAction
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.page
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.ProjectMeta
 import app.civilight.pro.core.model.TrashKind
@@ -97,11 +95,11 @@ fun TrashScreen(key: TrashKey) {
         if (list.isEmpty()) Column(Modifier.weight(1f).page().padding(top = 12.dp, bottom = LocalPaperBottom.current)) {
             CvEmpty("휴지통 비어 있음", "삭제한 것은 30일 동안 여기에 보관")
         }
-        else LazyColumn(Modifier.weight(1f), rememberLazyListState().also { ScrollLight(it) }, contentPadding = pagePadding(top = 12.dp, horizontal = 0.dp)) {
-            item("note", "note") { Moving { Text("30일 뒤 영구 삭제", Modifier.padding(bottom = 12.dp), style = Cv.type.plain, color = Cv.colors.sub) } }
+        else LazyColumn(Modifier.weight(1f), contentPadding = pagePadding(top = 12.dp, horizontal = 0.dp)) {
+            item("note", "note") { Paged { Text("30일 뒤 영구 삭제", Modifier.padding(bottom = 12.dp), style = Cv.type.plain, color = Cv.colors.sub) } }
             itemsIndexed(list, { _, e -> e.id }, { _, _ -> true }) { i, e ->
                 val stuck = locked(e)
-                Moving {
+                Paged {
                     CvRow(
                         e.listName(), onClick = { if (stuck) notice.show(if (web) WEB_LOCKED else READ_ONLY) else trasher.purge(e) },
                         lead = { RowIcon(trashIcon(e, metas)) }, desc = trashLine(e, copy.manuscript, now, project), line = i > 0, clickLabel = "영구 삭제",

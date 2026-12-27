@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -52,7 +47,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -62,13 +56,11 @@ import app.civilight.pro.core.designsystem.CvType
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.iconSize
-import app.civilight.pro.core.effects.light.landingLight
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.ui.PageFace
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.kindIcon
-import app.civilight.pro.core.ui.peekFrom
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -150,10 +142,8 @@ internal class CardDeed(val label: String, val act: () -> Unit)
 internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: ProjectStore, tones: Tones, onPick: (String) -> Unit, deeds: (CardInfo) -> List<CardDeed>, draft: Draft?, aimed: Boolean = false) {
     val c = Cv.colors
     val card = node.info
-    val pick by animateFloatAsState(if (picked || aimed) 1f else 0f, tween(if (Cv.reducedMotion) 0 else 100), label = "고름")
+    val on = picked || aimed
     val lost = card.kind == CardInfo.Kind.Lost
-    // 가만히 있는 카드는 그림자를 셈하지도 않는다.
-    val lifted by remember(node) { derivedStateOf { node.up > 0f } }
     Box(
         Modifier.zIndex(node.z.toFloat()).layout { m, _ ->
             val w = (node.hw * 2 * density).roundToInt(); val h = (node.hh * 2 * density).roundToInt()
@@ -161,22 +151,20 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
             layout(0, 0) {
                 p.placeWithLayer(-w / 2, -h / 2) {
                     translationX = node.x * density; translationY = node.y * density
-                    val s = (1 + 0.04f * node.up) * (0.92f + 0.08f * node.seen)
-                    scaleX = s; scaleY = s; alpha = node.seen * node.dim
+                    alpha = node.dim
                 }
             }
         }
-            .landingLight(node.landed, Shape, node.landAt, DpSize(1.dp, 1.dp), node.landPower)
-            .then(if (lifted) Modifier.dropShadow(Shape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * node.up } else Modifier)
+            .then(if (node.held) Modifier.dropShadow(Shape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f } else Modifier)
             .background(c.bg, Shape)
             .drawWithContent {
                 val r = CornerRadius(CARD_R.dp.toPx())
                 if (node.pressed) drawRoundRect(c.on, cornerRadius = r, alpha = 0.075f)
                 drawContent()
-                val w = (1 + pick).dp.toPx()
+                val w = (if (on) 2 else 1).dp.toPx()
                 drawRoundRect(
-                    lerp(c.edge, c.accent, pick), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.x - w / 2),
-                    style = Stroke(w, pathEffect = if (lost && pick == 0f) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())) else null),
+                    if (on) c.accent else c.edge, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.x - w / 2),
+                    style = Stroke(w, pathEffect = if (lost && !on) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())) else null),
                 )
             }
             .then(
@@ -195,7 +183,7 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
         } else Row(Modifier.fillMaxSize().padding(start = 13.dp, end = 17.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Lead(card, store, tones)
             Column(Modifier.weight(1f)) {
-                Text(card.title, if (card.page != null) Modifier.peekFrom("name-${card.page.id}") else Modifier, style = sizer.name, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.title, style = sizer.name, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (card.desc.isNotEmpty()) Text(card.desc, style = sizer.desc, color = c.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -205,7 +193,7 @@ internal fun CardView(node: CardNode, picked: Boolean, sizer: CardSizer, store: 
 @Composable
 private fun Lead(card: CardInfo, store: ProjectStore, tones: Tones) {
     val p = card.page
-    if (p != null && faced(p)) PageFace(p, store, tones, Modifier.peekFrom("face-${p.id}"), FACE.dp)
+    if (p != null && faced(p)) PageFace(p, store, tones, size = FACE.dp)
     else Icon(cardIcon(card), null, Modifier.size(iconSize(ICON.dp)), tint = Cv.colors.sub)
 }
 

@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.scenario.impl
 
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Stable
@@ -32,7 +30,9 @@ internal class Follow(val list: LazyListState) {
     private var pinned = false
 
     val atEnd: Boolean get() = !list.canScrollForward
-    val last: Int get() = (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+    /** 끝의 빈칸이 조금 가렸어도 마지막 블록이 다 보이면 맨 아래를 보는 것으로 친다. */
+    private val seesEnd: Boolean get() = atEnd || list.layoutInfo.let { i -> i.visibleItemsInfo.lastOrNull()?.index == i.totalItemsCount - 1 }
+    private val last: Int get() = (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
 
     /** 화면을 짤 때마다, 놓기 전에 부른다. [now] = 창의 틀과 글자 크기. */
     fun turning(now: Any) {
@@ -52,7 +52,7 @@ internal class Follow(val list: LazyListState) {
         val held = hold?.let(::info)
         // 폭이 바뀌면(접고 펴기 · 사이드 보기) 줄바꿈이 달라져 붙잡은 블록의 높이를 아직 모른다 — 놓인 뒤 [reveal]이 맞춘다.
         if (held != null) { if (!turned) under(held, h)?.let { list.requestScrollToItem(held.index, it) } }
-        else if ((pinned || atEnd) && list.layoutInfo.totalItemsCount > 0) list.requestScrollToItem(last + 1)
+        else if ((pinned || seesEnd) && list.layoutInfo.totalItemsCount > 0) list.requestScrollToItem(last + 1)
         // 줄바꿈이 달라져도 읽던 곳(화면의 42% 높이에 있던 블록)은 있던 높이에 그대로.
         else if (turned && was > 0) reading(was)?.let { list.requestScrollToItem(it.index, -it.offset) }
     }
@@ -77,19 +77,11 @@ internal class Follow(val list: LazyListState) {
         return ScrollMark(i.key as String, -i.offset)
     }
 
-    /** 멀면 먼저 가까이로 건너뛴 뒤 이어서 움직인다(블록 천 개를 다 지나가지 않게). */
-    suspend fun toEnd(calm: Boolean) = go(last, calm)
-    suspend fun toTop(calm: Boolean) = go(0, calm)
+    suspend fun toEnd() = list.scrollToItem(last)
+    suspend fun toTop() = list.scrollToItem(0)
 
-    private suspend fun go(index: Int, calm: Boolean) {
-        if (calm) { list.scrollToItem(index); return }
-        val far = 12
-        if (index - list.firstVisibleItemIndex > far * 2) list.scrollToItem(index - far) else if (list.firstVisibleItemIndex - index > far) list.scrollToItem(index + far)
-        list.animateScrollToItem(index)
-    }
-
-    /** 블록이 안 보이거나 잘렸으면 보이는 데까지만 움직인다. */
-    suspend fun reveal(index: Int, key: String, spec: FiniteAnimationSpec<Float>?) {
+    /** 블록이 안 보이거나 잘렸으면 보이는 데까지만 한 번에 넘긴다. */
+    suspend fun reveal(index: Int, key: String) {
         val i = info(key)
         val top = list.layoutInfo.viewportStartOffset + list.layoutInfo.beforeContentPadding
         val end = list.layoutInfo.viewportEndOffset - margin
@@ -99,7 +91,7 @@ internal class Follow(val list: LazyListState) {
             i.offset < top -> i.offset - top
             else -> return
         }
-        if (spec == null) list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + by) else list.animateScrollBy(by.toFloat(), spec)
+        list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset + by)
     }
 }
 

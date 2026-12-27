@@ -30,7 +30,6 @@ import app.civilight.pro.core.designsystem.RowAction
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.page
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
@@ -77,13 +76,13 @@ internal fun ArchiveShelf(key: ArchiveKey) {
         if (oldCh.isEmpty() && oldPg.isEmpty()) Column(Modifier.weight(1f).page().padding(top = 12.dp, bottom = LocalPaperBottom.current)) {
             CvEmpty("보관한 것 없음", "장이나 페이지의 「${copy.toArchive}」으로 목록과 검색에서 빼 두기")
         }
-        else LazyColumn(Modifier.weight(1f), list.also { ScrollLight(it) }, contentPadding = pagePadding(top = 12.dp, horizontal = 0.dp)) {
+        else LazyColumn(Modifier.weight(1f), list, contentPadding = pagePadding(top = 12.dp, horizontal = 0.dp)) {
             if (readOnly && !web) item("strip") { Box(Modifier.page().padding(bottom = 12.dp)) { ReadOnlyStrip() } }
             if (oldCh.isNotEmpty()) {
-                item("chapters", "head") { Moving { Section(copy.manuscript, line = false) } }
+                item("chapters", "head") { Paged { Section(copy.manuscript, line = false) } }
                 itemsIndexed(oldCh, { _, c -> c.id }, { _, _ -> true }) { i, c ->
                     val name = chapterName(c.title).ifEmpty { c.title.ifBlank { "이름 없는 장" } }
-                    Moving {
+                    Paged {
                         KeptRow(
                             name, "블록 ${c.order.size} · ${dayLabel(c.updatedAt)}", i > 0, ChapterKey(key.projectId, c.id), "${copy.manuscript} 목록으로", readOnly, web,
                             lead = { Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { RowIcon(Ic.Pen) } },
@@ -93,10 +92,10 @@ internal fun ArchiveShelf(key: ArchiveKey) {
                 }
             }
             if (oldPg.isNotEmpty()) {
-                item("pages", "head") { Moving { Section(copy.wiki, if (oldCh.isEmpty()) Modifier else Modifier.padding(top = 20.dp), line = oldCh.isNotEmpty()) } }
+                item("pages", "head") { Paged { Section(copy.wiki, if (oldCh.isEmpty()) Modifier else Modifier.padding(top = 20.dp), line = oldCh.isNotEmpty()) } }
                 itemsIndexed(oldPg, { _, p -> p.id }, { _, _ -> true }) { i, p ->
                     val kind = kinds[p.kind] ?: "페이지"
-                    Moving {
+                    Paged {
                         KeptRow(
                             p.title.ifBlank { "제목 없음" }, "$kind · ${dayLabel(p.updatedAt)}", i > 0, PageKey(key.projectId, p.id), "${copy.wiki} › $kind 목록으로", readOnly, web,
                             lead = { PageMark(p, store, tones) }, onDelete = { trasher.page(store, p) },

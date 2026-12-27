@@ -15,7 +15,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -23,7 +22,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.ScrollMark
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.LocalCvGutter
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalInPane
@@ -43,7 +41,7 @@ internal fun ListAndDetail(split: Boolean, selected: String?, detail: @Composabl
             Box(if (split) Modifier.width(width).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { list() }
             if (split) Box(Modifier.weight(1f).fillMaxHeight().drawWithContent { drawContent(); drawRect(line, size = Size(1.dp.toPx(), size.height)) }) {
                 CompositionLocalProvider(LocalInPane provides true) {
-                    CvSwap(selected, Modifier.fillMaxSize(), Alignment.TopStart) { id -> if (id != null) holder.SaveableStateProvider(id) { detail(id) } }
+                    if (selected != null) holder.SaveableStateProvider(selected) { detail(selected) }
                 }
             }
         }

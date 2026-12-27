@@ -15,10 +15,10 @@
   - 시트 하나: 사진 선택 · 아이콘 · 대표색 넷 + 직접 고르기 · 지우기. 「완료」를 눌러야 `onSave`가 온다. `onSave(null)` = 아무것도 고르지 않음.
   - `tone` = 색을 정하지 않았을 때 보이는 색(페이지는 `rememberTones(store).of(page.id)`). `open`으로 여닫으면 닫히는 움직임까지 보인다.
   - 페이지에 저장할 때는 `page.withPortrait(it)` — 색을 새로 고르면 색상 블록에서 정한 대표색이 물러난다.
-- `ImageCropDialog(store, outW, outH, recropPath, maxEdge, onDismiss, onSaved)`: 이미지 블록의 사진 고르기 → 자르기 → 저장.
-- 자르기(`CropScreen.kt` · `CropState.kt`, 내부): 끌기 · 두 손가락 · 두 번 두드림 · 마우스 휠. 끝에서는 고무줄, 놓으면 틀 안으로. 보이는 그대로 저장하고, 동그란 틀이어도 네모로 저장한다.
+- `ImageCropDialog(store, recropPath, maxEdge, onDismiss, onSaved, open)`: 이미지 블록의 사진. 고른 사진은 원본의 비율 그대로 저장한다. `recropPath`를 주면 자르기 화면 — 비율을 정하지 않고 틀의 모서리와 변을 끈다(`FreeCrop.kt`, 내부).
+- 프로필 · 커버 자르기(`CropScreen.kt` · `CropState.kt`, 내부): 끌기 · 두 손가락 · 두 번 두드림 · 마우스 휠. 끝에서는 고무줄, 놓으면 틀 안으로. 보이는 그대로 저장하고, 동그란 틀이어도 네모로 저장한다.
 - `PortraitView(...)`: 그림만. 페이지의 얼굴은 `PageFace`, 프로젝트는 `ProjectFace`. `PortraitIcons`: 아이콘 열쇠 → 그림 · 읽어 주는 이름.
-- `rememberProjectImage(store, path)`: 프로젝트 안의 그림(24MB까지 담아 둔다).
+- `rememberProjectImage(store, path)`: 프로젝트 안의 그림(24MB까지 담아 둔다). `rememberImageRatio(store, path)`: 그림을 푸는 동안 같은 높이를 비워 두기 위한 비율.
 
 ## 색 고르기 (`ColorPicker.kt` · `ColorChips.kt` · `ColorBars.kt` · `Eyedropper.kt`)
 - `ColorPickerSheet(state, onCancel, onDone, title, revertLabel, onRevert, chipGroups, showBaseSwatches, onPhoto, onChange, open)`, 시트 없이 쓰려면 `ColorPicker(...)`. 상태는 `rememberColorPickerState(initial, minValue)`.

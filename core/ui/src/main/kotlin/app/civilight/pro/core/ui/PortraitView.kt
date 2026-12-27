@@ -47,6 +47,17 @@ private object PhotoCache {
 /** 방금 저장한 그림을 바로 보이게 담아 둔다(파일을 다시 읽는 동안 비지 않게). */
 internal fun keepPhoto(store: ProjectStore, path: String, image: ImageBitmap) = PhotoCache.put("${store.projectId}/$path", PHOTO_FULL, image)
 
+/** 한 번 읽은 그림의 비율(가로 ÷ 세로). 파일 이름이 내용의 해시라 바뀌지 않는다. 메인 스레드에서만 만진다. */
+private val ratios = HashMap<String, Float>()
+
+/** 그림의 비율. 파일의 머리만 바로 읽어, 그림을 푸는 동안에도 같은 높이의 자리를 비워 둘 수 있게 한다. 없거나 못 읽으면 null. */
+@Composable
+fun rememberImageRatio(store: ProjectStore, path: String?): Float? = remember(store.projectId, path) {
+    if (path == null) return@remember null
+    val key = "${store.projectId}/$path"
+    ratios[key] ?: store.imageFile(path)?.let(::photoSize)?.let { it.width.toFloat() / it.height }?.also { ratios[key] = it }
+}
+
 /** 프로젝트 안의 그림. 읽는 동안과 못 읽었을 때는 null. [shown] = 보일 크기(px, 짧은 변) — 작은 얼굴과 표지는 그만큼만 푼다. 0이면 원래 크기. */
 @Composable
 fun rememberProjectImage(store: ProjectStore?, path: String?, shown: Int = 0): ImageBitmap? =

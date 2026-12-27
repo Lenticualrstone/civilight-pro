@@ -128,7 +128,7 @@ fun LinkLight(glow: LinkGlow, shape: Shape, modifier: Modifier = Modifier) {
                 val u = link.poses[i]
                 if (shader == null) { still?.value?.let { drawStill(it, w, h, u.a) }; continue }
                 field.frame(w, h, LightDebug.time?.toDouble() ?: if (calm) 6.0 else link.time, dark, palette, u)
-                drawLight(shader, field, veil, w, h, u.top)
+                drawLight(shader, field, veil, w, h)
             }
         },
     )

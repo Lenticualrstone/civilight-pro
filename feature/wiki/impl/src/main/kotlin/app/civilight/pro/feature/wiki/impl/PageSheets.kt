@@ -23,13 +23,13 @@ internal fun EditorSheets(desk: PageDesk, p: WikiPage, pages: List<WikiPage>, ca
     if (pick != null) last[0] = pick
     PagePickSheet(
         pick != null, last[0]?.title.orEmpty(), pages, categories, p.id, desk.store, tones, desk::closePick, if (desk.note) null else calls::fresh,
-        empty = if (desk.note) "다른 메모 없음" else "아직 페이지 없음", onPick = desk::picked,
+        empty = if (desk.note) "다른 메모 없음" else "아직 페이지 없음", onPick = desk::picked, seek = last[0]?.seat != null,
     )
     val line = desk.line
     val shown = remember { arrayOf(line) }
     if (line != null) shown[0] = line
     shown[0].let { x -> LineSheet(line?.now, x?.title.orEmpty(), x?.name.orEmpty(), x?.hint.orEmpty(), { desk.line = null }, if (x?.url == true) KeyboardType.Uri else KeyboardType.Text) { v -> x?.save?.invoke(v) } }
-    Lingering(desk.image) { ask, open -> ImageCropDialog(desk.store, 1600, 1200, ask.recrop, onDismiss = { desk.image = null }, onSaved = { path -> desk.image = null; desk.imageDone(ask, path) }, open = open) }
+    Lingering(desk.image) { ask, open -> ImageCropDialog(desk.store, ask.recrop, onDismiss = { desk.image = null }, onSaved = { path -> desk.image = null; desk.imageDone(ask, path) }, open = open) }
     ColorHost(desk.color, p, ctx.names, desk.store, { c -> desk.env.preview = desk.color?.takeIf { !it.fresh }?.let { k -> c?.let { k.id to it } } }, { desk.color = null }) { c -> desk.color?.let { desk.color = null; desk.colorDone(it, c) } }
     ColorValueSheet(p.blocks.firstOrNull { it.id == desk.colorShown }) { desk.colorShown = null }
     ImageViewer(desk.enlarge, desk.store) { desk.enlarge = null }

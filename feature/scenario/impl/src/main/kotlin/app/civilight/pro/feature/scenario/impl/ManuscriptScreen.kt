@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,7 +45,6 @@ import app.civilight.pro.core.designsystem.CvMenu
 import app.civilight.pro.core.designsystem.CvNotice
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.CvSheet
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
@@ -62,7 +60,6 @@ import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.rememberReorder
 import app.civilight.pro.core.designsystem.reorderHandle
 import app.civilight.pro.core.designsystem.reorderItem
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.effects.light.landingLight
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -102,7 +99,6 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
     CvBack(ordering) { wants = false }
 
     val list = rememberLazyListState()
-    ScrollLight(list)
     val order = rememberOrder(store, live, notice)
     val reorder = rememberReorder(list, order::over, order::drop) { order.cancel() }
     LaunchedEffect(reorder.landings) { order.landed(reorder.landed) }
@@ -115,21 +111,19 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
 
     Column(Modifier.fillMaxSize()) {
         PageBar("", crumbs = listOf(Crumb(copy.manuscript)), onBack = if (ordering) ({ wants = false }) else null) {
-            CvSwap(ordering, align = Alignment.CenterEnd) { on ->
-                if (on) QuietButton("완료", { wants = false }, strong = true, description = "순서 변경 완료")
-                else Row {
-                    IconBtn(Ic.Search, "검색", { nav.go(SearchKey(key.projectId)) })
-                    Box {
-                        val link = LocalLinkDoor.current
-                        IconBtn(Ic.More, "더 보기", { more = true })
-                        CvMenu(more, { more = false }, buildList {
-                            if (link != null) add(MenuItem(link.title, Ic.Globe) { link.start() })
-                            if (!readOnly) {
-                                add(MenuItem("새 장", Ic.Plus) { new() })
-                                add(MenuItem("순서 변경", Ic.Swap, enabled = live.size > 1) { wants = true })
-                            }
-                        }, title = "더 보기")
-                    }
+            if (ordering) QuietButton("완료", { wants = false }, strong = true, description = "순서 변경 완료")
+            else {
+                IconBtn(Ic.Search, "검색", { nav.go(SearchKey(key.projectId)) })
+                Box {
+                    val link = LocalLinkDoor.current
+                    IconBtn(Ic.More, "더 보기", { more = true })
+                    CvMenu(more, { more = false }, buildList {
+                        if (link != null) add(MenuItem(link.title, Ic.Globe) { link.start() })
+                        if (!readOnly) {
+                            add(MenuItem("새 장", Ic.Plus) { new() })
+                            add(MenuItem("순서 변경", Ic.Swap, enabled = live.size > 1) { wants = true })
+                        }
+                    }, title = "더 보기")
                 }
             }
         }
@@ -139,9 +133,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
             Text(copy.manuscript, Modifier.semantics { heading() }, style = Cv.type.title, color = Cv.colors.on)
             CvEmpty("아직 장 없음", if (readOnly) "읽기 전용" else "첫 장을 만들면 바로 쓰기 시작") { if (!readOnly) PrimaryButton("새 장", { new() }, Modifier.fillMaxWidth(), icon = Ic.Plus) }
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp + LocalPaperBottom.current)) {
-            item("~제목") {
-                CvSwap(ordering, Modifier.page().padding(bottom = 12.dp), Alignment.CenterStart) { Text(if (it) "순서 변경" else copy.manuscript, Modifier.semantics { heading() }, style = Cv.type.title, color = Cv.colors.on) }
-            }
+            item("~제목") { Text(if (ordering) "순서 변경" else copy.manuscript, Modifier.page().padding(bottom = 12.dp).semantics { heading() }, style = Cv.type.title, color = Cv.colors.on) }
             chapterRows(order, reorder, ordering, stats, page = true, onOpen = { nav.go(ChapterKey(key.projectId, it.id)) }, onMenu = if (readOnly) null else ({ menu = it.id })) { c ->
                 CvMenu(menu == c.id, { if (menu == c.id) menu = null }, listOf(
                     MenuItem("이름 변경", Ic.Pen) { rename = c },
@@ -150,7 +142,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
                     MenuItem("삭제", Ic.Trash, danger = true) { trash.chapter(store, c.copy(index = live.indexOf(c)), stats[c.id]?.blocks ?: c.order.size) },
                 ), MenuPlace.Block, "장 메뉴")
             }
-            if (!readOnly && !ordering) item("~새 장") { Box(Modifier.animateItem().page().padding(top = 12.dp)) { QuietButton("새 장", { new() }, icon = Ic.Plus, edge = EdgeAlign.Start) } }
+            if (!readOnly && !ordering) item("~새 장") { Box(Modifier.page().padding(top = 12.dp)) { QuietButton("새 장", { new() }, icon = Ic.Plus, edge = EdgeAlign.Start) } }
         }
     }
     RenameSheet(rename, { rename = null }) { c, t -> store.rename(c.id, t.ifEmpty { chapterLabel(live.indexOfFirst { it.id == c.id }.coerceAtLeast(0), "") }, notice) }
@@ -172,16 +164,19 @@ internal class ChapterOrder(private val store: ProjectStore, private val notice:
     var live by mutableStateOf<List<Chapter>>(emptyList())
     private var moving by mutableStateOf<List<String>?>(null)
     val lights = mutableStateMapOf<String, Int>()
-    val numbers = ChapterNumbers()
+    /** 손에 들려 있거나 앉는 중일 때, 들기 전의 차례. 장의 번호는 앉은 뒤에 바뀐다. */
+    private var held by mutableStateOf<List<String>?>(null)
     private var dropped: Any? = null
     val shown: List<Chapter> get() = moving?.let { ids -> val by = live.associateBy { it.id }; ids.mapNotNull(by::get).takeIf { it.size == live.size } } ?: live
 
+    /** 보일 번호(0부터). [at] = 지금 놓인 자리. */
+    fun number(id: String, at: Int): Int = numberIn(held, id, at)
     fun follow(now: List<Chapter>) { live = now; if (moving == now.map { it.id }) moving = null }
-    fun over(a: Any, b: Any): Boolean = moved(shown.map { it.id }, a as String, b as? String ?: "")?.let { numbers.busy = true; moving = it; true } ?: false
+    fun over(a: Any, b: Any): Boolean = moved(shown.map { it.id }, a as String, b as? String ?: "")?.let { if (held == null) held = live.map { c -> c.id }; moving = it; true } ?: false
     fun drop(key: Any) { if (save()) dropped = key }
     /** 놓지 않고 손짓을 빼앗겼다: 모두 원래 자리로. */
     fun cancel() { moving = null }
-    fun landed(key: Any?) { numbers.busy = false; if (key != null && key == dropped) { dropped = null; light(key as String) } }
+    fun landed(key: Any?) { held = null; if (key != null && key == dropped) { dropped = null; light(key as String) } }
     fun step(id: String, by: Int) {
         val ids = shown.map { it.id }
         val to = ids.getOrNull(ids.indexOf(id) + by) ?: return
@@ -199,11 +194,13 @@ internal class ChapterOrder(private val store: ProjectStore, private val notice:
     }
 }
 
+/** 들기 전의 차례([held])가 있으면 그 번호, 없거나 거기 없는 장이면 놓인 자리. */
+internal fun numberIn(held: List<String>?, id: String, at: Int): Int = held?.indexOf(id)?.takeIf { it >= 0 } ?: at
+
 @Composable
 internal fun rememberOrder(store: ProjectStore, live: List<Chapter>, notice: CvNotice): ChapterOrder {
     val o = remember(store) { ChapterOrder(store, notice).also { it.live = live } }
     LaunchedEffect(live) { o.follow(live) }
-    o.numbers.Follow(o.shown.map { it.id })
     return o
 }
 
@@ -220,8 +217,7 @@ private fun LazyItemScope.ChapterRow(
 ) {
     val held = reorder.moving(c.id)
     val menuBg = Cv.colors.menu
-    val number = order.numbers.of(c.id, i)
-    val label = chapterLabel(number, c.title)
+    val label = chapterLabel(order.number(c.id, i), c.title)
     // 셈이 아직 없으면(처음 여는 동안) 블록 수로 갈음한다.
     val empty = if (stats != null) stats.blocks == 0 else c.order.isEmpty()
     val much = when {
@@ -234,15 +230,12 @@ private fun LazyItemScope.ChapterRow(
             label, Modifier.drawBehind { if (held) { val x = 12.dp.toPx(); drawRoundRect(menuBg, Offset(-x, 0f), Size(size.width + x * 2, size.height), CornerRadius(16.dp.toPx())) } },
             onClick = if (ordering) null else ({ onOpen(c) }), desc = much, line = i > 0 && !held,
             onLongClick = if (ordering || onMenu == null) null else ({ onMenu(c) }), longLabel = "장 메뉴",
-            name = { NumberedTitle(label, number + 1, order.numbers.turn(c.id) * 50) },
             end = {
-                CvSwap(ordering, align = Alignment.CenterEnd) { on ->
-                    if (on) Box(
-                        Modifier.padding(start = 8.dp).size(48.dp).reorderHandle(reorder, c.id, onStep = { order.step(c.id, it) }).semantics { contentDescription = "$label 옮기기" },
-                        contentAlignment = Alignment.CenterEnd,
-                    ) { RowIcon(Ic.Drag) }
-                    else if (!empty) Text(dayLabel(c.updatedAt), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1)
-                }
+                if (ordering) Box(
+                    Modifier.padding(start = 8.dp).size(48.dp).reorderHandle(reorder, c.id, onStep = { order.step(c.id, it) }).semantics { contentDescription = "$label 옮기기" },
+                    contentAlignment = Alignment.CenterEnd,
+                ) { RowIcon(Ic.Drag) }
+                else if (!empty) Text(dayLabel(c.updatedAt), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1)
             },
         )
         menu(c)

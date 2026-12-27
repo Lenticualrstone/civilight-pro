@@ -1,7 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -57,8 +55,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 목록의 순서를 손으로 옮기기. 잡은 것은 종이처럼 떠올라 손가락을 그대로 따라오고, 이웃은 비켜 주기만 한다.
- * 놓으면 던진 속도를 이어받아 제자리에 앉는다. 가장자리에서는 목록이 저절로 넘어간다.
+ * 목록의 순서를 손으로 옮기기. 잡은 것은 그림자를 띠고 손가락을 그대로 따라오고, 이웃은 짧게 비켜 준다.
+ * 놓으면 바로 제자리에 앉는다. 가장자리에서는 목록이 저절로 넘어간다.
  *
  * 쓰는 법: 화면이 옮기는 동안의 순서를 갖고 있다가([rememberReorder]의 `onMove`에서 바로 바꿈) `onDrop`에서 저장한다.
  * 줄에는 `reorderItem(reorder, key)`, 잡는 자리(손잡이나 줄 전체)에는 `Modifier.reorderHandle(reorder, key)`. key는 LazyColumn의 key와 같은 값.
@@ -77,7 +75,7 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
     /** 지금 손에 들린 것. */
     var dragging by mutableStateOf<Any?>(null)
         private set
-    /** 막 내려앉은 것과 그 횟수. 테두리 빛(`landingLight`)의 열쇠로 쓴다. */
+    /** 막 내려앉은 것과 그 횟수. 놓은 줄을 짚어 주는 빛(`landingLight`)의 열쇠로 쓴다. */
     var landed by mutableStateOf<Any?>(null)
         private set
     var landings by mutableIntStateOf(0)
@@ -85,9 +83,6 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
 
     private var top by mutableFloatStateOf(0f)
     private var begun = 0f
-    private var settling by mutableStateOf<Any?>(null)
-    private val settle = Animatable(0f)
-    internal val lift = Animatable(0f)
     private var askedAt = -1
     private var auto: Job? = null
 
@@ -95,7 +90,7 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
     var away by mutableStateOf(false)
         private set
 
-    fun moving(key: Any): Boolean = dragging == key || settling == key
+    fun moving(key: Any): Boolean = dragging == key
 
     private fun info(key: Any): LazyListItemInfo? = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
 
@@ -109,22 +104,15 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
     }
 
     /** 그리기 단계에서 읽는다: 자리는 바뀌어도 손가락 아래에 그대로. */
-    internal fun shift(key: Any): Float = when (key) {
-        dragging -> if (away) 0f else info(key)?.let { seen(it) - it.offset } ?: 0f
-        settling -> settle.value
-        else -> 0f
-    }
+    internal fun shift(key: Any): Float = if (dragging != key || away) 0f else info(key)?.let { seen(it) - it.offset } ?: 0f
 
     internal fun start(key: Any) {
         val it = info(key) ?: return
-        // 아직 내려앉는 중인 줄을 다시 잡으면 보이던 자리에서 이어진다.
-        top = it.offset + if (settling == key) settle.value else 0f
-        settling = null
+        top = it.offset.toFloat()
         begun = top
         dragging = key
         askedAt = -1
         haptic?.performHapticFeedback(HapticFeedbackType.LongPress)
-        scope.launch { lift.animateTo(1f, tween(if (reduced) 0 else CvMotion.OUT)) }
         auto?.cancel()
         auto = scope.launch { while (true) { withFrameNanos { }; autoScroll() } }
     }
@@ -135,7 +123,6 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
         if (out != away) {
             away = out
             askedAt = -1
-            scope.launch { lift.animateTo(if (out) 0f else 1f, tween(if (reduced) 0 else CvMotion.OUT)) }
         }
         if (!out) swap()
     }
@@ -178,30 +165,19 @@ class Reorder internal constructor(val list: LazyListState, private val scope: C
     internal fun cancel() {
         val key = dragging ?: return
         val back = onCancel
-        if (back == null) { end(0f); return }
-        auto?.cancel()
-        back(key)
-        // 목록이 원래 순서로 놓인 뒤에, 보이던 자리에서 돌아간다. 그 사이 다시 잡으면 그만둔다([start]가 [auto]를 거둔다).
-        auto = scope.launch { repeat(2) { withFrameNanos { } }; end(0f, taken = true) }
+        back?.invoke(key)
+        end(taken = back != null)
     }
 
     /** [taken] = 목록 밖에서 받아 갔거나 이미 되돌렸다: 순서는 저장하지 않는다. */
-    internal fun end(velocity: Float, taken: Boolean = false) {
+    internal fun end(taken: Boolean = false) {
         val key = dragging ?: return
         auto?.cancel()
-        val from = shift(key)
-        settling = key
         dragging = null
         away = false
         if (!taken) onDrop(key)
         haptic?.performHapticFeedback(HapticFeedbackType.GestureEnd)
-        scope.launch { lift.animateTo(0f, tween(if (reduced) 0 else CvMotion.IN)) }
-        scope.launch {
-            settle.snapTo(from)
-            if (!reduced && abs(from) > 0.5f) settle.animateTo(0f, CvMotion.drop(0.5f), initialVelocity = velocity) else settle.snapTo(0f)
-            if (settling == key) settling = null
-            landed = key; landings++
-        }
+        landed = key; landings++
     }
 }
 
@@ -240,18 +216,14 @@ fun rememberReorder(list: LazyListState, onMove: (from: Any, to: Any) -> Boolean
     return r
 }
 
-/** 옮길 수 있는 줄. 들린 동안 떠오르고, 이웃은 부드럽게 비켜난다. [shape] = 떠오른 것의 그림자 모양. [still] = 줄의 높이가 스스로 접히고 펴지는 중이라 이웃을 바로 놓는다. */
+/** 옮길 수 있는 줄. 들린 동안 그림자를 띤다. 이웃은 옮기는 동안에만 짧게 비켜나고, 그 밖에는 바로 놓인다. [shape] = 그림자의 모양. [still] = 옮기는 동안에도 이웃을 바로 놓는다. */
 @Composable
 fun LazyItemScope.reorderItem(r: Reorder, key: Any, shape: Shape = RectangleShape, still: Boolean = false): Modifier {
     val moving = r.moving(key)
-    val base = if (moving) Modifier.zIndex(1f) else if (r.reduced || still) Modifier else Modifier.animateItem(fadeInSpec = tween(CvMotion.IN), placementSpec = CvMotion.normal(), fadeOutSpec = tween(CvMotion.OUT))
+    val base = if (moving) Modifier.zIndex(1f) else if (r.dragging == null || r.reduced || still) Modifier else Modifier.animateItem(fadeInSpec = null, placementSpec = CvMotion.normal(), fadeOutSpec = null)
     return base.graphicsLayer {
         translationY = r.shift(key)
-        if (moving) {
-            this.shape = shape
-            shadowElevation = 12.dp.toPx() * r.lift.value
-            if (!r.reduced) { scaleX = 1f + 0.015f * r.lift.value; scaleY = scaleX }
-        }
+        if (moving && !r.away) { this.shape = shape; shadowElevation = 12.dp.toPx() }
     }
 }
 
@@ -283,7 +255,7 @@ fun Modifier.reorderHandle(
         val end: () -> Unit = {
             val still = if (pull == null) grip.far < viewConfiguration.touchSlop else !grip.pulled
             val v = if (still) Velocity.Zero else speed.calculateVelocity()
-            r.end(v.y, taken = grip.pulled && out?.release(Offset(v.x, v.y)) == true)
+            r.end(taken = grip.pulled && out?.release(Offset(v.x, v.y)) == true)
             if (still && pull == null) held?.invoke()
         }
         val cancel: () -> Unit = { if (grip.pulled) out?.release(null) else pull?.invoke(); r.cancel() }

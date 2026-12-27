@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -34,7 +31,6 @@ import app.civilight.pro.core.designsystem.Crumb
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvField
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvSheet
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
@@ -51,7 +47,7 @@ import app.civilight.pro.core.ui.rememberTrasher
 import app.civilight.pro.core.ui.ro
 import app.civilight.pro.feature.home.api.NotesKey
 
-/** 위 막대: 맞추기 · 리스트 · 더 보기. 넓어지면 저장 표시와 되돌리기까지. 쓸 수 없는 동안에는 흐려질 뿐 자리를 지킨다. */
+/** 위 막대: 맞추기 · 리스트 · 더 보기. 넓어지면 저장 표시와 되돌리기까지. 쓸 수 없는 동안에는 빈자리로 남는다. */
 @Composable
 internal fun GraphTop(g: Graph, store: ProjectStore, mapId: String?, title: String, empty: Boolean, readOnly: Boolean, onAdd: () -> Unit, onFind: () -> Unit) {
     val copy = LocalAppCopy.current
@@ -72,8 +68,8 @@ internal fun GraphTop(g: Graph, store: ProjectStore, mapId: String?, title: Stri
             IconBtn(Ic.Undo, "되돌리기", { g.revert() }, enabled = g.canUndo && !g.linking)
         }
         if (!empty) {
-            Slot(on && !list) { IconBtn(Ic.Fit, "화면에 맞추기", { g.view.fit() }, enabled = it) }
-            Slot(on) { IconBtn(if (list) Ic.Board else Ic.Lines, if (list) "${g.word.ro()} 보기" else "리스트로 보기", { g.showList(!list) }, enabled = it) }
+            Slot(on && !list) { IconBtn(Ic.Fit, "화면에 맞추기", { g.view.fit() }) }
+            Slot(on) { IconBtn(if (list) Ic.Board else Ic.Lines, if (list) "${g.word.ro()} 보기" else "리스트로 보기", { g.showList(!list) }) }
         }
         val link = LocalLinkDoor.current
         val items = buildList {
@@ -94,14 +90,13 @@ internal fun GraphTop(g: Graph, store: ProjectStore, mapId: String?, title: Stri
             CvMenu(open, { open = false }, items)
         }
     }
+    KeyboardWith(renaming)
     if (mapId != null) MapNameSheet(renaming, title.takeIf { it != "제목 없음" }.orEmpty(), "${g.word} 이름", { renaming = false }) { store.setMapMeta(mapId, title = it); renaming = false }
 }
 
+/** 쓸 수 없는 동안에도 자리를 지키는 버튼. */
 @Composable
-private fun Slot(on: Boolean, content: @Composable (Boolean) -> Unit) {
-    val a by animateFloatAsState(if (on) 1f else 0f, tween(if (on) CvMotion.IN else CvMotion.OUT), label = "단추")
-    Box(Modifier.size(48.dp).graphicsLayer { alpha = a }) { if (on || a > 0f) content(on) }
-}
+private fun Slot(on: Boolean, content: @Composable () -> Unit) = Box(Modifier.size(48.dp)) { if (on) content() }
 
 @Composable
 private fun MapNameSheet(open: Boolean, now: String, name: String, onDismiss: () -> Unit, onSave: (String) -> Unit) = CvSheet(open, onDismiss, "이름 변경") {

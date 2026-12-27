@@ -1,10 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.VectorConverter
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +11,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,12 +19,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -64,7 +55,7 @@ class BalloonState {
 
 /**
  * 화면을 덮는 Box 안에 둔다. [seat] = 누른 것의 자리(창 기준: 좌우는 누른 것, 위아래는 그것이 든 줄), null이면 닫힘.
- * 떠 있는 동안 [seat]가 바뀌면 닫지 않고 그 자리로 옮겨 간다. 바깥 누름은 [watchOutside]가 본다.
+ * 떠 있는 동안 [seat]가 바뀌면 닫지 않고 바로 그 자리에 선다. 바깥 누름은 [watchOutside]가 본다.
  * [onClick]이 있으면 풍선 어디를 눌러도 부른다(속의 링크가 먼저다).
  */
 @Composable
@@ -72,17 +63,12 @@ fun CvBalloon(state: BalloonState, seat: Rect?, onDismiss: () -> Unit, title: St
     val open = seat != null
     var last by remember { mutableStateOf(seat) }
     if (seat != null) last = seat
-    val p = rememberCvPresence(open, CvMotion.quick(), tween(CvMotion.OUT))
+    val p = rememberCvPresence(open)
     CvBack(open, onDismiss)
     val to = last
     if (!p.present || to == null) { state.bounds = Rect.Zero; return }
 
     val c = Cv.colors
-    val at = remember { Animatable(to, Rect.VectorConverter) }
-    val spec = CvMotion.normal<Rect>().orSnap()
-    LaunchedEffect(to) { if (at.targetValue != to) at.animateTo(to, spec) }
-    val shape = remember { UnfoldShape() }
-    val calm = Cv.reducedMotion
     var origin by remember { mutableStateOf(Offset.Zero) }
     val window = LocalWindowInfo.current
     val insets = WindowInsets.safeDrawing.union(WindowInsets.ime)
@@ -90,13 +76,8 @@ fun CvBalloon(state: BalloonState, seat: Rect?, onDismiss: () -> Unit, title: St
         content = {
             Column(
                 Modifier.onGloballyPositioned { state.bounds = it.boundsInWindow() }
-                    .dropShadow(CardShape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * smooth(0.6f, 1f, p.progress) }
-                    .graphicsLayer {
-                        shape.p = if (calm) 1f else p.progress
-                        this.shape = shape
-                        clip = true
-                        alpha = (if (calm) p.progress else p.progress * 3f).coerceIn(0f, 1f)
-                    }.background(c.menu).then(if (onClick != null) Modifier.tap(RectangleShape, onClick, label = label) else Modifier.pointerInput(Unit) { detectTapGestures {} })
+                    .floating(CardShape, c.menu) { p.progress }
+                    .then(if (onClick != null) Modifier.tap(RectangleShape, onClick, label = label) else Modifier.pointerInput(Unit) { detectTapGestures {} })
                     // 누른 글에 읽어 주기의 초점을 둔 채로 속의 글만 읽는다.
                     .semantics { paneTitle = title; liveRegion = LiveRegionMode.Polite }
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -115,11 +96,10 @@ fun CvBalloon(state: BalloonState, seat: Rect?, onDismiss: () -> Unit, title: St
         val width = (right - left).let { if (big) it else minOf(it, 320.dp.toPx()) }.toInt().coerceAtLeast(0)
         val most = if (big) w.height * 0.4f else (24.sp.toPx() * 6 + 32.dp.toPx())
         val body = ms.first()
-        val put = balloonPlace(to.translate(-origin), at.value.translate(-origin), body.maxIntrinsicHeight(width).toFloat().coerceAtMost(most), width.toFloat(), left, right, top, bottom, 8.dp.toPx())
+        val put = balloonPlace(to.translate(-origin), body.maxIntrinsicHeight(width).toFloat().coerceAtMost(most), width.toFloat(), left, right, top, bottom, 8.dp.toPx())
         val m = body.measure(Constraints(width, width, 0, put.height.toInt()))
         val x = put.left.roundToInt()
         val y = (if (put.below) put.y else put.y - m.height).roundToInt()
-        shape.from(Offset((at.value.center.x - origin.x - x).coerceIn(0f, width.toFloat()), if (put.below) 0f else m.height.toFloat()))
         layout(cons.maxWidth, cons.maxHeight) { m.place(x, y) }
     }
 }
@@ -127,12 +107,12 @@ fun CvBalloon(state: BalloonState, seat: Rect?, onDismiss: () -> Unit, title: St
 /** 풍선이 설 자리. [below]면 [y]는 위 끝, 아니면 아래 끝. [height] = 쓸 수 있는 높이. */
 internal class BalloonPlace(val left: Float, val y: Float, val height: Float, val below: Boolean)
 
-/** 누른 것([seat], 옮겨 가는 도중이면 지금은 [now])의 가운데에 맞추되 끝에서 떨어지고, 아래 → 위 → 넓은 쪽의 차례로 선다. 누른 줄은 덮지 않는다. */
-internal fun balloonPlace(seat: Rect, now: Rect, need: Float, width: Float, left: Float, right: Float, top: Float, bottom: Float, gap: Float): BalloonPlace {
+/** 누른 것([seat])의 가운데에 맞추되 끝에서 떨어지고, 아래 → 위 → 넓은 쪽의 차례로 선다. 누른 줄은 덮지 않는다. */
+internal fun balloonPlace(seat: Rect, need: Float, width: Float, left: Float, right: Float, top: Float, bottom: Float, gap: Float): BalloonPlace {
     val under = (bottom - seat.bottom - gap).coerceAtLeast(0f)
     val over = (seat.top - gap - top).coerceAtLeast(0f)
     val below = under >= need || (over < need && under >= over)
-    return BalloonPlace((now.center.x - width / 2).coerceIn(left, maxOf(left, right - width)), if (below) now.bottom + gap else now.top - gap, minOf(need, if (below) under else over), below)
+    return BalloonPlace((seat.center.x - width / 2).coerceIn(left, maxOf(left, right - width)), if (below) seat.bottom + gap else seat.top - gap, minOf(need, if (below) under else over), below)
 }
 
 /**
