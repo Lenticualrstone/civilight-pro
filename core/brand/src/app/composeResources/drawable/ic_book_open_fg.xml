@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「열리는 책」 전경. 생성: core/brand/tools/gen_book.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-11" android:scaleX="0.96" android:scaleY="0.96" android:translateX="0.3" android:translateY="0.5">
+        <path android:pathData="M39 62L70.3 56V76H39Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="40" android:startY="0" android:endX="72" android:endY="0">
+                    <item android:offset="0.000" android:color="#FF35ADE0" />
+                    <item android:offset="0.111" android:color="#FF4E97E8" />
+                    <item android:offset="0.222" android:color="#FF6477F0" />
+                    <item android:offset="0.333" android:color="#FF7A5FF0" />
+                    <item android:offset="0.444" android:color="#FF9B5BE2" />
+                    <item android:offset="0.556" android:color="#FFC45ECA" />
+                    <item android:offset="0.667" android:color="#FFE564B0" />
+                    <item android:offset="0.778" android:color="#FFF47793" />
+                    <item android:offset="0.889" android:color="#FFFB8F6D" />
+                    <item android:offset="1.000" android:color="#FFFF9F45" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FF1F1F22" android:pathData="M33.5 67H40.5A7.5 7.5 0 0 0 48 74.5H69.25A4.3 4.3 0 0 1 69.25 83.1H46A12.5 12.5 0 0 1 33.5 70.6Z" />
+        <path android:fillColor="#FF1F1F22" android:pathData="M42.5 23H67A6.5 6.5 0 0 1 73.5 29.5V53.5A6 6 0 0 1 68.5 59.4L45 63.2A4.7 4.7 0 0 0 40.5 68H33.5V32A9 9 0 0 1 42.5 23Z" />
+    </group>
+</vector>

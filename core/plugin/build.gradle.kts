@@ -3,17 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 kotlin {
-    jvm()
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-    wasmJs { browser() }
-    sourceSets {
-        commonMain.dependencies {
-            api(project(":core:model"))
-            implementation(libs.kotlinx.serialization.json)
-        }
-        jvmTest.dependencies {
-            implementation(libs.junit)
-            implementation(libs.kotlin.test)
-        }
+    sourceSets.wasmJsMain.dependencies {
+        api(project(":core:model"))
+        implementation(libs.kotlinx.serialization.json)
     }
 }

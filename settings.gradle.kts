@@ -45,12 +45,14 @@ dependencyResolutionManagement {
 }
 rootProject.name = "civilight-pro"
 
-include(":app")
+// 이 갈래는 웹(Kotlin/Wasm)만 짓는다. 안드로이드 앱은 main 브랜치에 있고, 화면 · 셈 파일은 tools/sync-app.py가 글자 그대로 옮겨 온다.
+include(":core:jvm")
 include(":core:model", ":core:format", ":core:plugin")
 include(":core:data", ":core:designsystem", ":core:brand", ":core:ui", ":core:navigation")
 include(":core:effects")
-include(":shell")
-include(":web")
+include(":core:check")
 listOf("home", "scenario", "mindmap", "wiki", "settings").forEach {
     include(":feature:$it:api", ":feature:$it:impl")
 }
+include(":shell")
+include(":web")
