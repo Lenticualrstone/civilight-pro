@@ -1,7 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -85,7 +83,7 @@ fun CvField(
 ) {
     val c = Cv.colors
     val focused by source.collectIsFocusedAsState()
-    val edge by animateColorAsState(if (error != null) c.danger else if (focused) c.accent else c.edge, tween(CvMotion.OUT), label = "입력란 테두리")
+    val edge = if (error != null) c.danger else if (focused) c.accent else c.edge
     val shape = if (singleLine) CircleShape else CardShape
     Column(modifier.alpha(if (enabled) 1f else 0.38f)) {
         BasicTextField(
@@ -160,15 +158,13 @@ fun CvSearch(value: String, onChange: (String) -> Unit, placeholder: String, mod
 @Composable
 fun CvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, lead: (@Composable () -> Unit)? = null) {
     val c = Cv.colors
-    val bg by animateColorAsState(if (selected) c.on else c.fill, tween(CvMotion.OUT), label = "칩 바탕")
-    val fg by animateColorAsState(if (selected) c.inv else c.on, tween(CvMotion.OUT), label = "칩 글")
     Row(
-        modifier.alpha(if (enabled) 1f else 0.38f).heightIn(min = 48.dp).background(bg, CircleShape).tap(CircleShape, onClick, enabled, Role.RadioButton, onInk = selected)
+        modifier.alpha(if (enabled) 1f else 0.38f).heightIn(min = 48.dp).background(if (selected) c.on else c.fill, CircleShape).tap(CircleShape, onClick, enabled, Role.RadioButton, onInk = selected)
             .semantics { this.selected = selected }.padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         lead?.invoke()
-        Text(text, style = Cv.type.item, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = Cv.type.item, color = if (selected) c.inv else c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -185,19 +181,19 @@ fun SwitchRow(title: String, on: Boolean, onChange: (Boolean) -> Unit, modifier:
     val source = remember { MutableInteractionSource() }
     CvRow(
         title, modifier.semantics { role = Role.Switch; stateDescription = if (on) "켜짐" else "꺼짐" }, { onChange(!on) }, lead, desc,
-        end = { CvSwitch(on, source = source, onChange = onChange.takeIf { enabled }) }, enabled = enabled, line = line, role = Role.Switch, bleed = bleed, source = source,
+        end = { CvSwitch(on, onChange = onChange.takeIf { enabled }) }, enabled = enabled, line = line, role = Role.Switch, bleed = bleed, source = source,
     )
 }
 
-/** 모드(대사 · 지침 · 장면): 고른 것은 굵게, 밑줄이 옮겨 간다. 칸의 폭은 굵은 글의 폭으로 고정. */
+/** 모드(대사 · 지침 · 장면): 고른 것은 굵게, 아래에 밑줄. 칸의 폭은 굵은 글의 폭으로 고정. */
 @Composable
 fun CvModes(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Cv.colors
     val slide = rememberPickSlide()
     Row(
-        modifier.bleed(10.dp, 0.dp).selectableGroup().slideMark(slide, selected) { r, a ->
+        modifier.bleed(10.dp, 0.dp).selectableGroup().slideMark(slide, selected) { r ->
             val h = 2.dp.toPx(); val side = MODE_SIDE.toPx()
-            drawRoundRect(c.on, Offset(r.left + side, r.bottom - (MODE_EDGE - 3.dp).toPx()), Size(r.width - side * 2, h), CornerRadius(h / 2), alpha = a)
+            drawRoundRect(c.on, Offset(r.left + side, r.bottom - (MODE_EDGE - 3.dp).toPx()), Size(r.width - side * 2, h), CornerRadius(h / 2))
         },
     ) {
         items.forEachIndexed { i, m ->

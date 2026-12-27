@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,11 +43,20 @@ import app.civilight.pro.core.format.SearchText
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.gwaWa
 
+/** [typing]이 끝나는 순간 키보드를 내린다. 시트가 다 닫힌 뒤에 키보드가 따로 내려가지 않고 함께 내려간다. */
+@Composable
+internal fun KeyboardWith(typing: Boolean) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val was = remember { booleanArrayOf(false) }
+    LaunchedEffect(typing) { if (was[0] && !typing) keyboard?.hide(); was[0] = typing }
+}
+
 /** 이은 두 카드의 관계 이름과 방향. 이름은 비워 두고 나중에 적어도 된다. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun JoinSheet(g: Graph) {
     val open = g.kept.to != null
+    KeyboardWith(open)
     val now = if (open) g.name(g.kept.from) to g.name(g.kept.to) else null
     // 닫히는 동안에도 이름이 남는다.
     var last by remember { mutableStateOf(now) }

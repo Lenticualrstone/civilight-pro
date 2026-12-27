@@ -1,11 +1,5 @@
 package app.civilight.pro.feature.settings.impl
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,15 +36,12 @@ import app.civilight.pro.core.brand.AppIcons
 import app.civilight.pro.core.designsystem.Crumb
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvRow
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.FillCard
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalCvGutter
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.Spinner
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.rowLine
 import app.civilight.pro.core.model.DarkMode
@@ -97,10 +88,9 @@ internal fun Settings(start: Place? = null) {
     CvBack(steps) { back() }
 
     Column(Modifier.fillMaxSize()) {
-        CvSwap(if (wide) null else at, key = { it?.face }) { p ->
-            val crumbs = if (wide && shown?.up != null) listOf(Crumb(shown.up!!.title) { go(shown.up) }, Crumb(shown.title)) else emptyList()
-            PageBar(p?.title.orEmpty(), root = p == null, crumbs = crumbs, onBack = { back() })
-        }
+        val inside = at.takeIf { !wide }
+        val crumbs = if (wide && shown?.up != null) listOf(Crumb(shown.up!!.title) { go(shown.up) }, Crumb(shown.title)) else emptyList()
+        PageBar(inside?.title.orEmpty(), root = inside == null, crumbs = crumbs, onBack = { back() })
         val items = rememberItems(wide) { go(it) }
         val line = Cv.colors.line
         val listScroll = rememberScrollState()
@@ -112,16 +102,11 @@ internal fun Settings(start: Place? = null) {
             CompositionLocalProvider(LocalCvGutter provides if (wide) 32.dp else null, LocalInPane provides wide) {
                 Box(Modifier.weight(1f).fillMaxHeight().then(if (wide) Modifier.drawBehind { drawRect(line, size = Size(1.dp.toPx(), size.height)) } else Modifier)) {
                     val holder = rememberSaveableStateHolder()
-                    // 다른 화면으로 갈 때와 같은 움직임: 앞의 것이 다 빠진 뒤 새것.
-                    val enter = fadeIn(tween<Float>(CvMotion.IN, 80, LinearEasing).orSnap())
-                    val exit = fadeOut(tween<Float>(90, easing = LinearEasing).orSnap())
-                    AnimatedContent(shown, Modifier.fillMaxSize(), { ContentTransform(enter, exit, sizeTransform = null) }, contentKey = { it?.face }, label = "설정의 속") { p ->
-                        when (p) {
-                            null -> Page(listScroll, top = 8.dp) { CardList(items) }
-                            // 저 혼자 넘기는 목록이라 [Page]에 넣지 않는다.
-                            Place.Trash -> holder.SaveableStateProvider(p.face) { LocalDetailPane.current?.invoke(TrashKey(null)) }
-                            else -> holder.SaveableStateProvider(p.face) { Page(rememberScrollState(), top = 16.dp) { Content(p) { go(it) } } }
-                        }
+                    when (shown) {
+                        null -> Page(listScroll, top = 8.dp) { CardList(items) }
+                        // 저 혼자 넘기는 목록이라 [Page]에 넣지 않는다.
+                        Place.Trash -> holder.SaveableStateProvider(shown.face) { LocalDetailPane.current?.invoke(TrashKey(null)) }
+                        else -> holder.SaveableStateProvider(shown.face) { Page(rememberScrollState(), top = 16.dp) { Content(shown) { go(it) } } }
                     }
                 }
             }

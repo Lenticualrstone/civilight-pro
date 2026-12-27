@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,11 +29,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -73,11 +78,10 @@ import app.civilight.pro.core.ui.filterEventYear
 import app.civilight.pro.core.ui.kindIcon
 import app.civilight.pro.core.ui.koreanCollator
 import app.civilight.pro.core.ui.parseEventYear
-import kotlinx.coroutines.delay
 
-/** 열리고 나서 첫 칸에 커서. 떠오르는 움직임이 끝날 때쯤. */
+/** 여는 것과 동시에 첫 칸에 커서: 시트와 키보드가 함께 올라온다. 칸이 놓인 바로 다음 프레임에 청한다. */
 @Composable
-internal fun FocusRequester.whenOpen(key: Any?) = LaunchedEffect(key) { delay(180); runCatching { requestFocus() } }
+internal fun FocusRequester.whenOpen(open: Boolean) = LaunchedEffect(open) { if (open) { withFrameNanos { }; runCatching { requestFocus() } } }
 
 /** 열 때마다 새로 시작하는 열쇠. 닫히는 동안에는 그대로여서, 물러나는 시트의 글이 먼저 비지 않는다. */
 @Composable
@@ -226,21 +230,27 @@ internal fun LineSheet(open: String?, title: String, name: String, hint: String,
     val focus = remember { FocusRequester() }
     fun save() { onSave(text.trim()); onDismiss() }
     CvSheet(open != null, onDismiss, title, footer = { PrimaryButton("저장", { save() }, Modifier.fillMaxWidth()) }) {
-        focus.whenOpen(open)
+        focus.whenOpen(open != null)
         CvField(text, { text = it }, name, Modifier.focusRequester(focus), hint, options = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { save() }))
     }
 }
 
-/** 페이지 고르기: 본문의 링크 · 속성의 값 · 관계의 상대. [onNew]가 있으면 찾는 이름으로 새 페이지. */
+/** 페이지 고르기: 본문의 링크 · 속성의 값 · 관계의 상대. [seek] = 열자마자 검색란에 초점. [onNew]가 있으면 찾는 이름으로 새 페이지. */
 @Composable
 internal fun PagePickSheet(
-    open: Boolean, title: String, pages: List<WikiPage>, categories: List<Category>, self: String, store: ProjectStore, tones: Tones, onDismiss: () -> Unit, onNew: ((String) -> Unit)?, empty: String = "아직 페이지 없음", onPick: (WikiPage) -> Unit,
+    open: Boolean, title: String, pages: List<WikiPage>, categories: List<Category>, self: String, store: ProjectStore, tones: Tones, onDismiss: () -> Unit, onNew: ((String) -> Unit)?, empty: String = "아직 페이지 없음", onPick: (WikiPage) -> Unit, seek: Boolean = false,
 ) {
+    // 쓰던 중에 열었으면 초점을 검색란으로 옮긴다. 본문의 칸이 쥐고 있으면 시트를 보며 친 글이 뒤의 본문에 들어간다.
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val typing = remember(openings(open)) { Snapshot.withoutReadObservation { ime.getBottom(density) > 0 } }
+    val focus = remember { FocusRequester() }
     var find by remember(openings(open)) { mutableStateOf("") }
     CvSheet(open, onDismiss, title, scroll = false) {
         val q = find.trim()
         val list = remember(pages, q, self) { findPages(pages, q, self) }
-        CvSearch(find, { find = it }, "이름으로 검색")
+        focus.whenOpen(open && (seek || typing))
+        CvSearch(find, { find = it }, "이름으로 검색", Modifier.focusRequester(focus))
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             itemsIndexed(list, { _, x -> x.id }) { i, x ->

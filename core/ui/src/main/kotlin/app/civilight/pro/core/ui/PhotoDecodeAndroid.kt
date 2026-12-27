@@ -10,7 +10,7 @@ import java.io.File
 
 /**
  * 고른 사진을 안전하게 읽는다.
- * - 먼저 크기만 읽고 `inSampleSize`(2의 거듭제곱)로 줄여 읽는다: 긴 변 ≤ [MAX_EDGE]. 50MP 사진도 약 12MB.
+ * - 먼저 크기만 읽고 `inSampleSize`(2의 거듭제곱)로 줄여 읽은 뒤, 긴 변을 [MAX_EDGE]에 맞춘다.
  * - EXIF 방향(회전 · 뒤집기)을 픽셀에 반영한다.
  * 메인 스레드에서 부르지 않는다.
  */
@@ -37,8 +37,10 @@ internal object PhotoDecode {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        // 2의 거듭제곱으로만 줄이면 조금 넘는 사진이 반으로 깎인다. [maxEdge]보다 작아지지 않는 데까지만 줄여 읽고, 나머지는 정확히 맞춘다.
+        val long = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
+        while (long / (sample * 2) >= maxEdge) sample *= 2
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -47,7 +49,14 @@ internal object PhotoDecode {
         val orientation = runCatching {
             ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        return applyOrientation(raw, orientation)
+        return applyOrientation(fit(raw, maxEdge), orientation)
+    }
+
+    private fun fit(raw: Bitmap, maxEdge: Int): Bitmap {
+        val long = maxOf(raw.width, raw.height)
+        if (long <= maxEdge) return raw
+        val k = maxEdge.toFloat() / long
+        return Bitmap.createScaledBitmap(raw, (raw.width * k).toInt().coerceAtLeast(1), (raw.height * k).toInt().coerceAtLeast(1), true).also { if (it !== raw) raw.recycle() }
     }
 
     /** 앱 안 그림 파일(프로젝트 사진 등). 크기만 먼저 읽고 긴 변 ≤ [MAX_EDGE]로, [step]을 주면 짧은 변이 그보다 작아지지 않는 데까지 더 줄여 읽는다. */
@@ -62,26 +71,7 @@ internal object PhotoDecode {
         return BitmapFactory.decodeFile(file.path, opts)
     }
 
-    fun decode(context: Context, uri: Uri): Bitmap? {
-        val cr = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        // 크기만 읽을 때 decodeStream은 늘 null을 돌려준다. 그래서 스트림을 열었는지만 본다.
-        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds); Unit } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleFor(bounds.outWidth, bounds.outHeight)
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-
-        val orientation = runCatching {
-            cr.openInputStream(uri)?.use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            }
-        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-        return applyOrientation(raw, orientation)
-    }
+    fun decode(context: Context, uri: Uri): Bitmap? = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { decodeBytes(it) }
 
     /** EXIF 방향(회전 · 뒤집기)을 픽셀에 반영한다. */
     fun applyOrientation(raw: Bitmap, orientation: Int): Bitmap {

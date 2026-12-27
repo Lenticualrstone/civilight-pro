@@ -1,7 +1,6 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -48,7 +47,6 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.Face
 import app.civilight.pro.core.designsystem.bleed
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.rubber
 import app.civilight.pro.core.designsystem.tap
 import kotlinx.coroutines.CoroutineScope
@@ -57,13 +55,13 @@ import kotlinx.coroutines.launch
 
 /**
  * 얼굴 줄의 자리(dp, 0 = 처음 · 음수 = 왼쪽으로 민 만큼). 손가락을 그대로 따라오고 끝에서는 늘어지며, 놓으면 던진 속도로 미끄러져 얼굴에 맞춰 멈춘다.
- * 도중에 누르거나 잡으면 보이던 자리에서 이어진다. 그리는 단계에서만 읽는다.
+ * 도중에 누르거나 잡으면 보이던 자리에서 이어진다. 손짓 없이 바뀌는 자리는 바로 바뀐다. 그리는 단계에서만 읽는다.
  */
 @Stable
 internal class FaceSlide(private val scope: CoroutineScope) {
     var at by mutableFloatStateOf(0f)
         private set
-    /** 저절로 움직이는 중: 이때 누르면 얼굴을 고르는 것이 아니라 줄을 붙잡는다. */
+    /** 던져서 미끄러지는 중: 이때 누르면 얼굴을 고르는 것이 아니라 줄을 붙잡는다. */
     var moving by mutableStateOf(false)
         private set
     internal var calm = false
@@ -82,7 +80,7 @@ internal class FaceSlide(private val scope: CoroutineScope) {
     }
 
     /** 지금 화자를 창 안으로. 손이 잡고 있는 동안에는 놓을 때까지 둔다. */
-    fun show(i: Int) { window?.let { w -> if (!held) go(showAt(i, goal, w)) } }
+    fun show(i: Int) { window?.let { w -> if (!held) put(showAt(i, goal, w)) } }
 
     fun grab() {
         job?.cancel()
@@ -107,11 +105,16 @@ internal class FaceSlide(private val scope: CoroutineScope) {
     fun page(by: Float): Boolean {
         val to = stopAt(goal - by, 0f, window?.far ?: 0f)
         if (to == goal) return false
-        go(to)
+        put(to)
         return true
     }
 
-    private fun go(to: Float, speed: Float = 0f) {
+    private fun put(to: Float) {
+        job?.cancel()
+        goal = to; at = to; moving = false
+    }
+
+    private fun go(to: Float, speed: Float) {
         goal = to
         job?.cancel()
         if (calm || at == to) { at = to; moving = false; return }
@@ -126,7 +129,7 @@ internal class FaceSlide(private val scope: CoroutineScope) {
 }
 
 /**
- * 옆 얼굴: 누르면 그 사람이 화자, 지금 화자를 누르면 전체 목록. 얼굴은 제자리에 있고 테두리만 옮겨 간다.
+ * 옆 얼굴: 누르면 그 사람이 화자, 지금 화자를 누르면 전체 목록. 얼굴은 제자리에 있고 테두리만 바뀐다.
  * 셋까지 보이고, 넷부터는 옆으로 밀거나 「+N」에서 고른다. 끝에 걸친 얼굴은 잘리지 않고 끝선 안에서 작아진다.
  */
 @Composable
@@ -140,11 +143,7 @@ internal fun Faces(row: List<String>, now: String?, slide: FaceSlide, cast: Cast
     LaunchedEffect(slide, at, window) { slide.show(at) }
     // 잡은 채로 모드가 바뀌거나 화자가 셋으로 줄면 놓은 것으로 친다.
     DisposableEffect(slide, window.rest > 0) { onDispose { slide.release() } }
-    val ring by animateFloatAsState(at.coerceAtLeast(0) * SEAT, CvMotion.normal<Float>().orSnap(), label = "화자 테두리")
-    // 얼굴이 늘거나 줄면 남은 얼굴은 새 자리로 미끄러지고, 새 얼굴은 그 틈에 떠오른다. 낮은 창에서는 줄이 왼쪽에 붙어 남은 얼굴이 움직일 일이 없다.
-    val right = !Cv.frame.short
-    val cells by animateFloatAsState(window.cells.toFloat(), CvMotion.normal<Float>().orSnap(), label = "얼굴 칸")
-    Row(Modifier.graphicsLayer { translationX = if (right) (window.cells - cells) * SEAT.dp.toPx() else 0f }) {
+    Row {
         val wide = window.seats * SEAT
         if (window.seats > 0) Box(
             Modifier.size(wide.dp, SEAT.dp).clipToBounds()
@@ -161,7 +160,7 @@ internal fun Faces(row: List<String>, now: String?, slide: FaceSlide, cast: Cast
                 .selectableGroup()
                 .drawBehind {
                     if (at < 0) return@drawBehind
-                    val x = ring + slide.at
+                    val x = at * SEAT + slide.at
                     val v = edgeOf(x, wide)
                     if (v > 0.02f) drawCircle(c.accent, 21.dp.toPx() * v, Offset((x + SEAT / 2 + edgeShift(x, v)).dp.toPx(), size.height / 2), alpha = v, style = Stroke(2.dp.toPx() * v))
                 },
@@ -174,7 +173,7 @@ internal fun Faces(row: List<String>, now: String?, slide: FaceSlide, cast: Cast
                         val v = edgeOf(x, wide)
                         translationX = (x + edgeShift(x, v)).dp.toPx()
                         scaleX = v.coerceAtLeast(0.01f); scaleY = scaleX
-                        alpha = if (v > 0.02f) v * (if (i < window.cells) (cells - i).coerceIn(0f, 1f) else 1f) else 0f
+                        alpha = if (v > 0.02f) v else 0f
                     }
                         .size(SEAT.dp).onFocusChanged { if (it.isFocused) slide.show(i) }
                         .tap(CircleShape, { if (id == now) acts.voices() else acts.speak(id) }, role = Role.RadioButton, label = if (id == now) "화자 목록" else "화자 전환")
@@ -184,7 +183,7 @@ internal fun Faces(row: List<String>, now: String?, slide: FaceSlide, cast: Cast
             } }
         }
         if (window.rest > 0 || row.isEmpty()) Box(
-            Modifier.graphicsLayer { alpha = (cells - window.seats).coerceIn(0f, 1f) }.size(SEAT.dp)
+            Modifier.size(SEAT.dp)
                 .tap(CircleShape, acts.voices).semantics { contentDescription = if (row.isEmpty()) "화자 선택" else "화자 전체 보기"; role = Role.Button },
             contentAlignment = Alignment.Center,
         ) {

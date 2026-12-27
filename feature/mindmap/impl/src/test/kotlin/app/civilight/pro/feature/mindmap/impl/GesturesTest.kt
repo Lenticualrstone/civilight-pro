@@ -95,7 +95,7 @@ class GesturesTest {
         d.g.back(); d.rest(); assertEquals("n0", d.g.kept.picked); assertFalse(d.g.linking)
     }
 
-    @Test fun 점에서_나온_선을_빈_곳이나_이어진_카드에_놓으면_감겨_돌아간다() {
+    @Test fun 점에서_나온_선을_빈_곳이나_이어진_카드에_놓으면_바로_거둔다() {
         val d = Desk(); val h = Hands(d); h.tap(d.at(0f)); d.rest()
         h.drag(d.at(64f), d.at(100f, 200f)); h.lift(); d.rest(); assertNull(d.state.tie.pull); assertFalse(d.g.linking); assertTrue(d.told.isEmpty())
         h.drag(d.at(64f), d.at(200f, 5f)); h.lift(); d.rest(); assertEquals(listOf("이미 연결된 카드"), d.told); assertNull(d.g.kept.to)

@@ -11,27 +11,18 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import kotlin.math.abs
-import kotlin.time.TimeSource
 
 /**
- * 마지막으로 누른 자리. 확인 창은 누른 줄에서 펼쳐져 그 줄로 접히고, 떠 있던 것이 닫히면 키보드의 초점이 누른 자리로 돌아온다.
+ * 마지막으로 누른 자리. 떠 있던 것이 닫히면 키보드의 초점이 누른 자리로 돌아온다.
  * 앱의 뿌리([OverlayHost])가 하나 들고 있고, 누르는 것([tap])이 저마다 알린다.
  */
 internal class PressSeats {
     internal val all = LinkedHashSet<SeatNode>()
     private var last: SeatNode? = null
-    private var at = TimeSource.Monotonic.markNow()
-    private var panel = false
 
     fun press(node: SeatNode?, inPanel: Boolean) {
-        panel = inPanel
-        if (inPanel || node == null) return
-        last = node
-        at = TimeSource.Monotonic.markNow()
+        if (!inPanel && node != null) last = node
     }
-
-    /** 바로 앞서 화면의 줄이나 버튼을 눌렀으면 그 자리(창 기준). 메뉴 · 시트 안을 눌렀거나 오래된 것이면 null. */
-    fun fresh(): SeatNode? = last?.takeIf { !panel && at.elapsedNow().inWholeMilliseconds < 900 && it.bounds() != null }
 
     fun opener(): SeatNode? = last
 

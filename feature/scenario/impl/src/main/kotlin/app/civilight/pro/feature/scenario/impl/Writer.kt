@@ -27,11 +27,9 @@ internal class Writer(
 ) {
     val pen = ComposerState()
 
-    /** 막 보냈거나 막대로 옮긴 블록. 목록이 바뀐 뒤 한 번 따라간다. 테두리 빛([light])은 옮긴 것에만. */
+    /** 막 보냈거나 막대로 옮긴 블록. 목록이 바뀐 뒤 한 번 따라간다. 테두리 빛([light])은 옮겼거나 되돌아온 것에만. */
     class Sent(val id: String, val light: Boolean)
     var sent: Sent? = null
-    /** 올라오는 움직임을 아직 하지 않은 새 블록. */
-    var fresh: String? = null
     /** 보낼 때 맨 아래를 보고 있었는가. */
     var trailing = true
     var atEnd: () -> Boolean = { true }
@@ -118,7 +116,6 @@ internal class Writer(
         // 저장소가 받지 않았으면(방금 지운 장 등) 쓴 글을 비우지 않는다.
         if (block(b.id) == null) return
         pen.sent()
-        fresh = b.id
         sent = Sent(b.id, light = false)
         remember()
     }
@@ -292,11 +289,8 @@ internal class Writer(
         block(b.id)?.let { if (it.speaker != speaker) store.updateBlock(chapterId, it.copy(speaker = speaker)) }
     }
 
-    /**
-     * 블록을 다른 장([to], 보일 이름 [name])의 맨 끝으로. 고치던 블록이면 고친 글을 먼저 저장하고, 저장하지 못하면 옮기지 않는다.
-     * [onBack] = 되돌린 뒤(돌아온 블록의 id).
-     */
-    fun sendTo(id: String, to: String, name: String, onBack: (String) -> Unit = {}): Boolean {
+    /** 블록을 다른 장([to], 보일 이름 [name])의 맨 끝으로. 고치던 블록이면 고친 글을 먼저 저장하고, 저장하지 못하면 옮기지 않는다. */
+    fun sendTo(id: String, to: String, name: String): Boolean {
         val editing = pen.editing?.id == id
         if (editing && !saveEdit()) { tell("옮기지 못함 · 고친 글을 저장할 수 없음"); return false }
         // 다른 곳에서 고친 글이라 쥔 글을 따로 넣었다. 그 알림을 덮지 않고, 무엇을 옮길지는 다시 고르게.
@@ -313,7 +307,7 @@ internal class Writer(
         remember()
         undoable("${name.ro()} 이동됨") {
             when (val b = store.moveBack(moved)) {
-                is BlockMove.Moved -> { sent = Sent(b.blockId, light = false); trailing = true; onBack(b.blockId) }
+                is BlockMove.Moved -> { sent = Sent(b.blockId, light = true); trailing = true }
                 BlockMove.Locked -> back(false)
                 else -> tell("되돌리지 못함 · 있던 장이나 블록이 없음")
             }

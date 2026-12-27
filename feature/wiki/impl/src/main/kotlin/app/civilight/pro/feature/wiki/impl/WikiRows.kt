@@ -35,8 +35,6 @@ import app.civilight.pro.core.ui.Shell
 import app.civilight.pro.core.ui.Tones
 import app.civilight.pro.core.ui.Trasher
 import app.civilight.pro.core.ui.rememberTrasher
-import app.civilight.pro.core.ui.shared
-import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.ProjectSettingsKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -99,9 +97,8 @@ internal fun PageRow(
     Box(modifier) {
         CvRow(
             page.title, onClick = onClick, onLongClick = { menu = true }, longLabel = "메뉴 열기",
-            lead = { PageMark(page, store, tones, Modifier.shared("face-${page.id}"), face) },
+            lead = { PageMark(page, store, tones, size = face) },
             desc = desc.ifBlank { null }, trail = trail, end = favoriteMark(page), selected = selected, line = line, minHeight = 64.dp,
-            titleModifier = Modifier.sharedText("name-${page.id}", Cv.type.item, Cv.type.title),
         )
         CvMenu(menu, { menu = false }, actions.items(page), MenuPlace.Block, page.title)
     }

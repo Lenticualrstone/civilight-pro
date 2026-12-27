@@ -1,17 +1,9 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
@@ -70,25 +62,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,11 +85,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -122,15 +108,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -140,7 +125,7 @@ import kotlinx.coroutines.launch
 
 /*
  * 떠 있는 것(시안 2쪽 「떠오르는 것」). 메뉴 · 시트 · 확인 창 · 알림을 따로 뜨는 창이 아니라 앱의 뿌리에 그린다.
- * 그래서 키보드가 내려가지 않고, 접고 펴도 쓰던 글이 남고, 앱과 웹에서 같은 모습 · 같은 움직임이다.
+ * 그래서 키보드가 내려가지 않고, 접고 펴도 쓰던 글이 남고, 앱과 웹에서 같은 모습이다.
  */
 
 @Stable
@@ -153,9 +138,9 @@ class OverlayState {
     }
     internal val entries = mutableStateListOf<Entry>()
     internal val flyers = mutableStateListOf<Entry>()
-    /** 막는 것이 떠 있는가(뒤 화면의 읽어 주기 · 포커스를 멈춘다). */
-    val open: Boolean get() = entries.isNotEmpty()
-    /** 겹쳐 있으면 맨 위의 것. 닫히는 중인 것은 세지 않는다 — 그 아래의 입력란이 바로 초점을 받을 수 있게. */
+    /** 막는 것이 떠 있는가(뒤 화면의 읽어 주기 · 포커스를 멈춘다). 닫히는 중인 것은 세지 않는다 — 키보드가 접히기 전에 초점이 쓰던 자리로 돌아가게. */
+    val open: Boolean get() = entries.any { it.live }
+    /** 겹쳐 있으면 맨 위의 것. 여기서도 닫히는 중인 것은 세지 않는다. */
     internal val top: Entry? get() = entries.lastOrNull { it.live } ?: entries.lastOrNull()
 }
 
@@ -166,13 +151,18 @@ val LocalOverlay = staticCompositionLocalOf<OverlayState> { error("OverlayHost �
 fun Modifier.floating(shape: Shape, color: Color): Modifier =
     dropShadow(shape, Shadow(24.dp, Color.Black, offset = DpOffset(0.dp, 4.dp), alpha = 0.18f)).background(color, shape)
 
+/** 떠 있는 물건의 면과 그림자가 함께 [seen](0–1)만큼 보인다. 속은 모양대로 잘린다. */
+internal fun Modifier.floating(shape: Shape, face: Color, seen: () -> Float): Modifier =
+    dropShadow(shape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * seen().coerceIn(0f, 1f) }
+        .graphicsLayer { alpha = seen().coerceIn(0f, 1f); this.shape = shape; clip = true }.background(face)
+
 /** 앱의 뿌리. [content] 위에 메뉴 · 시트 · 확인 창 · 알림을 그린다. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun OverlayHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val overlay = remember { OverlayState() }
     val seats = remember { PressSeats() }
-    val confirm = remember { CvConfirm(seats) }
+    val confirm = remember { CvConfirm() }
     val notice = remember { CvNotice(overlay) }
     val seating = remember { Seating(seats, panel = false) }
     CompositionLocalProvider(LocalOverlay provides overlay, LocalConfirm provides confirm, LocalNotice provides notice, LocalSeating provides seating) {
@@ -228,7 +218,7 @@ fun CvPortal(visible: Boolean, presence: CvPresence = rememberCvPresence(visible
     }
 }
 
-/** 화면 위로 잠깐 날아가는 그림(창의 왼쪽 위가 원점). 아무것도 막지 않고, 읽어 주기에도 없다. */
+/** 화면 위에 잠깐 얹는 그림(창의 왼쪽 위가 원점). 아무것도 막지 않고, 읽어 주기에도 없다. */
 @Composable
 fun CvFlyer(content: @Composable () -> Unit) {
     val overlay = LocalOverlay.current
@@ -257,13 +247,12 @@ fun CvTip(text: String) {
     }
     var seat by remember { mutableStateOf(Rect.Zero) }
     Layout(Modifier.onGloballyPositioned { me -> me.parentLayoutCoordinates?.takeIf { it.isAttached }?.let { p -> seat = Rect(p.positionInWindow(), Size(p.size.width.toFloat(), p.size.height.toFloat())) } }) { _, _ -> layout(0, 0) {} }
-    val p = rememberCvPresence(on, tween(CvMotion.IN), tween(CvMotion.OUT))
-    if (p.present) CvFlyer {
+    if (on) CvFlyer {
         Layout({ Text(text, Modifier.background(Cv.colors.bg, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1) }) { ms, c ->
             val t = ms.first().measure(c.copy(minWidth = 0, minHeight = 0))
             layout(c.maxWidth, c.maxHeight) {
                 val x = (seat.center.x - t.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - t.width).coerceAtLeast(0))
-                t.placeWithLayer(x, seat.bottom.roundToInt()) { alpha = p.progress.coerceIn(0f, 1f) }
+                t.place(x, seat.bottom.roundToInt())
             }
         }
     }
@@ -286,12 +275,10 @@ private fun rememberGuard(): (() -> Unit) -> Unit {
 internal fun PanelLocals(gutter: Dp = 24.dp, content: @Composable () -> Unit) {
     val seats = LocalSeating.current?.seats
     CompositionLocalProvider(
-        LocalContentColor provides Cv.colors.on, LocalTextStyle provides Cv.type.item, LocalCvGutter provides gutter, LocalIconSeat provides null,
+        LocalContentColor provides Cv.colors.on, LocalTextStyle provides Cv.type.item, LocalCvGutter provides gutter,
         LocalSeating provides remember(seats) { seats?.let { Seating(it, panel = true) } }, content = content,
     )
 }
-
-internal fun smooth(from: Float, to: Float, at: Float): Float { val t = ((at - from) / (to - from)).coerceIn(0f, 1f); return t * t * (3 - 2 * t) }
 
 // ── 메뉴 ──
 
@@ -312,7 +299,7 @@ enum class MenuPlace {
 
 /**
  * 메뉴(폭 240, 줄 48). 여는 버튼과 같은 Box 안에 둔다 — 그 Box가 기준 자리다.
- * 면이 버튼 쪽에서 펼쳐지고 글은 늘어나지 않는다. 바깥을 누르거나 뒤로 가면 닫힌다.
+ * 제자리에서 옅게 나타나고 사라진다. 바깥을 누르거나 뒤로 가면 닫힌다.
  */
 @Composable
 fun CvMenu(open: Boolean, onDismiss: () -> Unit, items: List<MenuItem>, place: MenuPlace = MenuPlace.Button, title: String = "메뉴", width: Dp = 240.dp) =
@@ -346,33 +333,45 @@ fun CvMenuPanel(open: Boolean, onDismiss: () -> Unit, place: MenuPlace = MenuPla
     // 자리를 차지하지 않고 부모 Box의 자리만 잰다.
     Layout(Modifier.onGloballyPositioned { me -> spot[0] = me; if (now) me.around()?.let { anchor = it } }) { _, _ -> layout(0, 0) {} }
     if (!used) return
-    CvPortal(open, rememberCvPresence(open, CvMotion.quick(), tween(CvMotion.OUT))) { p ->
+    CvPortal(open) { p ->
         CvBack(open, onDismiss)
         MenuSurface(anchor, place, title, width, open, onDismiss, p, content)
     }
+}
+
+/** 메뉴의 스크롤: 고른 줄이 아래에 있으면 여는 순간 [seekInMenu]로 바로 넘긴다. */
+private val LocalMenuScroll = staticCompositionLocalOf<ScrollState?> { null }
+
+/** 메뉴가 열릴 때 이 줄([on])이 보이게 바로 넘긴다. 미끄러지지 않는다. */
+@Composable
+fun Modifier.seekInMenu(on: Boolean): Modifier {
+    val scroll = LocalMenuScroll.current
+    if (!on || scroll == null) return this
+    val seat = remember { FloatArray(2) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        val room = scroll.viewportSize
+        if (seat[1] > room) scroll.scrollTo(((seat[0] + seat[1] - room) / 2).toInt())
+    }
+    // 메뉴의 속(부모)에서 잰 자리. 넘긴 만큼은 되돌려 셈한다.
+    return onPlaced { val top = it.positionInParent().y + scroll.value; seat[0] = top; seat[1] = top + it.size.height }
 }
 
 @Composable
 private fun MenuSurface(anchor: Rect, place: MenuPlace, title: String, width: Dp, open: Boolean, onDismiss: () -> Unit, p: CvPresence, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     val c = Cv.colors
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val shape = remember { UnfoldShape() }
     val dismiss by rememberUpdatedState(onDismiss)
     val insets = WindowInsets.safeDrawing
+    val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }.then(if (open) Modifier.pointerInput(Unit) { detectTapGestures { dismiss() } } else Modifier)) {
         Layout(
             content = {
                 Column(
-                    // 그림자는 다 펼친 모양 하나만 두고, 면이 거의 펼쳐진 뒤에 옅게 나타난다(펼치는 동안 다시 번지게 하지 않는다).
-                    Modifier.dropShadow(MenuShape) { radius = 24.dp.toPx(); offset = Offset(0f, 4.dp.toPx()); color = Color.Black; alpha = 0.18f * smooth(0.6f, 1f, p.progress) }.graphicsLayer {
-                        shape.p = p.progress
-                        this.shape = shape
-                        clip = true
-                        alpha = (p.progress * 3f).coerceIn(0f, 1f)
-                    }.background(c.menu).live(open).pointerInput(Unit) { detectTapGestures {} }
+                    Modifier.floating(CardShape, c.menu) { p.progress }.live(open).pointerInput(Unit) { detectTapGestures {} }
                         .semantics { paneTitle = title; isTraversalGroup = true; dismiss { dismiss(); true } }
-                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                ) { PanelLocals { content(onDismiss) } }
+                        .verticalScroll(scroll).padding(vertical = 8.dp),
+                ) { CompositionLocalProvider(LocalMenuScroll provides scroll) { PanelLocals { content(onDismiss) } } }
             },
         ) { ms, cons ->
             val a = anchor.translate(-origin)
@@ -383,62 +382,40 @@ private fun MenuSurface(anchor: Rect, place: MenuPlace, title: String, width: Dp
             val bottom = cons.maxHeight - margin - insets.getBottom(this)
             val w = width.roundToPx().coerceAtMost((right - left).coerceAtLeast(0))
             val m = ms.first().measure(Constraints(w, w, 0, (bottom - top).coerceAtLeast(0)))
-            val s = if (place == MenuPlace.Block) blockMenu(a, IntSize(w, m.height), IntRect(left, top, right, bottom), 16.dp.roundToPx(), 44.dp.roundToPx(), 80.dp.roundToPx())
+            val at = if (place == MenuPlace.Block) blockMenu(a, IntSize(w, m.height), IntRect(left, top, right, bottom), 16.dp.roundToPx(), 44.dp.roundToPx(), 80.dp.roundToPx())
             else buttonMenu(a, IntSize(w, m.height), IntRect(left, top, right, bottom), 4.dp.roundToPx(), cons.maxWidth)
-            shape.from(s.pivot)
-            layout(cons.maxWidth, cons.maxHeight) { m.place(s.at) }
+            layout(cons.maxWidth, cons.maxHeight) { m.place(at) }
         }
     }
 }
 
-/** 메뉴를 놓을 자리([at], 왼쪽 위)와 펼쳐지는 기준점([pivot], 메뉴 안의 좌표). */
-internal class MenuSeat(val at: IntOffset, val pivot: Offset)
-
-/** 버튼 아래, 자리가 없으면 위. 버튼이 화면 오른쪽이면 오른끝을 맞춘다. [room] = 메뉴를 둘 수 있는 네모. */
-internal fun buttonMenu(a: Rect, menu: IntSize, room: IntRect, gap: Int, width: Int): MenuSeat {
+/** 메뉴의 왼쪽 위: 버튼 아래, 자리가 없으면 위. 버튼이 화면 오른쪽이면 오른끝을 맞춘다. [room] = 메뉴를 둘 수 있는 네모. */
+internal fun buttonMenu(a: Rect, menu: IntSize, room: IntRect, gap: Int, width: Int): IntOffset {
     val x = (if (a.center.x > width / 2f) a.right - menu.width else a.left).roundToInt().within(room.left, room.right - menu.width)
     val above = (a.top - gap - menu.height).roundToInt()
     val below = (a.bottom + gap).roundToInt()
     val y = (if (below + menu.height <= room.bottom || above < room.top) below else above).within(room.top, room.bottom - menu.height)
-    return MenuSeat(IntOffset(x, y), edgePivot(a, x, y, menu))
+    return IntOffset(x, y)
 }
 
 /**
- * 누른 블록([a])의 위로 [gap], 자리가 없으면 아래로 [gap]. 위아래 모두 자리가 없으면(키보드가 떠 있을 때) 오른쪽 끝에 붙여
+ * 메뉴의 왼쪽 위: 누른 블록([a])의 위로 [gap], 자리가 없으면 아래로 [gap]. 위아래 모두 자리가 없으면(키보드가 떠 있을 때) 오른쪽 끝에 붙여
  * 블록의 얼굴과 글머리를 남기고, 세로는 보이는 블록의 가운데에 맞춘다. 넓은 블록([wide] 넘게 남음)에서는 [inset]만큼 들여 글에 맞춘다.
  */
-internal fun blockMenu(a: Rect, menu: IntSize, room: IntRect, gap: Int, inset: Int, wide: Int): MenuSeat {
+internal fun blockMenu(a: Rect, menu: IntSize, room: IntRect, gap: Int, inset: Int, wide: Int): IntOffset {
     val above = (a.top - gap - menu.height).roundToInt()
     val below = (a.bottom + gap).roundToInt()
     if (above < room.top && below + menu.height > room.bottom) {
         val seen = (a.top.coerceIn(room.top.toFloat(), room.bottom.toFloat()) + a.bottom.coerceIn(room.top.toFloat(), room.bottom.toFloat())) / 2
         val y = (seen - menu.height / 2f).roundToInt().within(room.top, room.bottom - menu.height)
-        return MenuSeat(IntOffset((room.right - menu.width).coerceAtLeast(room.left), y), Offset(0f, (seen - y).coerceIn(0f, menu.height.toFloat())))
+        return IntOffset((room.right - menu.width).coerceAtLeast(room.left), y)
     }
     val x = (a.left + if (a.width > menu.width + wide) inset else 0).roundToInt().within(room.left, room.right - menu.width)
     val y = (if (above >= room.top) above else below).within(room.top, room.bottom - menu.height)
-    return MenuSeat(IntOffset(x, y), edgePivot(a, x, y, menu))
+    return IntOffset(x, y)
 }
 
-private fun edgePivot(a: Rect, x: Int, y: Int, menu: IntSize) = Offset((a.center.x - x).coerceIn(0f, menu.width.toFloat()), if (y + menu.height / 2f < a.center.y) menu.height.toFloat() else 0f)
 private fun Int.within(from: Int, to: Int): Int = coerceIn(from, to.coerceAtLeast(from))
-
-private val MenuShape = RoundedCornerShape(24.dp)
-
-/** 누른 자리에서 펼쳐지는 둥근 네모. 글은 제 크기로 있고 면만 넓어진다. */
-internal class UnfoldShape : Shape {
-    var p by mutableFloatStateOf(0f)
-    private var pivot by mutableStateOf(Offset.Zero)
-    fun from(o: Offset) { pivot = o }
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val r = with(density) { 24.dp.toPx() }
-        val t = p.coerceIn(0f, 1f)
-        val k = 0.3f + 0.7f * t
-        val l = pivot.x * (1 - k)
-        val y0 = pivot.y * (1 - k)
-        return Outline.Rounded(RoundRect(Rect(l, y0, l + size.width * k, y0 + size.height * k), CornerRadius(r)))
-    }
-}
 
 // ── 시트 · 대화상자 ──
 
@@ -465,18 +442,23 @@ fun CvSheet(
     half: Boolean = false,
     scrollKey: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
-) = CvPortal(open, rememberCvPresence(open, CvMotion.slow(0.001f), CvMotion.normal(0.001f))) { p ->
+) = CvPortal(open, Cv.frame.wide.let { rememberCvPresence(open, if (it) CvMotion.appear() else tween(160), if (it) CvMotion.vanish() else tween(120)) }) { p ->
     val c = Cv.colors
     val wide = Cv.frame.wide
     val reduced = Cv.reducedMotion
     val scope = rememberCoroutineScope()
     val rest = remember { SheetRest() }
     rest.calm = reduced
-    // 낮은 창(접은 화면을 가로로)에 키보드까지 뜨면 남는 높이가 160쯤이라 입력란이 가려진다: 그동안만 위 여백을 줄이고 아래 버튼도 속과 함께 넘긴다.
+    // 낮은 창(접은 화면을 가로로)에 키보드까지 뜨면 남는 높이가 160쯤이라 입력란이 가려진다: 위 여백은 키보드가 오른 만큼 줄이고([sheetRoom]),
+    // 아래 버튼은 키보드가 뜨는 순간 한 번 속과 함께 넘어가게 해 닫을 때까지 그대로 둔다.
     val ime = WindowInsets.ime
     val density = LocalDensity.current
+    val short = Cv.frame.short
     val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-    val tight = Cv.frame.short && typing
+    var typed by remember { mutableStateOf(false) }
+    if (short && typing && !typed) typed = true
+    val holds = remember { booleanArrayOf(false) }
+    val focus = LocalFocusManager.current
     val held = remember { intArrayOf(0) }
     val dismiss by rememberUpdatedState(onDismiss)
     val can by rememberUpdatedState(dismissable && open)
@@ -484,6 +466,8 @@ fun CvSheet(
     // 닫히는 도중에 다시 열면, 끌어 내려 닫던 시트도 쉬던 자리로 돌아온다.
     // 끌던 도중에 펴서 대화상자가 되었다가 다시 접을 때도.
     LaunchedEffect(open, wide) { if (open) rest.home() }
+    // 글을 넣던 시트가 닫히면 키보드도 함께 내려간다. 부른 쪽이 초점을 옮겨 갔으면(쓰던 자리 · 다음 시트) 키보드는 그대로다.
+    LaunchedEffect(open) { if (!open) { repeat(2) { withFrameNanos {} }; if (holds[0]) focus.clearFocus() } }
     // 올라오는 도중에 잡으면 거기서부터 손가락을 따라온다.
     suspend fun seize() {
         if (!can || p.settled || p.progress >= 1f) return
@@ -533,18 +517,17 @@ fun CvSheet(
     Box(Modifier.fillMaxSize()) {
         Scrim(p, open, if (wide) null else rest, if (dismissable) onDismiss else ({}))
         Box(
-            Modifier.fillMaxSize().onSizeChanged { rest.room = it.height.toFloat() }.windowInsetsPadding(WindowInsets.ime.union(if (wide) WindowInsets.safeDrawing else WindowInsets(0, 0, 0, 0))).padding(top = if (tight) 8.dp else if (wide) 24.dp else 56.dp, bottom = if (!wide) 0.dp else if (tight) 8.dp else 24.dp),
+            Modifier.fillMaxSize().onSizeChanged { rest.room = it.height.toFloat() }.windowInsetsPadding(if (wide) WindowInsets.safeDrawing.union(ime) else ime).sheetRoom(ime, short, if (wide) 24.dp else 56.dp, if (wide) 24.dp else 0.dp),
             contentAlignment = if (wide) Alignment.Center else Alignment.BottomCenter,
         ) {
             Column(
-                modifier.widthIn(max = if (wide) dialogWidth else 640.dp).fillMaxWidth().then(if (wide) Modifier.padding(horizontal = 24.dp) else Modifier)
+                modifier.onFocusChanged { holds[0] = it.hasFocus }.widthIn(max = if (wide) dialogWidth else 640.dp).fillMaxWidth().then(if (wide) Modifier.padding(horizontal = 24.dp) else Modifier)
                     .onSizeChanged { size -> rest.measured(size.height.toFloat(), half && !wide) { to -> scope.launch(start = CoroutineStart.UNDISPATCHED) { rest.y.snapTo(to) } } }
                     // 위로 넘겨 끌 때 드러나는 아래쪽도 시트와 같은 색.
                     .then(if (wide || reduced) Modifier else Modifier.drawBehind { val y = rest.y.value; if (y < 0f) drawRect(c.sheet, Offset(0f, size.height + y - 1f), Size(size.width, 1f - y)) })
                     .graphicsLayer {
-                        if (reduced) { alpha = p.progress; if (!wide) translationY = rest.y.value }
-                        else if (wide) { alpha = p.progress.coerceIn(0f, 1f); scaleX = 0.96f + 0.04f * p.progress; scaleY = scaleX }
-                        else translationY = rest.y.value + (size.height - rest.y.value) * (1f - p.progress)
+                        if (reduced || wide) alpha = p.progress.coerceIn(0f, 1f)
+                        if (!wide) translationY = if (reduced) rest.y.value else rest.y.value + (size.height - rest.y.value) * (1f - p.progress)
                         this.shape = shape
                         clip = true
                     }
@@ -552,7 +535,7 @@ fun CvSheet(
                     .semantics { paneTitle = title; isTraversalGroup = true; if (dismissable) dismiss { dismiss(); true } }
                     .then(if (wide) Modifier else Modifier.nestedScroll(nested)),
             ) {
-                val inner = tight && scroll && footer != null
+                val inner = short && typed && scroll && footer != null
                 PanelLocals {
                     if (!wide) Box(handle.fillMaxWidth().then(if (half && open) Modifier.grip(rest) { to -> scope.launch { rest.go(to, 0f) } } else Modifier).padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp, 4.dp).background(c.edge, CircleShape)) }
                     if (titleShown) Row(handle.fillMaxWidth().padding(start = if (onBack != null) 10.dp else 24.dp, end = 24.dp, top = if (wide) 16.dp else 0.dp).heightIn(min = if (wide) 48.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -583,6 +566,15 @@ fun CvSheet(
             }
         }
     }
+}
+
+/** 시트의 위아래 여백. 낮은 창([short])에서는 키보드가 오른 만큼 8까지 줄어, 시트의 위 끝이 키보드와 한 번에 움직인다. */
+private fun Modifier.sheetRoom(ime: WindowInsets, short: Boolean, top: Dp, bottom: Dp): Modifier = layout { m, c ->
+    val up = if (short) ime.getBottom(this) else 0
+    fun left(room: Dp) = maxOf(minOf(room, 8.dp).roundToPx(), room.roundToPx() - up)
+    val t = left(top); val b = left(bottom)
+    val p = m.measure(c.offset(vertical = -t - b))
+    layout(p.width, p.height + t + b) { p.place(0, t) }
 }
 
 /** 끌지 않고 시트를 펼치고 줄이는 길(읽어 주기). 절반에서는 아래쪽 줄이 화면 밖에 있어 이것 없이는 닿지 못한다. */
@@ -631,7 +623,7 @@ internal class SheetRest {
     /** 쉬던 자리로. 아직 재지 않은 시트는 [measured]가 놓는다. */
     suspend fun home() { if (placed) move(CvMotion.slow(0.5f), 0f) }
 
-    suspend fun go(to: Float, v: Float) { low = half > 0f && to == half; move(CvMotion.drop(0.5f), v) }
+    suspend fun go(to: Float, v: Float) { low = half > 0f && to == half; move(CvMotion.drop(0.5f), landing(v, to - y.value)) }
 
     /** 가는 동안 속의 높이가 달라져 절반의 자리가 옮겨졌으면 거기까지 마저 간다. */
     private suspend fun move(by: AnimationSpec<Float>, v: Float) {
@@ -665,19 +657,19 @@ private fun Scrim(p: CvPresence, active: Boolean, sheet: SheetRest? = null, onDi
 
 /** 확인 창을 부르는 손잡이. 삭제 · 복원 · 숨기기 · 숨김 해제는 모두 이것을 거친다. */
 @Stable
-class CvConfirm internal constructor(private val seats: PressSeats? = null) {
-    internal class Request(val title: String, val body: String, val action: String, val danger: Boolean, val single: Boolean = false, val cancel: String = "취소", val lead: (@Composable () -> Unit)? = null, internal val from: SeatNode? = null, val onConfirm: () -> Unit) {
-        /** 하기로 했다: 누른 줄로 접히지 않고 그 자리에서 사라진다(그 줄이 없어질 수도 있다). */
+class CvConfirm internal constructor() {
+    internal class Request(val title: String, val body: String, val action: String, val danger: Boolean, val single: Boolean = false, val cancel: String = "취소", val lead: (@Composable () -> Unit)? = null, val onConfirm: () -> Unit) {
+        /** 이미 하기로 했다: 사라지는 동안 다시 눌려도 두 번 하지 않는다. */
         var done = false
     }
     internal var request by mutableStateOf<Request?>(null)
 
     /** [danger] = 빨강(삭제에만). 복원 · 숨기기 · 숨김 해제는 먹. [cancel] = 왼쪽 버튼의 글(실패를 알리는 창은 「닫기」). [lead] = 제목 앞의 그림(48). */
     fun ask(title: String, body: String, action: String, danger: Boolean = false, cancel: String = "취소", lead: (@Composable () -> Unit)? = null, onConfirm: () -> Unit) {
-        request = Request(title, body, action, danger, cancel = cancel, lead = lead, from = seats?.fresh(), onConfirm = onConfirm)
+        request = Request(title, body, action, danger, cancel = cancel, lead = lead, onConfirm = onConfirm)
     }
     /** 알려 주기만 하는 창: 「닫기」 하나. */
-    fun tell(title: String, body: String) { request = Request(title, body, "닫기", danger = false, single = true, from = seats?.fresh()) {} }
+    fun tell(title: String, body: String) { request = Request(title, body, "닫기", danger = false, single = true) {} }
     fun cancel() { request = null }
 }
 
@@ -688,7 +680,7 @@ private fun ConfirmLayer(state: CvConfirm) {
     val now = state.request
     var last by remember { mutableStateOf<CvConfirm.Request?>(null) }
     if (now != null) last = now
-    CvPortal(now != null, rememberCvPresence(now != null, if (now?.from != null) CvMotion.slow(0.001f) else CvMotion.quick(0.001f), if (last?.from != null && last?.done == false) CvMotion.normal(0.001f) else tween(CvMotion.OUT))) { p ->
+    CvPortal(now != null) { p ->
         val r = last ?: return@CvPortal
         key(r) { ConfirmPanel(r, now != null, p) { if (state.request === r) state.cancel() } }
     }
@@ -699,21 +691,16 @@ private fun ConfirmPanel(r: CvConfirm.Request, open: Boolean, p: CvPresence, clo
     val c = Cv.colors
     val guard = rememberGuard()
     val first = remember { FocusRequester() }
-    val reduced = Cv.reducedMotion
-    // 누른 줄에서 펼쳐지는 창: 줄의 네모가 창의 네모로 넓어지고, 그만두면 그 줄로 접힌다.
-    val row = remember { if (reduced) null else r.from?.bounds() }
-    var spot by remember { mutableStateOf(Offset.Zero) }
+    // 자판으로 다닐 때만 버튼으로 초점을 옮긴다. 손으로 쓸 때 옮기면 글을 쓰던 칸이 초점을 잃어 키보드가 접힌다.
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     CvBack(open, close)
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(keyboard) { if (keyboard) runCatching { first.requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         Scrim(p, open) { guard(close) }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
             Column(
-                Modifier.widthIn(max = 400.dp).fillMaxWidth().onGloballyPositioned { spot = it.positionInWindow() }
-                    .then(
-                        if (row == null) Modifier.graphicsLayer { alpha = p.progress.coerceIn(0f, 1f); if (!reduced) { scaleX = 0.95f + 0.05f * p.progress; scaleY = scaleX } }.background(c.sheet, PanelShape)
-                        else Modifier.unfold(row, { spot }, c.sheet, c.line) { if (r.done) 1f to p.progress else p.progress to 1f },
-                    ).live(open).pointerInput(Unit) { detectTapGestures {} }
+                Modifier.widthIn(max = 400.dp).fillMaxWidth()
+                    .graphicsLayer { alpha = p.progress.coerceIn(0f, 1f) }.background(c.sheet, PanelShape).live(open).pointerInput(Unit) { detectTapGestures {} }
                     .semantics { paneTitle = r.title; isTraversalGroup = true; dismiss { close(); true } }
                     .padding(24.dp),
             ) {
@@ -733,37 +720,6 @@ private fun ConfirmPanel(r: CvConfirm.Request, open: Boolean, p: CvPresence, clo
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 창의 면이 누른 줄([row], 창 기준)에서 제 크기로 넓어진다. 글은 면이 거의 펼쳐졌을 때 나타나고 늘어나지 않는다.
- * [at] = (펼친 정도, 전체 투명도).
- */
-private fun Modifier.unfold(row: Rect, origin: () -> Offset, color: Color, line: Color, at: () -> Pair<Float, Float>): Modifier = graphicsLayer {
-    alpha = at().second.coerceIn(0f, 1f)
-}.drawWithCache {
-    val path = Path()
-    val ink = Paint()
-    val edge = Stroke(1.dp.toPx())
-    val own = Rect(Offset.Zero, size)
-    onDrawWithContent {
-        val p = at().first
-        val r = lerp(row.translate(-origin()), own, p)
-        val corner = CornerRadius((12 + 16 * p.coerceIn(0f, 1f)).dp.toPx())
-        val seen = smooth(0f, 0.2f, p)
-        drawRoundRect(color, r.topLeft, r.size, corner, alpha = seen)
-        if (p < 1f) drawRoundRect(line, r.topLeft, r.size, corner, alpha = seen * (1 - smooth(0.5f, 1f, p)), style = edge)
-        val words = smooth(0.55f, 0.95f, p)
-        if (words <= 0f) return@onDrawWithContent
-        if (words >= 1f && p >= 1f) return@onDrawWithContent drawContent()
-        path.rewind(); path.addRoundRect(RoundRect(r, corner))
-        ink.alpha = words
-        clipPath(path) {
-            drawIntoCanvas { it.saveLayer(own, ink) }
-            this@onDrawWithContent.drawContent()
-            drawIntoCanvas { it.restore() }
         }
     }
 }
@@ -880,7 +836,7 @@ private fun BoxScope.NoticeLayer(state: CvNotice) {
             if (state.entry === e) state.clear()
         }
     }
-    val p = rememberCvPresence(e != null, CvMotion.quick(0.001f), tween(CvMotion.IN))
+    val p = rememberCvPresence(e != null)
     if (!p.present) return
     val shown = last ?: return
     // 미는 도중에 다른 까닭으로 걷히면 놓았다는 말이 오지 않는다 — 다음 알림의 시계가 멈춰 있지 않게.
@@ -891,50 +847,38 @@ private fun BoxScope.NoticeLayer(state: CvNotice) {
     // 옆으로 밀어 치운다: 던지거나 160 넘게 밀면 그쪽으로 나가고, 덜 밀면 제자리로.
     val scope = rememberCoroutineScope()
     val x = remember { Animatable(0f) }
+    val far = with(density) { 420.dp.toPx() }
     LaunchedEffect(shown.key) { x.snapTo(0f) }
     Box(
         Modifier.zIndex(if (shown.above) 2f else 0f).align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(start = 24.dp, end = 24.dp, bottom = room + 12.dp).widthIn(max = 480.dp).fillMaxWidth()
-            .graphicsLayer {
-                translationX = x.value
-                alpha = p.progress.coerceIn(0f, 1f) * (1f - 0.8f * (abs(x.value) / 420.dp.toPx()).coerceAtMost(1f))
-                if (!reduced) translationY = NOTICE_RISE.toPx() * (1f - p.progress)
-            }
+            .graphicsLayer { translationX = x.value }
             .draggable(
                 rememberDraggableState { d -> scope.launch { x.snapTo(x.value + d) } }, Orientation.Horizontal,
                 onDragStarted = { held = true },
                 onDragStopped = { v ->
                     held = false
-                    val far = with(density) { 160.dp.toPx() }; val fast = with(density) { 400.dp.toPx() }
+                    val gone = with(density) { 160.dp.toPx() }; val fast = with(density) { 400.dp.toPx() }
                     val side = if (x.value < 0f) -1f else 1f
-                    if (side * v > fast || (side * v > -fast / 4 && abs(x.value) > far)) {
+                    if (side * v > fast || (side * v > -fast / 4 && abs(x.value) > gone)) {
                         x.animateTo(side * with(density) { 480.dp.toPx() }, if (reduced) tween(CvMotion.OUT) else CvMotion.slow(1f), v)
                         if (state.entry === e) state.clear()
-                    } else x.animateTo(0f, if (reduced) tween(CvMotion.OUT) else CvMotion.drop(0.5f), v)
+                    } else x.animateTo(0f, if (reduced) tween(CvMotion.OUT) else CvMotion.drop(0.5f), landing(v, x.value))
                 },
             )
             .semantics { dismiss { state.clear(); true } },
     ) {
-        // 새 알림이 오면 앞의 것은 위로 물러나며 옅어지고 새것이 올라온다. 되돌림의 글은 같은 알림 안에서 바뀐다.
-        AnimatedContent(
-            shown, Modifier.fillMaxWidth(), contentKey = { it.key }, label = "알림",
-            transitionSpec = {
-                val rise = with(density) { NOTICE_RISE.roundToPx() }; val leave = with(density) { 40.dp.roundToPx() }
-                (if (reduced) fadeIn(tween(CvMotion.OUT)) togetherWith fadeOut(tween(CvMotion.OUT))
-                else (fadeIn(tween(CvMotion.IN, 80)) + slideInVertically(tween(CvMotion.IN + 100, 80)) { rise }) togetherWith (fadeOut(tween(CvMotion.IN)) + slideOutVertically(tween(CvMotion.IN)) { -leave } + scaleOut(tween(CvMotion.IN), 0.96f)))
-                    .using(SizeTransform(clip = false) { _, _ -> snap() })
-            },
-        ) { n ->
+        // 잇따른 알림은 바로 갈아 끼운다. 되돌림의 글은 같은 알림 안에서 바뀐다.
+        key(shown.key) {
             Row(
-                Modifier.fillMaxWidth().floating(PanelShape, c.on).pointerInput(Unit) { detectTapGestures {} }.heightIn(min = 56.dp).padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                Modifier.fillMaxWidth().floating(PanelShape, c.on) { p.progress * (1f - 0.8f * (abs(x.value) / far).coerceAtMost(1f)) }.pointerInput(Unit) { detectTapGestures {} }
+                    .heightIn(min = 56.dp).padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CvSwap(n.text, Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { Text(it, Modifier.fillMaxWidth(), style = Cv.type.item, color = c.inv) }
-                if (n.action != null) Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, { state.act(n) }, onInk = true).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                    Text(n.action, style = Cv.type.strong, color = c.inv, maxLines = 1)
+                Text(shown.text, Modifier.weight(1f).padding(vertical = 8.dp), style = Cv.type.item, color = c.inv)
+                if (shown.action != null) Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, { state.act(shown) }, onInk = true).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(shown.action, style = Cv.type.strong, color = c.inv, maxLines = 1)
                 }
             }
         }
     }
 }
-
-private val NOTICE_RISE = 24.dp

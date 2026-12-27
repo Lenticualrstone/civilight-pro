@@ -1,8 +1,5 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.ProjectRepository
@@ -38,16 +31,12 @@ import app.civilight.pro.core.designsystem.AddButton
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
 import app.civilight.pro.core.designsystem.CvEmpty
-import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.NoticeRoom
-import app.civilight.pro.core.designsystem.PanelShape
 import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.designsystem.SecondaryButton
-import app.civilight.pro.core.designsystem.rememberCvPresence
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
@@ -100,13 +89,9 @@ private fun GraphScreen(projectId: String, focusPageId: String?, mapId: String?)
     // 사이드 보기를 열어 둔 채 다른 카드를 고르면 따라 바뀐다.
     g.onPick = { c -> if (shell.wide && shell.peek is PageKey) c.page?.let { p -> shell.peek(PageKey(projectId, p.id)) } }
     val acts = remember(projectId, mapId, nav, shell) { CardActs(
-        open = { c -> when { c.chapterId != null -> nav.go(ChapterKey(projectId, c.chapterId)); c.page != null -> if (mapId != null) nav.go(NoteKey(c.page.id)) else {
-            if (shell.wide && shell.peek == null) g.state.node(c.id)?.let { g.state.view.lean(it.x) }
-            shell.peek(PageKey(projectId, c.page.id))
-        } } },
+        open = { c -> when { c.chapterId != null -> nav.go(ChapterKey(projectId, c.chapterId)); c.page != null -> if (mapId != null) nav.go(NoteKey(c.page.id)) else shell.peek(PageKey(projectId, c.page.id)) } },
         page = { c -> c.page?.let { nav.go(if (mapId != null) NoteKey(it.id) else PageKey(projectId, it.id)) } },
     ) }
-    LaunchedEffect(shell.peek == null) { if (shell.peek == null) g.state.view.unlean() }
     GraphKeeping(g, parts, store, mapId ?: projectId, focusPageId, loaded)
     OnFlush { g.flush() }
 
@@ -125,13 +110,14 @@ private fun GraphScreen(projectId: String, focusPageId: String?, mapId: String?)
         val strip = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         if (readOnly && !webEditing()) ReadOnlyStrip(strip) else SaveStrip(store, strip, rows.takeIf { kept.list })
         if (!loaded) return@Column
-        CvSwap(empty, Modifier.fillMaxSize()) { none ->
-            if (none) GraphEmpty(g, mapId, parts, !readOnly, onNew = { door.open(projectId) }, onAdd = { add = true }, onWiki = { nav.switchTo(WikiKey(projectId)) })
-            else GraphBody(g, parts, store, tones, acts, rows, onAdd = open)
-        }
+        if (empty) GraphEmpty(g, mapId, parts, !readOnly, onNew = { door.open(projectId) }, onAdd = { add = true }, onWiki = { nav.switchTo(WikiKey(projectId)) })
+        else GraphBody(g, parts, store, tones, acts, rows, onAdd = open)
     }
 
     JoinSheet(g)
+    KeyboardWith(find)
+    // 글 카드를 고르면 키보드는 뜬 채로 카드로 옮겨 간다.
+    KeyboardWith(add || kept.writing != null)
     val all = rememberWhile(add || find, parts) { choicesOf(parts, CardWords(copy.manuscript, copy.memo, copy.archived)) }.orEmpty()
     val what = if (mapId != null) copy.memo else "페이지"
     AddSheet(
@@ -146,12 +132,7 @@ private fun GraphScreen(projectId: String, focusPageId: String?, mapId: String?)
 @Composable
 private fun GraphBody(g: Graph, parts: Parts, store: ProjectStore, tones: Tones, acts: CardActs, rows: LazyListState, onAdd: () -> Unit) {
     val wide = Cv.frame.wide
-    val still = Cv.reducedMotion
     val list = g.kept.list
-    val go = animateFloatAsState(if (list) 1f else 0f, if (still) tween(CvMotion.IN) else spring(0.92f, 190f, 0.001f), label = "리스트로 보기")
-    val flight = remember(g) { Flight(go, g.state) { rows.firstVisibleItemIndex } }
-    val away by remember { derivedStateOf { go.value > 0.002f } }
-    val ink = rememberInk(); val brush = remember { LineBrush() }
     val focus = remember { FocusRequester() }
     // 시트 · 메뉴 · 확인 창이 다 걷히거나, 이름 칸 · 막대처럼 초점이 있던 것이 사라지면 키보드는 관계도로 돌아온다.
     val overlay = LocalOverlay.current
@@ -161,17 +142,14 @@ private fun GraphBody(g: Graph, parts: Parts, store: ProjectStore, tones: Tones,
     LaunchedEffect(g.asking) { if (g.asking != null) { snapshotFlow { overlay.open }.apply { first { it }; first { !it } }; g.asked() } }
     Box(Modifier.fillMaxSize()) {
         val plate = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = maxOf(12.dp, LocalPaperBottom.current))
-        Box(
-            Modifier.fillMaxSize().then(plate).onPlaced { flight.plate = it }.graphicsLayer { alpha = (1 - go.value * 2).coerceIn(0f, 1f) }
-                .then(if (list) Modifier.clearAndSetSemantics {} else Modifier),
-        ) {
+        // 리스트로 보는 동안에도 판은 자리와 크기를 지킨다. 줄을 누르면 바로 그 카드로 갈 수 있게.
+        Box(Modifier.fillMaxSize().then(plate).alpha(if (list) 0f else 1f).then(if (list) Modifier.clearAndSetSemantics {} else Modifier)) {
             GraphPlate(
                 g.state, g.sizer!!, store, tones, g, g.kept.picked, g.kept.writing, g.kept.writing?.let { Draft(g.kept.draft, g::write) }, parts.describe(g.word),
-                { c -> deeds(g, c, acts) }, focus, { graphKey(g, it, acts) }, Modifier.fillMaxSize(), lines = { still || !away },
+                { c -> deeds(g, c, acts) }, focus, { graphKey(g, it, acts) }, Modifier.fillMaxSize(),
             )
         }
-        if (away && !still) Box(Modifier.fillMaxSize().then(plate).clip(PanelShape).drawBehind { drawFlight(flight, ink, brush) })
-        if (away) Box(Modifier.fillMaxSize()) { GraphList(g, parts.lines, parts.byId, store, tones, flight, rows) }
+        if (list) GraphList(g, parts.lines, parts.byId, store, tones, rows)
         PlateOver(plate) {
             NameField(g); LineMenu(g)
             CardBar(g, wide, acts)
@@ -189,12 +167,10 @@ private fun AddSpot(g: Graph, list: Boolean, wide: Boolean, label: String, onAdd
     val notice = LocalNotice.current
     val room = maxOf(12.dp, LocalPaperBottom.current) + BAR_GAP.dp
     val on = !list && !g.linking && g.writing == null && !g.kept.renaming && (wide || !notice.shown || g.kept.picked != null)
-    val p = rememberCvPresence(on, tween(CvMotion.IN), tween(CvMotion.OUT))
-    if (!p.present) return
+    if (!on) return
     Box(Modifier.fillMaxSize().padding(end = 28.dp, bottom = room)) {
-        val m = Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = p.progress.coerceIn(0f, 1f) }
-        val act = { if (on) onAdd() }
-        if (Cv.frame.compact) AddButton(label, act, m) else PrimaryButton(label, act, m, Ic.Plus)
+        val m = Modifier.align(Alignment.BottomEnd)
+        if (Cv.frame.compact) AddButton(label, onAdd, m) else PrimaryButton(label, onAdd, m, Ic.Plus)
     }
 }
 

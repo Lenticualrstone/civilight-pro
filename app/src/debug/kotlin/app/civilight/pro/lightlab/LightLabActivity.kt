@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,8 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +48,6 @@ import app.civilight.pro.core.effects.light.LocalLightPalette
 import app.civilight.pro.core.effects.light.LocalPaperLight
 import app.civilight.pro.core.effects.light.PaperLight
 import app.civilight.pro.core.effects.light.PaperLightLayer
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.effects.light.landingLight
 import app.civilight.pro.core.effects.light.rememberPaperLight
 import app.civilight.pro.core.effects.light.searchLight
@@ -60,8 +56,8 @@ import kotlinx.coroutines.delay
 
 /**
  * 빛 확인(디버그 전용). 버튼으로 불러 보거나, 순간을 멈춰 찍는다.
- * `--es page home|roll|link|ring --es pal Book|Spectrum|Off --ez dark true --ez plain true --ez calm true --ez bare true`
- * 멈춤: `--ef time 12 --ef way 0.3 --ef roll 1 --ef ring 120`. 혼자 하기: `--es act enter|back|storm|search|land|join`(storm = 잇달아 들어가고 돌아오기).
+ * `--es page home|link|ring --es pal Book|Spectrum|Off --ez dark true --ez plain true --ez calm true --ez bare true`
+ * 멈춤: `--ef time 12 --ef way 0.3 --ef ring 120`. 혼자 하기: `--es act search|land|join`.
  */
 class LightLabActivity : ComponentActivity() {
     private var request by mutableStateOf(Intent())
@@ -77,7 +73,7 @@ class LightLabActivity : ComponentActivity() {
             val ask = request
             fun value(n: String): Float? = if (ask.hasExtra(n)) ask.getFloatExtra(n, 0f) else null
             LaunchedEffect(ask) {
-                LightDebug.time = value("time"); LightDebug.way = value("way"); LightDebug.roll = value("roll"); LightDebug.ring = value("ring")
+                LightDebug.time = value("time"); LightDebug.way = value("way"); LightDebug.ring = value("ring")
                 LightDebug.plain = ask.getBooleanExtra("plain", false); LightDebug.calm = ask.getBooleanExtra("calm", false)
             }
             var dark by remember(ask) { mutableStateOf(ask.getBooleanExtra("dark", false)) }
@@ -107,11 +103,11 @@ private fun Lab(first: String, act: String?, bare: Boolean, ask: Any, onDark: ()
                 PaperLightLayer(light, if (wide) 20.dp else 0.dp, Modifier.matchParentSize())
                 if (bare) Bare(light, page, act) else Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("home" to "홈", "roll" to "스크롤", "link" to "연결", "ring" to "테두리").forEach { (k, t) -> Tap(t, page == k) { page = k } }
+                        listOf("home" to "홈", "link" to "연결", "ring" to "테두리").forEach { (k, t) -> Tap(t, page == k) { page = k } }
                         Tap("색", false, onColor)
                         Tap("밝기", false, onDark)
                     }
-                    when (page) { "home" -> Home(light, act); "roll" -> Roll(light); "link" -> Link(act); else -> Rings(act) }
+                    when (page) { "home" -> Home(light, act); "link" -> Link(act); else -> Rings(act) }
                 }
             }
         }
@@ -142,21 +138,13 @@ private fun Tap(text: String, on: Boolean, onClick: () -> Unit) {
 private fun Home(light: PaperLight, act: String?) {
     var inside by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
-    fun go(x: Float) { light.enter(x); inside = true }
     LaunchedEffect(inside, search) { light.home = !inside && !search }
-    LaunchedEffect(act) {
-        if (act == null) return@LaunchedEffect
-        delay(1200)
-        when (act) { "enter" -> go(.3f); "search" -> search = true; "back" -> { go(.3f); delay(1500); light.back(); inside = false }
-            "storm" -> repeat(3) { go(.15f); delay(110); go(.85f); delay(170); light.back(); inside = false; delay(140); go(.5f); delay(260); inside = false; delay(300) } }
-    }
+    LaunchedEffect(act) { if (act == "search") { delay(1200); search = true } }
     val pill = RoundedCornerShape(28.dp)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(.15f to "왼쪽에서 들어가기", .5f to "가운데", .85f to "오른쪽").forEach { (x, t) -> Tap(t, false) { go(x) } }
-            Tap("돌아오기", inside) { if (inside) light.back(); inside = false }
-            Tap("그냥 켜기", false) { inside = false }
-            Tap("그냥 끄기", false) { inside = true }
+            Tap("켜기", !inside) { inside = false }
+            Tap("끄기", inside) { inside = true }
         }
         Box(
             Modifier.fillMaxWidth().height(56.dp).searchLight(search, pill).clip(pill).background(Cv.colors.bg).border(1.dp, Cv.colors.edge, pill).clickable { search = !search }.padding(horizontal = 24.dp),
@@ -178,16 +166,6 @@ private fun Words() = Column(Modifier.fillMaxHeight().padding(bottom = 96.dp), A
 }
 
 @Composable
-private fun Roll(light: PaperLight) {
-    LaunchedEffect(Unit) { light.home = false }
-    val list = rememberLazyListState()
-    ScrollLight(list)
-    LazyColumn(Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        items(200) { i -> Text(if (i % 5 == 4) "안개가 문틈으로 들어온다. $i" else "그럼 누구 거지? 이 배에 우리 말고 누가 또 있지? $i", style = Cv.type.body, color = if (i % 5 == 4) Cv.colors.sub else Cv.colors.on) }
-    }
-}
-
-@Composable
 private fun Link(act: String?) {
     var glow by remember { mutableStateOf(LinkGlow.Off) }
     LaunchedEffect(act) {
@@ -199,11 +177,11 @@ private fun Link(act: String?) {
         listOf("꺼짐", "찾는 중", "확인", "연결하는 중", "편집 중", "실패").forEachIndexed { i, t -> Tap(t, glow.ordinal == i) { glow = LinkGlow.entries[i] } }
     }
     val shape = RoundedCornerShape(28.dp)
-    val tall by animateDpAsState(if (glow == LinkGlow.Live) 64.dp else 240.dp, label = "판")
+    val live = glow == LinkGlow.Live
     Box(Modifier.fillMaxSize().padding(bottom = 8.dp), Alignment.BottomCenter) {
-        Box(Modifier.width(459.dp).height(tall).clip(shape).background(Cv.colors.sheet).border(1.dp, Cv.colors.line, shape)) {
+        Box(Modifier.width(459.dp).height(if (live) 64.dp else 240.dp).clip(shape).background(Cv.colors.sheet).border(1.dp, Cv.colors.line, shape)) {
             LinkLight(glow, shape, Modifier.matchParentSize())
-            if (tall > 200.dp) {
+            if (!live) {
                 Column(Modifier.padding(24.dp)) { Text("브라우저를 찾는 중", style = Cv.type.heading); Text("최대 30초 · 컴퓨터의 웹 버전은 열어 둔 채로", style = Cv.type.note, color = Cv.colors.sub) }
                 Row(Modifier.align(Alignment.BottomCenter).padding(24.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("취소", "연결").forEach { Box(Modifier.weight(1f).height(48.dp).background(Cv.colors.fill, RoundedCornerShape(24.dp)), Alignment.Center) { Text(it, style = Cv.type.strong) } }

@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -29,6 +27,7 @@ import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.imeTargetBottom
 import app.civilight.pro.core.ui.koreanCollator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -93,7 +92,7 @@ internal fun GraphKeeping(g: Graph, parts: Parts, store: ProjectStore, place: St
 
     DisposableEffect(state, parts, sizer, loaded) {
         if (loaded) {
-            state.sync(parts.cards, sizer::of, parts.lines, { s, strong -> Label(sizer.label(s, strong)) }, g.takeGive(), jump = !view.ready)
+            state.sync(parts.cards, sizer::of, parts.lines, { s, strong -> Label(sizer.label(s, strong)) })
             g.settle()
             // 다 비우면 보던 자리도 잊는다. 다음에 놓는 카드는 처음부터 다 보이게.
             if (parts.cards.isEmpty()) { if (view.ready) { app.session.setMapView(place, null); spare = null }; view.close() }
@@ -134,18 +133,23 @@ internal fun GraphKeeping(g: Graph, parts: Parts, store: ProjectStore, place: St
         g.show(node.id)
     }
 
-    // 쓰는 카드나 이름표가 키보드에 가리면 판을 밀어 올리고, 다 쓰면 돌아온다.
-    val ime = WindowInsets.ime; val density = LocalDensity.current
-    LaunchedEffect(state) {
-        // 쓰는 동안 카드가 자라면 그만큼 더 올린다.
-        snapshotFlow { Triple(ime.getBottom(density), (g.kept.writing ?: g.kept.line.takeIf { g.kept.renaming })?.let { it to state.node(it)?.hh }, view.h) }.collectLatest { (key, who, h) ->
-            val what = who?.first
-            if (what == null || key == 0) { view.unlift(); return@collectLatest }
-            delay(80)
-            val n = state.node(what); val e = if (n == null) state.line(what) else null
-            val y = if (n != null) n.toY + n.hh else e?.let { val c = it.shape(); c.y(it.at) + 24f } ?: return@collectLatest
-            view.lift(y, h - key)
-        }
+    AboveKeyboard(g)
+}
+
+/** 쓰는 카드나 이름표가 키보드에 가리면 판을 가린 만큼 한 번 밀어 올리고, 다 쓰면 돌아온다. 키보드가 멈출 자리로 셈하므로 오르내리는 동안에는 다시 짜지 않는다. */
+@Composable
+private fun AboveKeyboard(g: Graph) {
+    val state = g.state; val view = g.view
+    val key = imeTargetBottom()
+    val what = g.kept.writing ?: g.kept.line.takeIf { g.kept.renaming }
+    // 쓰는 동안 카드가 자라면 그만큼 더 올린다.
+    val tall = state.node(what)?.hh
+    LaunchedEffect(g, key, what, tall, view.h, view.ready) {
+        if (!view.ready) return@LaunchedEffect
+        if (what == null || key == 0) return@LaunchedEffect view.unlift()
+        val n = state.node(what); val e = if (n == null) state.line(what) else null
+        val y = if (n != null) n.toY + n.hh else e?.let { val c = it.shape(); c.y(it.at) + 24f } ?: return@LaunchedEffect
+        view.lift(y, view.h - key)
     }
 }
 

@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.wiki.impl
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -24,9 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.data.ScrollMark
 import app.civilight.pro.core.designsystem.Crumb
-import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvEmpty
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
@@ -37,7 +33,6 @@ import app.civilight.pro.core.designsystem.SecondaryButton
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.SectionIcon
 import app.civilight.pro.core.designsystem.rowLine
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
@@ -56,7 +51,6 @@ import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
-import app.civilight.pro.core.ui.risesFrom
 import app.civilight.pro.core.ui.webEditing
 import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
@@ -103,7 +97,6 @@ private fun WikiHome(projectId: String) {
         val keys = remember(kinds, recent) { listOf("title") + kinds.map { "k:${it.id}" } + "recent" + recent.map { it.id } }
         val list = rememberKeptList("wiki:$projectId", keys)
         SideEffect { shown.value = list }
-        ScrollLight(list)
         LazyColumn(Modifier.fillMaxSize(), list, pagePadding()) {
             item("title", "title") { PageTitle(copy.wiki, Modifier.padding(bottom = 16.dp)) }
             itemsIndexed(kinds, { _, k -> "k:${k.id}" }, { _, _ -> "kind" }) { i, k ->
@@ -114,7 +107,7 @@ private fun WikiHome(projectId: String) {
             }
             if (recent.isNotEmpty()) item("recent", "section") { Section("최근 편집", Modifier.padding(top = 24.dp)) }
             itemsIndexed(recent, { _, p -> p.id }, { _, _ -> "page" }) { i, p ->
-                PageRow(p, store, tones, actions, { nav.go(PageKey(projectId, p.id)) }, moving(), trail = dayLabel(p.updatedAt), line = i > 0)
+                PageRow(p, store, tones, actions, { nav.go(PageKey(projectId, p.id)) }, trail = dayLabel(p.updatedAt), line = i > 0)
             }
         }
     }
@@ -145,7 +138,6 @@ private fun WikiKind(projectId: String, kind: String) {
     CarryOver(split, selected?.takeIf { id -> items.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
     // 넓은 화면에서는 새로 만든 것도 옆 칸에서 연다 — 두 칸 보기를 떠나지 않는다. 타임라인은 접은 화면에서도 머물고, 새 사건이 연도 순서의 제자리에 앉는다.
     val door = rememberNewPage(app) { p -> if (roomy) selected = p.id; if (roomy || timeline) made = p.id else nav.go(PageKey(p.projectId, p.id)) }
-    door.seat.on = timeline
     val add = { door.open(projectId, kind, fixed = true) }
 
     val sortKey = "wiki-sort:$projectId:$kind"
@@ -176,7 +168,7 @@ private fun WikiKind(projectId: String, kind: String) {
             return@Column
         }
         if (items.isEmpty()) {
-            EmptyKind(name, "${category.name} 없음", emptyHint(category, copy.manuscript)) { if (!readOnly) PrimaryButton(new, add, Modifier.fillMaxWidth().risesFrom(door.rise, new), Ic.Plus) }
+            EmptyKind(name, "${category.name} 없음", emptyHint(category, copy.manuscript)) { if (!readOnly) PrimaryButton(new, add, Modifier.fillMaxWidth(), Ic.Plus) }
             return@Column
         }
         val ordered = remember(items) { if (timeline) timelineOrder(items) else emptyList() }
@@ -184,7 +176,7 @@ private fun WikiKind(projectId: String, kind: String) {
         val shown = if (split) selected?.takeIf { id -> items.any { it.id == id } } ?: first else null
         val pick: (WikiPage) -> Unit = { if (split) selected = it.id else nav.go(PageKey(projectId, it.id)) }
         ListAndDetail(split, shown, { id -> pane?.invoke(PageKey(projectId, id)) }) {
-            if (timeline) Timeline(store, name, ordered, pages, shown, readOnly, made, { made = null }, pick, add.takeIf { !readOnly && !LocalShell.current.wide }, door.seat) { list.value = it }
+            if (timeline) Timeline(store, name, ordered, pages, shown, readOnly, made, { made = null }, pick, add.takeIf { !readOnly && !LocalShell.current.wide }) { list.value = it }
             else KindList(store, "wiki:$projectId:$kind", name, groups.takeIf { titled } ?: groups.take(1), titled, sort, shown, readOnly, made, { made = null }, pick, add.takeIf { addInList && !readOnly }, new) { list.value = it }
         }
     }
@@ -201,27 +193,21 @@ private fun KindList(
     val list = rememberKeptList(place, keys)
     SideEffect { onList(list) }
     Reveal(list, keys, made, onShown)
-    ScrollLight(list)
     LazyColumn(Modifier.fillMaxSize(), list, pagePadding()) {
         item("title", "title") { PageTitle(name, Modifier.padding(bottom = 16.dp)) }
         groups.forEachIndexed { gi, g ->
             if (titled) item(g.key, "section") {
-                Section(g.title, moving().padding(top = if (gi == 0) 0.dp else 16.dp), action = if (gi == 0 && onAdd != null) ({ SectionIcon(Ic.Plus, addLabel, onAdd) }) else null)
+                Section(g.title, Modifier.padding(top = if (gi == 0) 0.dp else 16.dp), action = if (gi == 0 && onAdd != null) ({ SectionIcon(Ic.Plus, addLabel, onAdd) }) else null)
             }
             val at = g.pages.indexOfFirst { it.id == selected }
             itemsIndexed(g.pages, { _, p -> p.id }, { _, _ -> "page" }) { i, p ->
-                PageRow(p, store, tones, actions, { onOpen(p) }, moving(), trail = if (sort == WikiSort.Recent) dayLabel(p.updatedAt) else null, line = rowLine(i, at), selected = i == at)
+                PageRow(p, store, tones, actions, { onOpen(p) }, trail = if (sort == WikiSort.Recent) dayLabel(p.updatedAt) else null, line = rowLine(i, at), selected = i == at)
             }
         }
     }
 }
 
 private val PageGroup.key get() = "g:${id.orEmpty()}"
-
-/** 줄이 들고 나거나 정렬이 바뀔 때 남는 줄은 제 자리로 옮겨 간다. */
-@Composable
-internal fun LazyItemScope.moving(): Modifier =
-    if (Cv.reducedMotion) Modifier else Modifier.animateItem(tween(CvMotion.IN), CvMotion.normal(), tween(CvMotion.OUT))
 
 /** 위 막대 아래의 띠. [list] = 저장 실패 띠가 내려올 때 읽던 줄을 제자리에 둘 목록. 웹에서 편집 중인 것은 껍데기의 막대가 이미 알린다. */
 @Composable

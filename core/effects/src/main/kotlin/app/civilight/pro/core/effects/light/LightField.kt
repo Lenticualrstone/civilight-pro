@@ -1,13 +1,11 @@
 package app.civilight.pro.core.effects.light
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -28,21 +26,15 @@ internal class LightPose {
     var bx = 0.5f
     var bw = 0.2f
     var ba = 0f
-    /** 바닥의 빛이 둘레로 옮겨 간 만큼. */
-    var mv = 0f
-    /** 바닥은 그대로 두고 둘레로 이어지는 만큼 0–1(스크롤 · 연결). */
+    /** 바닥은 그대로 두고 둘레로 이어지는 만큼 0–1(연결). */
     var loc = 0f
     /** 둘레를 탄 빛의 머리와 꼬리(아래 가운데 0 → 위 가운데 1). */
     var head = -1f
     var tail = -1f
-    /** 가운데에서 양쪽으로 번진 만큼(1이면 폭 전체). */
-    var open = 1f
     /** 전체 짙기. */
     var a = 1f
-    /** 위아래 뒤집기. */
-    var top = false
 
-    fun reset() { k = 1f; lv = 0f; bx = 0.5f; bw = 0.2f; ba = 0f; mv = 0f; loc = 0f; head = -1f; tail = -1f; open = 1f; a = 1f; top = false }
+    fun reset() { k = 1f; lv = 0f; bx = 0.5f; bw = 0.2f; ba = 0f; loc = 0f; head = -1f; tail = -1f; a = 1f }
 }
 
 /**
@@ -185,8 +177,6 @@ internal class LightField {
         tone = c
         fun wave(p: Double, f: Double = 0.0) = sin(TAU * tm / p + f).toFloat()
         val z = w / 475f
-        val m = u.mv
-        val m1 = 1 - (1 - m).toDouble().pow(2.4).toFloat()
         val breath = .5f + .24f * wave(6.1) + .16f * wave(9.7, 1.9) + .10f * wave(15.3, 4.0)
         // 둘레: 아래 가운데에서 위 가운데까지의 반 바퀴
         val rv = min(56f, w / 4)
@@ -205,7 +195,7 @@ internal class LightField {
             wide[i] = 1 / ((Spots[i * 2 + 1] * .55f + 30) * c.wide * z)
         }
         val a = mix(mix(28f, 54f, .62f + .3f * breath), mix(80f, 94f, breath), u.lv) * u.k
-        val ry = mix(mix(132f, 222f, u.lv) * (.35f + .65f * u.k), 60f, m)
+        val ry = mix(132f, 222f, u.lv) * (.35f + .65f * u.k)
         for (i in 0 until 3) {
             val d = Peaks[i * 5]; val s = Peaks[i * 5 + 1]; val tall = Peaks[i * 5 + 2]; val v = Peaks[i * 5 + 3]; val p = Peaks[i * 5 + 4]
             val height = tall * (.9 + .1 * wave(17.0 + 5 * i, i * 2.0))
@@ -214,24 +204,25 @@ internal class LightField {
             peak[i * 4 + 2] = (height * height).toFloat()
             peak[i * 4 + 3] = ((TAU * (p + tm / v + .02 * wave(13.0 + 4 * i, i.toDouble())) / d) % TAU).toFloat()
         }
-        val glow = mix(.46f + .2f * breath, .9f + .1f * breath, u.lv) * (1 - m) + .5f * m
-        fill(frame, w, h, 1f, if (u.top) 1f else 0f)
-        fill(move, m, m1, u.loc, u.a)
+        val glow = mix(.46f + .2f * breath, .9f + .1f * breath, u.lv)
+        // 셰이더의 위아래 뒤집기 · 둘레로 옮겨 가기는 쓰지 않는다(0)
+        fill(frame, w, h, 1f, 0f)
+        fill(move, 0f, 0f, u.loc, u.a)
         // 한 바퀴를 다 도는 빛은 두 머리가 위에서 만나므로 색도 거기서 한 고리로 이어지게 한다
         bend[0] = if (u.tail > -1) (span / 2 - la) / (half - la) else .34f
-        bend[1] = u.open
+        bend[1] = 1f
         // 위에서 만나는 두 끝의 값이 같도록 물결은 한 바퀴에 정수 번
         fill(run, u.head, u.tail, ((tm * .9) % TAU).toFloat(), (TAU * max(1.0, floor(.022 * half / TAU + .5)) / (2 * half)).toFloat())
         fill(path, la, lc, half, rv)
-        fill(turn, rho, (lc + 2 * rho - 2 * rv) * 2 / PI.toFloat(), ry, mix(1f, span / (2 * half), m1))
-        fill(rise, a, 14 + .25f * a, mix(mix(20f, 28f, u.lv), 9f, m), .45f + .55f * glow)
+        fill(turn, rho, (lc + 2 * rho - 2 * rv) * 2 / PI.toFloat(), ry, 1f)
+        fill(rise, a, 14 + .25f * a, mix(20f, 28f, u.lv), .45f + .55f * glow)
         fill(tap, (u.bx - .5f) * w, 1 / (u.bw * w), 46 * u.ba * u.k, span)
         fill(look, c.haze, c.body, c.low, c.edge)
         fill(look2, c.white, c.tilt, if (dark) 1f else 0f, c.boost)
         fill(crest, c.crest, BAND, BAND, c.keep)
         for (i in 0 until 3) for (j in 0 until 3) band[i * 4 + j] = ch(c.band[i], j)
-        side = if (m > 0 || u.loc > 0) RIM else 0f
-        reach = min(h, max(side, if (m > .999f) 0f else ry))
+        side = if (u.loc > 0) RIM else 0f
+        reach = min(h, max(side, ry))
     }
 
     /** 색조 돌림 · 밝기 · 채도(CSS hue-rotate · brightness · saturate와 같은 식). 섞기는 빛의 세기에서 하므로 제곱해 둔다. */

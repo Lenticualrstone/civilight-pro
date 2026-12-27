@@ -28,6 +28,8 @@ internal class FieldHandle(
     val value: () -> TextFieldValue,
     /** 글과 커서를 바꾸고 적는다. [picked] = 바꾼 자리(원문 위치): 시트에 초점을 내주면 칸의 고름은 이미 풀려 있다. null이면 짝이 맞는 글이라 다듬지 않는다. */
     val set: (v: TextFieldValue, picked: TextRange?) -> Unit, val bringCursor: () -> Unit,
+    /** 커서의 지금 자리(창 기준). */
+    val cursorAt: () -> Rect? = { null },
     /** 적지 않고 글과 커서만 바꾸며 초점을 받는다(앞 블록과 합칠 때). */
     val land: (text: String, at: Int) -> Unit,
 )
@@ -176,9 +178,11 @@ internal fun EndWithKeyboard(ed: EditorState, size: Any, end: () -> Unit) {
 /**
  * 커서가 있는 줄을 보이는 자리의 띠 안에 둔다: 위 · 아래 끝에서 한 줄 안쪽.
  * 띠 안이면 움직이지 않고, 벗어나면 벗어난 만큼만 넘긴다.
+ * [writing] = 글을 쓰는 중. 그때 [tall]보다 큰 것은 커서가 아니라 칸 전체이므로 따라가지 않는다(키보드가 오를 때 문단 끝까지 또 넘기지 않게).
  */
-internal class CursorBand(private val line: Float) : BringIntoViewSpec {
+internal class CursorBand(private val line: Float, private val tall: Float = Float.MAX_VALUE, private val writing: () -> Boolean = { false }) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        if (size > tall && writing()) return 0f
         val top = line.coerceAtMost(containerSize / 4)
         val bottom = containerSize - top
         val end = offset + size

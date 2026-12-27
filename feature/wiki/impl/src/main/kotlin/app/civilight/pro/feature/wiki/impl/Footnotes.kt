@@ -43,7 +43,6 @@ import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.WikiPage
-import app.civilight.pro.core.ui.paperBottom
 import app.civilight.pro.core.ui.ro
 
 /*
@@ -70,10 +69,10 @@ private fun NoteNumber(n: Int?, modifier: Modifier = Modifier) = Text(
 /** 본문 아래의 각주 목록. 왼쪽 48(번호)은 본문의 그 번호로, 나머지(글)는 바로 적기로. */
 internal fun LazyListScope.footnotes(desk: PageDesk, p: WikiPage, numbers: Map<String, Int>, ctx: RichCtx, gap: Dp, edit: Boolean) {
     if (p.footnotes.isEmpty()) return
-    item("~각주") { Section("각주", Modifier.animateItem().padding(top = gap)) }
+    item("~각주") { Section("각주", Modifier.padding(top = gap)) }
     for (f in notesInOrder(p, numbers)) item("$ReadField${f.id}") {
         val n = numbers[f.id]
-        Row(Modifier.animateItem().fillMaxWidth().bleed(20.dp, 12.dp)) {
+        Row(Modifier.fillMaxWidth().bleed(20.dp, 12.dp)) {
             Box(
                 Modifier.heightIn(min = 48.dp)
                     .then(if (n != null) Modifier.tap(RowShape, { desk.seekNote(f.id) }).semantics { contentDescription = "본문의 ${"각주 $n".ro()} 이동" } else Modifier)
@@ -133,7 +132,7 @@ internal fun NoteBar(now: NoteEdit, desk: PageDesk, p: WikiPage, numbers: Map<St
     LaunchedEffect(overlay.open) { if (!overlay.open && ed.active == null && ed.want == null && ed.noting === now) ed.focus(now.field) }
     val line = with(LocalDensity.current) { Cv.type.direction.lineHeight.toDp() }
     Row(
-        Modifier.fillMaxWidth().onGloballyPositioned { ed.noteAt = it.boundsInWindow() }.paperBottom().onSizeChanged { ed.noteTall = it.height }.then(band).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().onGloballyPositioned { ed.noteAt = it.boundsInWindow() }.onSizeChanged { ed.noteTall = it.height }.then(band).padding(vertical = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!now.fresh) IconBtn(Ic.Trash, "각주 삭제", { desk.deleteNote(now.id) }, Modifier.bleed(16.dp, 0.dp), tint = Cv.colors.danger, size = 20.dp)

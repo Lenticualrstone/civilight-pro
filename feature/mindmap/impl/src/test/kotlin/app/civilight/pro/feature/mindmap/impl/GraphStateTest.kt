@@ -16,7 +16,7 @@ class GraphStateTest {
     private fun card(id: String, x: Float, y: Float) = CardInfo(id, CardInfo.Kind.Page, x, y, id)
     private fun line(id: String, a: String, b: String) = Line(id, null, a, b, "", toB = true, toA = false)
     private fun state() = GraphState(2f, CoroutineScope(Dispatchers.Unconfined)).also { it.reduced = true; it.view.reduced = true; it.view.resize(1000f, 1000f) }
-    private fun GraphState.put(cards: List<CardInfo>, lines: List<Line> = emptyList()) = sync(cards, { Tile(60f, 28f) }, lines, { _, _ -> error("이름 없음") }, TIDY, jump = !view.ready)
+    private fun GraphState.put(cards: List<CardInfo>, lines: List<Line> = emptyList()) = sync(cards, { Tile(60f, 28f) }, lines, { _, _ -> error("이름 없음") })
     private fun near(a: Float, b: Float) = assertTrue(abs(a - b) < 0.6f, "$a ≠ $b")
 
     /** 견줄 것: 모든 선의 길을 처음부터 찾기. */
@@ -31,7 +31,7 @@ class GraphStateTest {
         assertEquals("a", s.cardAt(from)?.id)
         s.lift(s.nodes.getValue("a"), from)
         s.dragTo(from + Offset(100f, 40f))
-        val (id, x, y) = assertNotNull(s.drop(0f, 0f))
+        val (id, x, y) = assertNotNull(s.drop())
         assertEquals("a", id); near(x, 100f / (2 * v.zoom)); near(y, 40f / (2 * v.zoom))
         assertEquals("a", s.order.last().id)
     }
@@ -42,7 +42,7 @@ class GraphStateTest {
         s.lift(s.nodes.getValue("a"), from)
         assertTrue(s.dragTo(from + Offset(200f * 2 - 8f, 100f)))
         assertEquals(1, s.guides.count { it.vertical })
-        near(s.drop(0f, 0f)!!.second, 200f)
+        near(s.drop()!!.second, 200f)
         assertTrue(s.guides.isEmpty())
     }
 
@@ -61,7 +61,7 @@ class GraphStateTest {
         val s = state(); s.put(listOf(card("a", 0f, 0f), card("b", 200f, 0f)), listOf(line("e", "a", "b"))); s.view.open(null)
         s.lift(s.nodes.getValue("a"), Offset(10f, 10f))
         s.put(listOf(card("b", 200f, 0f)))
-        assertNull(s.drop(0f, 0f)); assertTrue(s.lines.isEmpty()); assertEquals(1, s.leaving.size); assertEquals(1, s.fading.size)
+        assertNull(s.drop()); assertTrue(s.lines.isEmpty()); assertEquals(listOf("b"), s.order.map { it.id })
     }
 
     @Test fun `카드_200장에서_끄는_동안의_셈이_한_장면을_넘지_않는다`() {
@@ -148,15 +148,15 @@ class GraphStateTest {
         assertTrue(each < whole * 0.8, "한 글자 $each ms · 모두 찾기 $whole ms")
     }
 
-    @Test fun `점선은_손가락까지_뻗고_놓으면_카드로_되감긴다`() {
+    @Test fun `점선은_손가락까지_뻗고_놓으면_바로_거둔다`() {
         val s = state(); s.reduced = false; s.put(listOf(card("a", 0f, 0f), card("b", 600f, 0f))); s.view.open(MapView(100f, 100f, 1f))
         val v = s.view; s.tie.start("a")
         for (i in 1..20) { s.tie.follow(Offset(v.screenX(10f * i), v.screenY(10f * i))); s.tick() }
         repeat(60) { s.tick() }
         near(s.tie.pull!!.x, 200f); near(s.tie.pull!!.y, 200f)
-        s.tie.rewind(); repeat(200) { s.tick() }
+        s.tie.rewind()
         near(s.tie.pull!!.x, 60f); assertEquals(false, s.tie.pull!!.out)
-        s.tie.toward(s.nodes.getValue("b")); repeat(120) { s.tick() }
+        s.tie.toward(s.nodes.getValue("b"))
         near(s.tie.pull!!.x, 600f - 60f)
     }
 
@@ -165,16 +165,5 @@ class GraphStateTest {
         val y = s.view.y; val a = s.nodes.getValue("a").spot(); val b = s.nodes.getValue("b").spot()
         s.view.uncover(a, 520f, 168f); near(s.view.y, y)
         s.view.uncover(b, 520f, 168f); near(s.view.screenY(b.bottom), 1000f - 168f)
-    }
-
-    @Test fun `가장자리의_카드를_옆_칸에_열면_판이_비켜나고_닫으면_돌아온다`() {
-        val s = state(); s.put(listOf(card("a", 0f, 0f), card("b", 150f, 0f), card("c", -150f, 0f))); s.view.open(MapView(0f, 0f, 1f))
-        val v = s.view; val x = v.x
-        v.lean(40f); near(v.x, x); v.unlean(); near(v.x, x)
-        v.lean(150f); near(v.x, x - 64f); v.unlean(); near(v.x, x)
-        v.lean(-150f); near(v.x, x + 64f)
-        // 그 사이 사람이 판을 옮겼으면 닫아도 그대로 둔다.
-        v.stop(); v.pan(v.now.copy(x = v.x + 30f)); val moved = v.x
-        v.unlean(); near(v.x, moved)
     }
 }

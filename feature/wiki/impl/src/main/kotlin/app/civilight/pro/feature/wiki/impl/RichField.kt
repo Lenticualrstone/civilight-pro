@@ -1,7 +1,7 @@
 package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,7 +23,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -131,7 +130,7 @@ internal fun RichField(
     val view = remember(ctx, focused, shown) { RichTransformation(ctx, if (focused) null else shown) }
     val look by rememberUpdatedState(view)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val requester = remember { FocusRequester() }
     val bring = remember { BringIntoViewRequester() }
     var line by remember { mutableIntStateOf(-1) }
@@ -150,6 +149,9 @@ internal fun RichField(
     /** 칸 안쪽 위 여백. 누른 자리와 글자의 자리가 이만큼 어긋난다. */
     val inset = with(LocalDensity.current) { Offset(0f, pad.toPx()) }
     fun bringCursor() { cursor()?.let { r -> scope.launch { bring.bringIntoView(r.translate(inset)) } } }
+    fun cursorAt(): Rect? = place[0]?.takeIf { it.isAttached }?.let { p -> cursor()?.translate(p.positionInWindow() + inset) }
+    /** 이름 후보 카드가 설 자리. */
+    fun tellCaret() { if (focused && ed.asking != null) cursorAt()?.let { ed.caret = it } }
     fun watch(v: TextFieldValue) { ed.asking = if (v.selection.collapsed && !field.startsWith("@title")) askingAt(v.text, v.selection.end) else null }
     fun accept(v: TextFieldValue, soft: Boolean = acts.lines, picked: TextRange? = tfv.selection) {
         val old = tfv.text
@@ -172,6 +174,8 @@ internal fun RichField(
         tfv = tfv.copy(selection = TextRange(at.coerceIn(0, tfv.text.length)))
         ed.landed = System.currentTimeMillis()
         runCatching { requester.requestFocus() }
+        // 이미 초점이 있던 칸이 이름만 바뀌었으면(다른 각주로 옮겨 적기) 초점의 알림이 오지 않는다.
+        if (focused) ed.active = field
         keyboard?.show()
     }
     val slack = with(LocalDensity.current) { NoteReach.toPx() to 2.dp.toPx() }
@@ -196,7 +200,7 @@ internal fun RichField(
 
     val mine = remember { arrayOfNulls<FieldHandle>(1) }
     DisposableEffect(field) {
-        ed.fields[field] = FieldHandle({ tfv }, { v, at -> accept(v, soft = true, picked = at) }, { bringCursor() }) { text, at -> tfv = TextFieldValue(text); land(at) }.also { h -> mine[0] = h }
+        ed.fields[field] = FieldHandle({ tfv }, { v, at -> accept(v, soft = true, picked = at) }, { bringCursor() }, { cursorAt() }) { text, at -> tfv = TextFieldValue(text); land(at) }.also { h -> mine[0] = h }
         ed.arriving(field)
         onDispose {
             // 새 자리의 같은 칸이 먼저 들어와 있으면 그것은 그대로 둔다.
@@ -209,26 +213,22 @@ internal fun RichField(
         if (w.field != field) return@LaunchedEffect
         land(w.at ?: tfv.text.length)
         withFrameNanos { }
-        // 시트의 입력란에 넘어간 초점은 시트가 다 물러난 뒤에야 돌아올 수 있다.
+        // 시트의 입력란에 넘어간 초점은 시트가 다 물러난 뒤에야 돌아올 수 있다. 물러난 그때 바로 받아야 키보드가 접히지 않는다.
         if (!focused && overlay.open) {
             snapshotFlow { overlay.open }.first { !it }
-            withFrameNanos { }
             land(w.at ?: tfv.text.length)
+            withFrameNanos { }
+            if (!focused) land(w.at ?: tfv.text.length)
         }
         if (ed.want === w) ed.want = null
     }
-    // 이름 후보 카드가 설 자리.
-    LaunchedEffect(ed.asking, layout, place) {
-        val r = cursor()
-        val p = place
-        if (focused && ed.asking != null && r != null && p != null && p.isAttached) ed.caret = r.translate(p.positionInWindow() + inset)
-    }
+    LaunchedEffect(ed.asking, layout) { tellCaret() }
 
     Box(modifier) {
         BasicTextField(
             tfv, { accept(it) },
             Modifier.fillMaxWidth().noteFace(ed, field, view.view(tfv.text), { layout }, inset).focusRequester(requester).bringIntoViewRequester(bring)
-                .onGloballyPositioned { if (ed.asking != null) place = it }
+                .onGloballyPositioned { place[0] = it; tellCaret() }
                 .onFocusChanged {
                     if (it.isFocused == focused) return@onFocusChanged
                     focused = it.isFocused
@@ -323,20 +323,25 @@ private fun Modifier.noteFace(ed: EditorState, field: String, view: RichView, la
     val mine by remember(ed, field) { derivedStateOf { ed.lit?.takeIf { it.field == field } } }
     val now = mine
     var last by remember { mutableStateOf<NoteLit?>(null) }
-    if (now != null) last = now
-    val face by animateFloatAsState(if (now != null) 1f else 0f, tween(if (now != null) CvMotion.IN else CvMotion.OUT), label = "열린 각주")
+    // 목록에서 찾아간 번호만 한 번 옅어지며 사라진다.
+    val sought = remember { booleanArrayOf(false) }
+    if (now != null) { last = now; sought[0] = ed.reading == null && ed.noting == null }
+    val face by animateFloatAsState(if (now != null) 1f else 0f, if (now == null && sought[0]) CvMotion.vanish() else snap(), label = "찾아간 각주")
     val l = last ?: return this
     val spot = view.spots.firstOrNull { it is Spot.Note && it.id == l.id && it.nth == l.nth } as? Spot.Note ?: return this
     val color = Cv.colors.tones[0].container
-    var place by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
+    // 상태로 두지 않는다: 키보드가 오르내리면 매 장면 바뀌어 칸 전체를 다시 짜게 한다.
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // 같은 칸의 다른 번호로 옮겨 가면 자리는 그대로이므로 배치를 기다리지 않고 바로 알린다.
     val drawn = if (now != null) layout() else null
-    if (now != null) {
-        val at = place
-        SideEffect { if (drawn != null && at != null && at.isAttached && spot.digits.last < drawn.layoutInput.text.length) ed.litAt = now to digitsBox(drawn, spot).translate(at.positionInWindow() + shift) }
+    fun tell() {
+        val at = place[0]
+        val t = layout()
+        if (now != null && t != null && at != null && at.isAttached && spot.digits.last < t.layoutInput.text.length) ed.litAt = now to digitsBox(t, spot).translate(at.positionInWindow() + shift)
     }
+    if (drawn != null) SideEffect { tell() }
     return this
-        .then(if (now == null) Modifier else Modifier.onGloballyPositioned { place = it })
+        .then(if (now == null) Modifier else Modifier.onGloballyPositioned { place[0] = it; tell() })
         .drawBehind {
             val t = layout()
             if (face == 0f || t == null || spot.digits.last >= t.layoutInput.text.length) return@drawBehind

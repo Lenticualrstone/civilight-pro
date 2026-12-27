@@ -51,14 +51,13 @@ internal fun rememberInk(): LineInk { val c = Cv.colors; return remember(c) { Li
 
 /**
  * 관계도 판. 아래부터 선, 카드, 고른 카드의 점. 화면에 보이는 카드만 짠다.
- * [lines]가 false면 선은 그리지 않는다(리스트로 날아가는 동안에는 [drawFlight]가 그린다).
  * 카드는 하나하나 진짜 부품이라 읽어 주기가 차례로 읽고, 손가락은 판이 한꺼번에 맡는다([graphTouches]).
  */
 @Composable
 internal fun GraphPlate(
     state: GraphState, sizer: CardSizer, store: ProjectStore, tones: Tones, touches: Touches,
     picked: String?, writing: String?, draft: Draft?, describe: String, deeds: (CardInfo) -> List<CardDeed>, focus: FocusRequester,
-    onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier, lines: () -> Boolean = { true },
+    onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier,
 ) {
     val c = Cv.colors
     val ink = rememberInk()
@@ -77,10 +76,9 @@ internal fun GraphPlate(
             .pointerInput(state, touches) { graphTouches(state, touches) }
             .pointerInput(state, touches) { graphWheel(view, touches) },
     ) {
-        Box(Modifier.fillMaxSize().drawBehind { if (lines()) drawLines(state, ink, brush) })
+        Box(Modifier.fillMaxSize().drawBehind { drawLines(state, ink, brush) })
         // 판과 같은 크기로 둔다(펼친 화면에서 읽어 주기가 카드를 세지 않던 일이 있었다. 까닭은 밝히지 못함).
         Box(Modifier.fillMaxSize().graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = view.zoom; scaleY = view.zoom; translationX = view.x; translationY = view.y }) {
-            for (n in state.fading) key(n) { CardView(n, false, sizer, store, tones, {}, { emptyList() }, null) }
             for (n in seen) key(n) {
                 CardView(n, n.id == picked, sizer, store, tones, touches::tapCard, deeds, draft.takeIf { n.id == writing }, state.tie.pull?.to === n)
             }

@@ -25,8 +25,8 @@ private const val MANY_LINES = 60
 internal const val FAINT = 0.24f
 
 /**
- * 관계도의 지금 모습. 저장소의 값은 [sync]로 들어와 [CardNode]와 [LineNode]가 되고, 카드 · 선의 모든 움직임은 [run]의 고리 하나가 그린다.
- * 움직일 것이 없으면 고리는 쉰다.
+ * 관계도의 지금 모습. 저장소의 값은 [sync]로 들어와 [CardNode]와 [LineNode]가 되고, 바로 제자리에 놓인다.
+ * [run]의 고리는 손가락이 카드나 점선을 끄는 동안에만 돈다.
  */
 @Stable
 internal class GraphState(val density: Float, private val scope: CoroutineScope) {
@@ -35,14 +35,8 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
 
     /** 아래에서 위로 쌓인 순서. */
     var order by mutableStateOf(emptyList<CardNode>()); private set
-    /** 뺀 카드: 흐려지는 동안만 남는다. */
-    var fading by mutableStateOf(emptyList<CardNode>()); private set
     val nodes = HashMap<String, CardNode>()
     var lines by mutableStateOf(emptyList<LineNode>()); private set
-    /** 끊긴 선: 가운데에서 갈라져 두 카드로 감겨 들어가는 동안만 남는다. */
-    var leaving = emptyList<LineNode>(); private set
-    /** 끊겼던 선들. 되돌리면 갈라진 두 끝이 가운데에서 다시 만난다. */
-    private val parted = HashSet<String>()
     /** 선 · 정렬선을 다시 그리라는 표시(그리기 단계에서 읽는다). */
     var frame by mutableIntStateOf(0); private set
 
@@ -57,39 +51,26 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
     var syncs = 0; private set
     private val wakes = Channel<Unit>(Channel.CONFLATED)
 
-    fun wake() { frame++; wakes.trySend(Unit) }
+    fun wake() { shade(); frame++; wakes.trySend(Unit) }
 
-    /** 저장소의 카드 · 선을 받아들인다. 자리가 달라진 카드는 [give]로 옮겨 가고, 처음이거나 [jump]면 바로 놓는다. */
-    fun sync(cards: List<CardInfo>, size: (CardInfo) -> Tile, all: List<Line>, name: (text: String, strong: Boolean) -> Label, give: Give, jump: Boolean) {
-        val first = nodes.isEmpty() || jump
+    /** 저장소의 카드 · 선을 받아들인다. 끌고 있는 카드의 자리만 손가락에 맡긴다. */
+    fun sync(cards: List<CardInfo>, size: (CardInfo) -> Tile, all: List<Line>, name: (text: String, strong: Boolean) -> Label) {
         val ids = cards.mapTo(HashSet()) { it.id }
-        val gone = nodes.values.filter { it.id !in ids }
-        if (gone.isNotEmpty()) { fading = if (first) emptyList() else fading + gone; gone.forEach { nodes.remove(it.id) } }
+        nodes.keys.retainAll(ids)
         if (drag?.node?.id !in ids) { drag = null; guides = emptyList() }
         tie.keep(ids)
         order = cards.map { c ->
-            val n = nodes.getOrPut(c.id) { CardNode(c).also { if (!first) it.seen = 0f } }
+            val n = nodes.getOrPut(c.id) { CardNode(c) }
             n.info = c
             val s = size(c); n.hw = s.hw; n.hh = s.hh
-            if (!n.held && (n.toX != c.x || n.toY != c.y)) {
-                // 놓은 자리를 정수로 적으며 생긴 1 미만의 차이는 하던 움직임에 맡긴다.
-                if (abs(n.toX - c.x) > 1f || abs(n.toY - c.y) > 1f) n.give = give
-                n.toX = c.x; n.toY = c.y
-                if (first) { n.x = c.x; n.y = c.y; n.vx = 0f; n.vy = 0f }
-            }
+            if (n.held) { n.toX = c.x; n.toY = c.y } else n.place(c.x, c.y)
             n
         }.sortedBy { it.z }
         val old = lines.associateBy { it.line.id }
         lines = all.mapNotNull { l ->
             val a = nodes[l.a] ?: return@mapNotNull null
             val b = nodes[l.b] ?: return@mapNotNull null
-            val e = old[l.id]?.also { it.line = l; it.a = a; it.b = b } ?: LineNode(l, a, b).also {
-                val p = tie.hand(l); val apart = parted.remove(l.id)
-                it.grow = if (first || p != null || apart) 1f else 0f
-                if (p != null) { it.hot = p.hot; it.headA = p.headA; it.headB = p.headB }
-                else if (apart && !first) it.cut = leaving.firstOrNull { o -> o.line.id == l.id }?.cut ?: 1f
-                it.bend = Float.NaN
-            }
+            val e = old[l.id]?.also { it.line = l; it.a = a; it.b = b } ?: LineNode(l, a, b).also { tie.hand(l) }
             val label = l.label.takeIf { it.isNotEmpty() }?.let { name(it, false) }
             e.name = label?.text
             e.strong = if (label == null) null else ({ name(l.label, true).text })
@@ -98,10 +79,7 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
             e.nameH = label?.let { it.h / density + 4f } ?: (LABEL_HH * 2)
             e
         }
-        val stay = lines.mapTo(HashSet()) { it.line.id }
-        val lost = if (first) emptyList() else old.values.filter { it.line.id !in stay }
-        leaving = leaving.filter { it.line.id !in stay } + lost
-        lost.forEach { parted += it.line.id }
+        if (drag == null) lines.forEach { if (!it.bend.isNaN()) it.rest() }
         stale = true
         reroute()
         drag?.let(::prepare)
@@ -118,21 +96,22 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
 
     // ── 또렷함 ──
     private var focus: String? = null; private var grips = false
+    /** 양 끝에 점을 달 카드(고른 카드, 고칠 수 없으면 null). */
+    val host get() = if (grips) focus?.let(nodes::get) else null
     /** 지금 또렷한 카드들(null이면 모두)과, 그것을 셈한 까닭. */
     private var near: Set<String>? = null; private var clear: String? = null; private var stale = false
     /** 고른 카드와 이어진 것만 또렷하고 나머지는 옅어진다. 자리는 그대로. [grips]면 양 끝에 점이 달린다. */
     fun focusOn(id: String?, grips: Boolean) { if (focus != id || this.grips != grips) { focus = id; this.grips = grips; wake() } }
     /** 끌거나 잇는 동안에는 모두 또렷하다: 맞출 카드와 이을 카드를 봐야 한다. */
-    private fun shade(dt: Float): Boolean {
+    private fun shade() {
         val on = focus?.takeIf { drag == null && tie.idle && it in nodes }
         if (on != clear || stale) {
             clear = on; stale = false
             near = on?.let { f -> lines.mapNotNullTo(hashSetOf(f)) { l -> if (l.line.a == f) l.line.b else if (l.line.b == f) l.line.a else null } }
         }
-        val seen = near; var go = false
-        for (n in order) { val to = if (seen == null || n.id in seen) 1f else FAINT; if (n.dim != to) { n.dim = ease(n.dim, to, 20f, dt, reduced); go = true } }
-        for (e in lines) { val to = if (on == null || e.line.a == on || e.line.b == on) 1f else FAINT; if (e.dim != to) { e.dim = ease(e.dim, to, 20f, dt, reduced); go = true } }
-        return go
+        val seen = near
+        for (n in order) n.dim = if (seen == null || n.id in seen) 1f else FAINT
+        for (e in lines) e.dim = if (on == null || e.line.a == on || e.line.b == on) 1f else FAINT
     }
     private fun raise(n: CardNode) { if (order.lastOrNull() !== n) { n.z = order.maxOf { it.z } + 1; order = order.filter { it !== n } + n } }
 
@@ -157,7 +136,7 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
         for (e in lines) if (whole || e.fresh || e.a in moved || e.b in moved || e.route.bend != e.line.lane || e.route.at != 0.5f || moved.values.any { hits(e, spots.getValue(e.a), spots.getValue(e.b), it) }) { e.fresh = false; aim(e, routeOf(spots.getValue(e.a), spots.getValue(e.b), e.line.lane, e.nameW, all, e.bend.orZero(), e.curve)) }
     }
 
-    /** 선이 많을 때 한꺼번에(열 때 · 자동 정렬): 한 장면을 넘으므로 화면 밖에서 찾고, 다 찾으면 휘어 간다. */
+    /** 선이 많을 때 한꺼번에(열 때 · 자동 정렬): 한 장면을 넘으므로 화면 밖에서 찾고, 다 찾으면 바꾼다. */
     private fun routeAll(spots: Map<CardNode, CardBox>, all: List<CardBox>) {
         class Ask(val e: LineNode, val a: CardBox, val b: CardBox, val lane: Float, val w: Float, val bend: Float)
         val asks = lines.map { e -> e.fresh = false; Ask(e, spots.getValue(e.a), spots.getValue(e.b), e.line.lane, e.nameW, e.bend.orZero()) }
@@ -174,7 +153,8 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
         val c = e.curve.apply { set(a, b, e.line.lane) }
         return c.open && (c.crosses(o) || e.nameW > 0f && CardBox(c.x(0.5f), c.y(0.5f), e.nameW / 2, LABEL_HH).overlaps(o, LABEL_GAP))
     }
-    private fun aim(e: LineNode, r: Route) { e.route = r; if (e.bend.isNaN()) { e.bend = r.bend; e.at = r.at } }
+    /** 카드를 끄는 동안에는 [step]이 휘어 비키고, 그 밖에는 바로 앉는다. */
+    private fun aim(e: LineNode, r: Route) { e.route = r; if (drag == null || e.bend.isNaN()) e.rest() }
     private fun Float.orZero() = if (isNaN()) 0f else this
 
     /** 끄는 카드에 붙은 선과, 그 카드에 걸리는 선만 다시 찾는다. */
@@ -213,7 +193,7 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
         val d = Drag(n, n.toX, n.toY).also(::prepare)
         d.finger = finger; d.gripX = n.x - view.worldX(finger.x); d.gripY = n.y - view.worldY(finger.y)
         d.glue.start(n.x, n.y); d.rim = Rim(finger)
-        n.held = true; n.pressed = false; n.vx = 0f; n.vy = 0f
+        n.held = true; n.pressed = false
         raise(n)
         drag = d
         wake()
@@ -252,29 +232,23 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
         return hit
     }
 
-    /** 놓는다. 던진 빠르기([vx], [vy], dp/s)로 앉고 테두리에 빛이 한 번 돈다. 앉을 자리를 돌려준다. */
-    fun drop(vx: Float, vy: Float): Triple<String, Float, Float>? {
+    /** 놓는다. 앉은 자리를 돌려준다. */
+    fun drop(): Triple<String, Float, Float>? {
         val d = drag ?: return null
         val n = d.node
-        val cap = 1400f / view.zoom; val v = hypot(vx, vy)
-        val k = if (v > cap) cap / v else 1f
-        n.toX = d.glue.let { g -> g.drop(); g.x }; n.toY = d.glue.y
-        n.vx = vx * k; n.vy = vy * k; n.give = DROP
-        n.landAt = Offset((view.worldX(d.finger.x) - n.x + n.hw) * density, (view.worldY(d.finger.y) - n.y + n.hh) * density)
-        n.landPower = (0.55f + v / 2400f).coerceAtMost(1f)
-        n.landed++
+        d.glue.drop(); n.place(d.glue.x, d.glue.y)
+        reroute(d)
         settle(n)
-        // 끄는 동안 길을 다 찾아 두었다.
         routed[n.id] = n.spot()
-        return Triple(n.id, n.toX, n.toY)
+        return Triple(n.id, n.x, n.y)
     }
 
     /** 저장된 자리([x], [y])로. 놓았지만 적지 못했을 때. */
-    fun home(id: String, x: Float, y: Float) { val n = nodes[id] ?: return; n.toX = x; n.toY = y; n.vx = 0f; n.vy = 0f; n.give = MOVE; reroute(); wake() }
+    fun home(id: String, x: Float, y: Float) { val n = nodes[id] ?: return; n.place(x, y); reroute(); wake() }
 
     /** 끌기를 그만둔다: 온 자리로. */
-    fun cancelDrag() { val n = drag?.node ?: return; n.give = MOVE; settle(n); routed.clear(); reroute() }
-    private fun settle(n: CardNode) { n.held = false; guides = emptyList(); drag = null; wake() }
+    fun cancelDrag() { val n = drag?.node ?: return; n.place(n.toX, n.toY); settle(n); routed.clear(); reroute() }
+    private fun settle(n: CardNode) { n.held = false; guides = emptyList(); drag = null; lines.forEach { if (!it.bend.isNaN()) it.rest() }; wake() }
 
     fun joined(p: String, q: String) = lines.any { it.joins(p, q) }
 
@@ -294,22 +268,15 @@ internal class GraphState(val density: Float, private val scope: CoroutineScope)
 
     private fun step(dt: Float): Boolean {
         var go = false
-        for (n in order) {
-            if (!n.held && (n.x != n.toX || n.y != n.toY || n.vx != 0f || n.vy != 0f)) go = n.spring(dt, reduced) || go
-            val lift = if (n.held) 1f else 0f
-            if (n.up != lift) { n.up = ease(n.up, lift, 26f, dt, reduced); go = true }
-            if (n.seen < 1f) { n.seen = straight(n.seen, 1f, dt / 0.15f, reduced); go = true }
-        }
-        if (fading.isNotEmpty()) { fading.forEach { it.seen = straight(it.seen, 0f, dt / 0.1f, reduced) }; if (fading.any { it.seen <= 0f }) fading = fading.filter { it.seen > 0f }; go = true }
         drag?.let { d ->
             if (creep(d.finger, d.rim, dt)) { dragTo(d.finger); go = true }
             if (d.glue.step(if (reduced) 1f else 1 - exp(-28f * dt))) { d.node.x = d.glue.x; d.node.y = d.glue.y; go = true }
+            for (e in lines) if (e.bend != e.route.bend || e.at != e.route.at) {
+                e.bend = ease(e.bend, e.route.bend, 14f, dt, reduced, 0.2f); e.at = ease(e.at, e.route.at, 14f, dt, reduced); go = true
+            }
         }
-        go = tie.step(dt, if (grips) focus?.let(nodes::get) else null) || go
-        go = shade(dt) || go
-        for (e in lines) go = e.step(dt, e.line.id == hot, null, reduced) || go
-        if (leaving.isNotEmpty()) { leaving = leaving.onEach { it.cut = straight(it.cut, 1f, dt / 0.26f, reduced) }.filter { it.cut < 1f }; go = true }
-        frame++
+        go = tie.step(dt) || go
+        if (go) frame++
         return go
     }
 

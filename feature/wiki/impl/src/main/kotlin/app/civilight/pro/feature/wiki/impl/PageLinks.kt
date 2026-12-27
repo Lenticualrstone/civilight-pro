@@ -49,11 +49,11 @@ import app.civilight.pro.core.ui.gwaWa
 /** 관계: 상대의 얼굴 · 이름 · 관계 이름. 누르면 사이드 보기, 꾹 누르면 고치기. */
 internal fun LazyListScope.ties(list: List<Tie>, edit: Boolean, gap: Dp, store: ProjectStore, tones: Tones, onOpen: (String) -> Unit, onAdd: () -> Unit, onEdit: (Tie) -> Unit) {
     if (list.isEmpty() && !edit) return
-    item("~관계") { Section("관계", Modifier.animateItem().padding(top = gap), action = if (edit) ({ SectionIcon(Ic.Plus, "관계 추가", onAdd) }) else null) }
+    item("~관계") { Section("관계", Modifier.padding(top = gap), action = if (edit) ({ SectionIcon(Ic.Plus, "관계 추가", onAdd) }) else null) }
     list.forEachIndexed { i, t ->
         item("관계:${t.page.id}:${t.label}") {
             CvRow(
-                t.page.title.ifBlank { "이름 없음" }, Modifier.animateItem(), onClick = { onOpen(t.page.id) }, lead = { PageMark(t.page, store, tones, size = 32.dp) }, trail = t.label.ifBlank { null }, line = i > 0,
+                t.page.title.ifBlank { "이름 없음" }, onClick = { onOpen(t.page.id) }, lead = { PageMark(t.page, store, tones, size = 32.dp) }, trail = t.label.ifBlank { null }, line = i > 0,
                 onLongClick = if (edit) ({ onEdit(t) }) else null, longLabel = "관계 편집",
             )
         }
@@ -63,24 +63,24 @@ internal fun LazyListScope.ties(list: List<Tie>, edit: Boolean, gap: Dp, store: 
 /** 하위 사건: 때의 차례대로. */
 internal fun LazyListScope.children(list: List<WikiPage>, name: String, gap: Dp, onOpen: (String) -> Unit) {
     if (list.isEmpty()) return
-    item("~하위") { Section(name, Modifier.animateItem().padding(top = gap)) }
-    list.forEachIndexed { i, e -> item("하위:${e.id}") { CvRow(e.title.ifBlank { "이름 없음" }, Modifier.animateItem(), onClick = { onOpen(e.id) }, lead = { RowIcon(Ic.Clock) }, trail = e.time?.displayText(), line = i > 0) } }
+    item("~하위") { Section(name, Modifier.padding(top = gap)) }
+    list.forEachIndexed { i, e -> item("하위:${e.id}") { CvRow(e.title.ifBlank { "이름 없음" }, onClick = { onOpen(e.id) }, lead = { RowIcon(Ic.Clock) }, trail = e.time?.displayText(), line = i > 0) } }
 }
 
 /** 백링크: 나온 장(대사 · 언급의 수)과 이 페이지를 적어 둔 페이지. */
 internal fun LazyListScope.backlinks(chapters: List<BacklinkChapter>, pages: List<BacklinkPage>, gap: Dp, store: ProjectStore, tones: Tones, onChapter: (BacklinkChapter) -> Unit, onOpen: (String) -> Unit) {
     if (chapters.isEmpty() && pages.isEmpty()) return
-    item("~백링크") { Section("백링크", Modifier.animateItem().padding(top = gap)) }
+    item("~백링크") { Section("백링크", Modifier.padding(top = gap)) }
     chapters.forEachIndexed { i, x ->
         item("장:${x.chapter.id}") {
             CvRow(
-                chapterLabel(x.index, x.chapter.title), Modifier.animateItem(), onClick = { onChapter(x) }, lead = { RowIcon(Ic.Pen) },
+                chapterLabel(x.index, x.chapter.title), onClick = { onChapter(x) }, lead = { RowIcon(Ic.Pen) },
                 trail = listOfNotNull("대사 ${x.dialogue}".takeIf { x.dialogue > 0 }, "언급 ${x.mentions}".takeIf { x.mentions > 0 }).joinToString(" · ").ifEmpty { null }, line = i > 0,
             )
         }
     }
     pages.forEachIndexed { i, x ->
-        item("백:${x.page.id}") { CvRow(x.page.title.ifBlank { "이름 없음" }, Modifier.animateItem(), onClick = { onOpen(x.page.id) }, lead = { PageMark(x.page, store, tones, size = 32.dp) }, trail = x.where, line = i > 0 || chapters.isNotEmpty()) }
+        item("백:${x.page.id}") { CvRow(x.page.title.ifBlank { "이름 없음" }, onClick = { onOpen(x.page.id) }, lead = { PageMark(x.page, store, tones, size = 32.dp) }, trail = x.where, line = i > 0 || chapters.isNotEmpty()) }
     }
 }
 

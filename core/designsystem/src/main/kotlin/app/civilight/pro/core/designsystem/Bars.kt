@@ -1,7 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,25 +17,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -61,9 +56,11 @@ enum class SaveMark(val label: String) { Saved("저장됨"), Saving("저장 중"
 @Composable
 fun SaveLabel(state: SaveMark, modifier: Modifier = Modifier, prefix: String = "") {
     val c = Cv.colors
-    CvSwap(state, modifier.padding(horizontal = 8.dp).semantics { if (state == SaveMark.Failed) liveRegion = LiveRegionMode.Polite }, Alignment.CenterEnd) {
-        Text(prefix + it.label, style = if (it == SaveMark.Failed) Cv.type.caption.copy(fontWeight = Cv.type.strong.fontWeight) else Cv.type.caption, color = if (it == SaveMark.Failed) c.danger else c.sub, maxLines = 1)
-    }
+    val failed = state == SaveMark.Failed
+    Text(
+        prefix + state.label, modifier.padding(horizontal = 8.dp).semantics { if (failed) liveRegion = LiveRegionMode.Polite },
+        style = if (failed) Cv.type.caption.copy(fontWeight = Cv.type.strong.fontWeight) else Cv.type.caption, color = if (failed) c.danger else c.sub, maxLines = 1,
+    )
 }
 
 /**
@@ -113,10 +110,7 @@ fun TopBar(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = Cv.type.section, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (onTitle != null) {
-                        val turn = animateFloatAsState(if (titleOpen) 180f else 0f, CvMotion.quick<Float>().orSnap(), label = "이름 메뉴")
-                        Icon(Ic.Down, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value }, tint = c.sub)
-                    }
+                    if (onTitle != null) Icon(Ic.Down, null, Modifier.size(18.dp).rotate(if (titleOpen) 180f else 0f), tint = c.sub)
                 }
             }
         }
@@ -133,9 +127,8 @@ fun CvStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, acti
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RowIcon(icon)
-        CvSwap(text, Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { Text(it, Modifier.fillMaxWidth(), style = Cv.type.plain, color = c.on) }
-        val seen = animateFloatAsState(if (actionEnabled) 1f else 0.4f, CvMotion.vanish(), label = "띠의 버튼")
-        if (action != null) Box(Modifier.graphicsLayer { alpha = seen.value }.heightIn(min = 48.dp).tap(RoundedCornerShape(20.dp), onAction, actionEnabled).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text(text, Modifier.weight(1f).padding(vertical = 8.dp), style = Cv.type.plain, color = c.on)
+        if (action != null) Box(Modifier.alpha(if (actionEnabled) 1f else 0.4f).heightIn(min = 48.dp).tap(RoundedCornerShape(20.dp), onAction, actionEnabled).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             Text(action, style = Cv.type.strong.copy(textDecoration = TextDecoration.Underline), color = c.on, maxLines = 1)
         } else Spacer(Modifier.size(8.dp))
     }
@@ -179,16 +172,15 @@ fun SideRow(
             end?.invoke(this)
         }
         if (fold != null) {
-            val turn by animateFloatAsState(if (fold) 90f else 0f, CvMotion.quick<Float>().orSnap(), label = "펼침")
             Box(Modifier.size(44.dp, 48.dp).tap(RowShape, onFold).semantics { contentDescription = if (fold) "$text 접기" else "$text 펼치기"; stateDescription = if (fold) "펼쳐짐" else "접힘" }, contentAlignment = Alignment.Center) {
-                Icon(Ic.Right, null, Modifier.size(18.dp).rotate(turn), tint = c.sub)
+                Icon(Ic.Right, null, Modifier.size(18.dp).rotate(if (fold) 90f else 0f), tint = c.sub)
             }
         }
     }
 }
 
 /**
- * 고른 표시 하나가 줄 사이를 미끄러져 옮겨 간다(사이드바). 목록이 펼쳐져 고른 줄이 밀릴 때는 그 줄에 붙어 간다.
+ * 고른 줄에 붙는 표시 하나(사이드바). 목록이 펼쳐져 고른 줄이 밀리면 그 줄을 따라간다.
  * [pickSlide]를 줄들을 담은 칸에 달고, 같은 것을 [SideRow]의 `slide`에 준다.
  */
 @Stable
@@ -197,19 +189,13 @@ class PickSlide internal constructor() {
     private val rows = HashMap<Any, LayoutCoordinates>()
     private var key: Any? = null
     internal var target by mutableStateOf<Rect?>(null)
-    internal var moves by mutableIntStateOf(0)
-    /** 지금 그려진 자리(그리기 단계에서만 씀). */
-    internal var shown: Rect? = null
 
     internal fun place(row: Any, at: LayoutCoordinates) { rows[row] = at; if (row == key) measure() }
     internal fun forget(row: Any) { rows.remove(row) }
     internal fun select(row: Any?) {
         if (row == key) return
-        val had = key != null && target != null
         key = row
-        if (row == null) return
-        measure()
-        if (had) moves++
+        if (row != null) measure()
     }
 
     private fun measure() {
@@ -223,31 +209,18 @@ class PickSlide internal constructor() {
 @Composable
 fun rememberPickSlide(): PickSlide = remember { PickSlide() }
 
-/** [selected] = 고른 줄의 열쇠([SideRow]의 `slideKey`). null이면 표시가 옅어져 사라진다. */
+/** [selected] = 고른 줄의 열쇠([SideRow]의 `slideKey`). null이면 표시가 없다. */
 @Composable
 fun Modifier.pickSlide(slide: PickSlide, selected: Any?): Modifier {
     val color = Cv.colors.pick
-    return slideMark(slide, selected) { r, a -> drawRoundRect(color, r.topLeft, r.size, CornerRadius(16.dp.toPx()), alpha = a) }
+    return slideMark(slide, selected) { r -> drawRoundRect(color, r.topLeft, r.size, CornerRadius(16.dp.toPx())) }
 }
 
-/** 고른 칸을 따라 미끄러지는 표시 하나. [mark]가 지금 자리와 짙기로 그린다. */
+/** 고른 칸에 붙는 표시 하나. [mark]가 그 자리에 그린다. */
 @Composable
-internal fun Modifier.slideMark(slide: PickSlide, selected: Any?, mark: DrawScope.(Rect, Float) -> Unit): Modifier {
-    // 앞자리와의 차이만 0으로 줄인다 — 옮겨 가는 동안 줄이 밀려도 어긋나지 않게.
-    val gap = remember { Animatable(0f) }
-    val from = remember { arrayOfNulls<Rect>(1) }
-    val spec = CvMotion.normal<Float>().orSnap()
+internal fun Modifier.slideMark(slide: PickSlide, selected: Any?, mark: DrawScope.(Rect) -> Unit): Modifier {
     SideEffect { slide.select(selected) }
-    LaunchedEffect(slide.moves) { if (slide.moves > 0) { from[0] = slide.shown; gap.snapTo(1f); gap.animateTo(0f, spec) } }
-    val alpha by animateFloatAsState(if (selected != null) 1f else 0f, CvMotion.appear<Float>().orSnap(), label = "고른 줄")
-    return this.onPlaced { slide.box = it }.drawBehind {
-        val t = slide.target ?: return@drawBehind
-        val f = from[0]
-        val g = gap.value
-        val r = if (f == null || g == 0f) t else lerp(t, f, g)
-        slide.shown = r
-        if (alpha > 0f) mark(r, alpha)
-    }
+    return this.onPlaced { slide.box = it }.drawBehind { if (selected != null) slide.target?.let { mark(it) } }
 }
 
 /** 사이드바 맨 위의 이름(프로젝트 전환). */

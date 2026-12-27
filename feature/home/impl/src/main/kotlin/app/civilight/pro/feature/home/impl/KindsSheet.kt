@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,7 +37,6 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvField
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.CvSheet
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LabeledField
@@ -80,6 +80,9 @@ internal fun KindsSheet(open: Boolean, m: ProjectMeta, store: ProjectStore, door
     val counts = remember(pages) { pages.groupingBy { it.kind }.eachCount() }
     // null = 목록, "" = 새 종류, 그 밖 = 고치는 종류의 id
     var at by rememberSaveable { mutableStateOf<String?>(null) }
+    // 다시 열 때 목록부터. 닫히는 동안에는 보던 것이 그대로 있다.
+    var was by rememberSaveable { mutableStateOf(open) }
+    if (was != open) { was = open; if (open) at = null }
     val now = m.categories.firstOrNull { it.id == at }
     val listing = at == null || (at != NEW && now == null)
 
@@ -103,8 +106,9 @@ internal fun KindsSheet(open: Boolean, m: ProjectMeta, store: ProjectStore, door
         }
     }
 
-    CvSheet(open, { at = null; onDismiss() }, if (listing) "페이지 종류" else if (now == null) "새 종류" else "종류 편집", onBack = if (listing) null else ({ at = null })) {
-        CvSwap(if (listing) null else at, Modifier.fillMaxWidth(), Alignment.TopStart) { which ->
+    CvSheet(open, onDismiss, if (listing) "페이지 종류" else if (now == null) "새 종류" else "종류 편집", onBack = if (listing) null else ({ at = null })) {
+        val which = if (listing) null else at
+        key(which) {
             if (which == null) Column(Modifier.fillMaxWidth()) {
                 m.categories.forEachIndexed { i, c -> CvRow(c.name, onClick = { at = c.id }, lead = { RowIcon(kindIcon(c)) }, trail = "${counts[c.id] ?: 0}", line = i > 0, minHeight = 48.dp) }
                 QuietButton("새 종류", { at = NEW }, Modifier.padding(top = 8.dp), Ic.Plus, edge = EdgeAlign.Start)

@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.data.ProjectStore
@@ -31,7 +30,6 @@ import app.civilight.pro.core.designsystem.RowShape
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.reorderHandle
 import app.civilight.pro.core.designsystem.reorderItem
-import app.civilight.pro.core.effects.light.landingLight
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.Tones
@@ -60,7 +58,8 @@ internal fun caughtUp(moving: List<String>, now: List<String>): Boolean = moving
 @Stable
 internal class StarOrder(private val app: AppContainer, private val store: ProjectStore, private val notice: CvNotice) {
     private var moving by mutableStateOf<List<String>?>(null)
-    val lights = mutableStateMapOf<String, Int>()
+    /** 자리를 옮긴 때마다 하나씩 는다. 그 줄을 한 번 짚는다. */
+    val marks = mutableStateMapOf<String, Int>()
     private var saved: List<WikiPage> = emptyList()
     private var dropped: Any? = null
 
@@ -82,14 +81,14 @@ internal class StarOrder(private val app: AppContainer, private val store: Proje
     fun drop(key: Any) { if (save()) dropped = key }
     /** 놓지 않고 손짓을 빼앗겼다: 원래 자리로. */
     fun cancel() { moving = null }
-    fun landed(key: Any?) { if (key != null && key == dropped) { dropped = null; starId(key)?.let(::light) } }
+    fun landed(key: Any?) { if (key != null && key == dropped) { dropped = null; starId(key)?.let(::point) } }
     fun step(id: String, by: Int) {
         val ids = ids()
         moving = movedTo(ids, id, ids.indexOf(id) + by) ?: return
-        if (save()) light(id)
+        if (save()) point(id)
     }
 
-    private fun light(id: String) { lights[id] = (lights[id] ?: 0) + 1 }
+    private fun point(id: String) { marks[id] = (marks[id] ?: 0) + 1 }
     private fun save(): Boolean {
         if (moving == null) return false
         val next = ids()
@@ -106,17 +105,17 @@ internal class StarOrder(private val app: AppContainer, private val store: Proje
 internal fun starKey(id: String): String = "star-$id"
 private fun starId(key: Any): String? = (key as? String)?.takeIf { it.startsWith("star-") }?.removePrefix("star-")
 
-/** 즐겨찾기 한 줄: 누르면 열고, 꾹 누르면 메뉴, 꾹 누른 채 끌면 메뉴를 접고 옮긴다. [arrive] = 화면이 들어올 때의 올라옴. */
+/** 즐겨찾기 한 줄: 누르면 열고, 꾹 누르면 메뉴, 꾹 누른 채 끌면 메뉴를 접고 옮긴다. */
 @Composable
 internal fun LazyItemScope.StarRow(
-    p: WikiPage, kind: String, line: Boolean, order: StarOrder, reorder: Reorder, store: ProjectStore, tones: Tones, arrive: Modifier, move: Boolean, menu: () -> List<MenuItem>, onOpen: () -> Unit,
+    p: WikiPage, kind: String, line: Boolean, order: StarOrder, reorder: Reorder, store: ProjectStore, tones: Tones, move: Boolean, menu: () -> List<MenuItem>, onOpen: () -> Unit,
 ) {
     val key = starKey(p.id)
     val held = reorder.moving(key)
     val name = p.title.ifBlank { "제목 없음" }
     val face = Cv.colors.menu
     var up by remember { mutableStateOf(false) }
-    Box(arrive.page().then(reorderItem(reorder, key, RowShape)).landingLight(order.lights[p.id] ?: 0, RowShape, pad = DpSize(12.dp, 0.dp))) {
+    Box(Modifier.page().then(reorderItem(reorder, key, RowShape)).pointed(order.marks[p.id] ?: 0, 16.dp, 12.dp)) {
         CvRow(
             name,
             Modifier.reorderHandle(reorder, key, hold = true, enabled = move, onHold = { up = true }, onPull = { up = false }, onStep = { order.step(p.id, it) })

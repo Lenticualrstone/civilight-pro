@@ -1,10 +1,5 @@
 package app.civilight.pro.feature.home.impl
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,20 +26,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.ExistingProject
 import app.civilight.pro.core.data.PendingImport
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.CvSheet
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.LocalConfirm
 import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.designsystem.PropRow
 import app.civilight.pro.core.designsystem.SecondaryButton
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.format.ImportException
 import app.civilight.pro.core.format.ImportFail
 import app.civilight.pro.core.model.ProjectMeta
@@ -74,7 +65,7 @@ internal fun newerLine(device: Long, file: Long): String = when {
 
 /**
  * 고른 파일을 가져오는 시트: 무엇이 들어오는지 보여 준 뒤에 넣는다. 넣거나 그만두면 [onDone].
- * 넣은 뒤에는 들어가지 않고 목록에 머문다: 새 줄이 앉아 한 번 빛나고, 알림에서 연다. [stay] = 지금 화면에 그 줄이 보이는지(아니면 모든 프로젝트로 간다).
+ * 넣은 뒤에는 들어가지 않고 목록에 머문다: 새 줄을 한 번 짚고, 알림에서 연다. [stay] = 지금 화면에 그 줄이 보이는지(아니면 모든 프로젝트로 간다).
  * 밖에서 연 파일(껍데기)과 홈의 「가져오기」가 함께 쓴다.
  */
 @Composable
@@ -162,13 +153,10 @@ private fun ColumnScope.NewOne(p: PendingImport?, read: Float?, busy: Boolean, o
         Fact("마지막 편집", p?.let { dayLabel(it.updatedAt) })
         if (p?.readOnly == true) Fact("형식", "새 버전에서 만든 파일 · 읽기 전용")
     }
-    AnimatedVisibility(p == null, enter = EnterTransition.None, exit = shrinkVertically(CvMotion.normal<IntSize>().orSnap()) + fadeOut(CvMotion.vanish<Float>().orSnap())) { Reading(read) }
+    if (p == null) Reading(read)
     Buttons { m ->
-        CvSwap(p == null, m) { reading ->
-            // 두 버튼은 같은 자리 · 같은 폭.
-            val fill = if (Cv.frame.wide) Modifier else Modifier.fillMaxWidth()
-            if (reading) SecondaryButton("취소", onCancel, fill, alternatives = listOf("가져오기")) else PrimaryButton("가져오기", onCommit, fill, busy = busy, busyText = "가져오는 중")
-        }
+        // 두 버튼은 같은 자리 · 같은 폭.
+        if (p == null) SecondaryButton("취소", onCancel, m, alternatives = listOf("가져오기")) else PrimaryButton("가져오기", onCommit, m, busy = busy, busyText = "가져오는 중")
     }
 }
 
@@ -176,10 +164,9 @@ private fun ColumnScope.NewOne(p: PendingImport?, read: Float?, busy: Boolean, o
 @Composable
 private fun Reading(read: Float?) {
     val c = Cv.colors
-    val at = animateFloatAsState(read ?: 0f, CvMotion.quick<Float>().orSnap(), label = "읽은 만큼")
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) { if (read != null) progressBarRangeInfo = ProgressBarRangeInfo(read, 0f..1f) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (read == null) "읽는 중" else "${(read * 100).roundToInt()}%", style = Cv.type.caption, color = c.sub)
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).drawBehind { if (read != null) { drawRect(c.line); drawRect(c.on, size = Size(size.width * at.value, size.height)) } })
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).drawBehind { if (read != null) { drawRect(c.line); drawRect(c.on, size = Size(size.width * read, size.height)) } })
     }
 }
 

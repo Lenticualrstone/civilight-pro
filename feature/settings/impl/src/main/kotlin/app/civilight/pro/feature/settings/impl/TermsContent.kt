@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.FillCard
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.RowIcon
@@ -57,5 +56,5 @@ internal fun TermsContent() {
 @Composable
 private fun Word(icon: ImageVector, name: String) = Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     RowIcon(icon)
-    CvSwap(name, Modifier.weight(1f), Alignment.CenterStart) { Text(it, style = Cv.type.item, color = Cv.colors.on) }
+    Text(name, Modifier.weight(1f), style = Cv.type.item, color = Cv.colors.on)
 }

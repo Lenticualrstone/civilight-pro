@@ -58,8 +58,6 @@ import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.comma
 import app.civilight.pro.core.ui.dayLabel
 import app.civilight.pro.core.ui.kindIcon
-import app.civilight.pro.core.ui.shared
-import app.civilight.pro.core.ui.sharedText
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
 import kotlinx.coroutines.delay
 
@@ -99,18 +97,18 @@ internal fun ProjectTitle(m: ProjectMeta, store: ProjectStore, readOnly: Boolean
     val c = Cv.colors
     val note = if (Cv.frame.compact) Cv.type.note else Cv.type.input
     if (readOnly) {
-        Text(m.title, Modifier.sharedText("name-${m.id}", Cv.type.title, Cv.type.strong).semantics { heading() }, style = Cv.type.title, color = c.on, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(m.title, Modifier.semantics { heading() }, style = Cv.type.title, color = c.on, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (m.logline.isNotBlank()) Text(m.logline, style = note, color = c.sub)
     } else {
         // 이름은 비울 수 없다: 비운 채 떠나면 앞 이름으로 돌아온다.
-        InPlace(m.title, "이름", Cv.type.title, required = true, Modifier.sharedText("name-${m.id}", Cv.type.title, Cv.type.strong)) { store.setLogline(it, store.meta.value?.logline ?: m.logline) }
+        InPlace(m.title, "이름", Cv.type.title, required = true) { store.setLogline(it, store.meta.value?.logline ?: m.logline) }
         // 비어 있으면 자리를 두지 않는다. 다시 적는 곳은 프로젝트 설정.
         InPlace(m.logline, "한 줄 소개", note.copy(color = c.sub), required = false) { store.setLogline(store.meta.value?.title ?: m.title, it) }
     }
 }
 
 @Composable
-private fun InPlace(saved: String, name: String, style: TextStyle, required: Boolean, modifier: Modifier = Modifier, onSave: (String) -> Unit) {
+private fun InPlace(saved: String, name: String, style: TextStyle, required: Boolean, onSave: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf(saved) }
     var writing by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -124,7 +122,7 @@ private fun InPlace(saved: String, name: String, style: TextStyle, required: Boo
     // 긴 이름은 두 줄까지만 보이고, 쓰는 동안에는 다 펼친다.
     var long by remember { mutableStateOf(false) }
     val folded = required && !writing
-    Box(modifier) { if (folded) Text(
+    Box { if (folded) Text(
         text, Modifier.matchParentSize().graphicsLayer { alpha = if (long) 1f else 0f }.clearAndSetSemantics {}, style = style, color = Cv.colors.on, maxLines = 2, overflow = TextOverflow.Ellipsis,
         onTextLayout = { long = it.hasVisualOverflow },
     )
@@ -146,10 +144,8 @@ internal fun ResumePart(m: ProjectMeta, live: List<Chapter>, readOnly: Boolean, 
     }
     val chapter = live[at]
     val summary = rememberSummaries()[m.id]?.takeIf { it.lastChapterId == chapter.id }
-    // 메인 홈의 이어 쓰기 카드가 여기로 온다.
-    val seat = modifier.shared("resume-${chapter.id}")
-    if (card) ResumeCard(chapterLabel(at, chapter.title), lastWords(m.title, summary), seat, roomy = true, action = if (readOnly) "읽기" else "이어 쓰기") { onOpen(chapter.id) }
-    else PrimaryButton("${at + 1}장 ${if (readOnly) "읽기" else "이어 쓰기"}", { onOpen(chapter.id) }, seat.fillMaxWidth())
+    if (card) ResumeCard(chapterLabel(at, chapter.title), lastWords(m.title, summary), modifier, roomy = true, action = if (readOnly) "읽기" else "이어 쓰기") { onOpen(chapter.id) }
+    else PrimaryButton("${at + 1}장 ${if (readOnly) "읽기" else "이어 쓰기"}", { onOpen(chapter.id) }, modifier.fillMaxWidth())
 }
 
 // ── 묶음 ──

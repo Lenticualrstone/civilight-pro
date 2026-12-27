@@ -92,7 +92,8 @@ internal fun wordsOf(stage: LinkStage, browser: String? = null, first: Boolean =
  * 배포된 웹 버전이 휴대폰을 기억할 줄 아는지. 옛 웹은 이 말을 모르고 지나쳐, 스위치를 켜도 아무 일이 없다.
  * 그 웹을 새 판으로 배포하면 true로 바꾼다(다른 곳은 고칠 것이 없다).
  */
-internal const val WEB_KEEPS = false
+internal const val WEB_KEEPS = true
+
 /** 확인 판의 스위치. 공용 컴퓨터에서 켜지 않게 까닭을 함께 적는다. */
 internal const val KEEP = "이 컴퓨터 기억"
 internal const val KEEP_NOTE = "다음부터 스캔 없음 · 30일 안 쓰면 지워짐"

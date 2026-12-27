@@ -23,7 +23,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation3.runtime.NavKey
@@ -43,7 +42,6 @@ import app.civilight.pro.core.designsystem.isDark
 import app.civilight.pro.core.effects.light.LightPalette
 import app.civilight.pro.core.effects.light.LocalLightPalette
 import app.civilight.pro.core.effects.light.LocalPaperLight
-import app.civilight.pro.core.effects.light.PaperLight
 import app.civilight.pro.core.effects.light.rememberPaperLight
 import app.civilight.pro.core.model.LightColor
 import app.civilight.pro.core.model.ScriptFont
@@ -62,10 +60,7 @@ import app.civilight.pro.core.ui.LocalDropSeats
 import app.civilight.pro.core.ui.LocalFlusher
 import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalLinkDoor
-import app.civilight.pro.core.ui.LocalPeekFlight
 import app.civilight.pro.core.ui.LocalShell
-import app.civilight.pro.core.ui.PeekFlight
-import app.civilight.pro.core.ui.PeekReturns
 import app.civilight.pro.core.ui.Shell
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -141,7 +136,7 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
     val drawer = rememberSideDrawer()
     val wide = Cv.frame.wide
     var peek by remember { mutableStateOf<NavKey?>(null) }
-    val shell = remember { RootShell(nav, light, drawer) { peek = it } }
+    val shell = remember { RootShell(nav, drawer) { peek = it } }
     shell.wide = wide
     shell.peek = peek
 
@@ -153,12 +148,7 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
     val hidden = here != null && here in settings.hiddenProjects
 
     // 화면을 옮기면 사이드 보기는 닫힌다.
-    val flight = remember { PeekFlight() }
-    LaunchedEffect(top) {
-        flight.cut = true; peek = null
-        try { delay(200) } finally { flight.cut = false }
-    }
-    LaunchedEffect(peek != null) { if (peek != null) flight.cut = false }
+    LaunchedEffect(top) { peek = null }
     HiddenGuard(here.takeIf { hidden }, here, session, nav)
     SecureScreen(hidden || top == HiddenKey)
     Saving(container, flusher)
@@ -166,13 +156,11 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
     if (ready) LaunchedEffect(stack) { snapshotFlow { placeText(stack) }.collect { container.session.place = it } }
 
     val door = rememberLinkDoor()
-    // 시작 장면에서는 빛방울이 바닥에 닿을 때 메인 홈의 빛이 켜진다.
-    var landed by remember { mutableStateOf(false) }
-    LightPlaces(light, top, here, linked = door.up, waiting = intro && !landed)
-    val seat = remember { PaperSeat() }
+    // 메인 홈의 빛은 홈에서만. 웹 연결의 판 · 막대가 떠 있으면 꺼진다 — 빛은 한 화면에 하나.
+    LaunchedEffect(top == HomeKey, door.up) { light.covered = door.up; light.home = top == HomeKey }
     CompositionLocalProvider(
         LocalNavigator provides nav, LocalShell provides shell, LocalHiddenSession provides session, LocalFlusher provides flusher,
-        LocalPaperLight provides light, LocalLinkDoor provides door, LocalDetailPane provides DetailPane, LocalPeekFlight provides flight,
+        LocalPaperLight provides light, LocalLinkDoor provides door, LocalDetailPane provides DetailPane,
         LocalDropSeats provides remember { DropSeats() },
     ) {
         OverlayHost(
@@ -189,12 +177,11 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                 },
         ) {
             Frame(
-                drawer, light, drag = canSwipe(top), floatRoom = door.room, seat = seat,
-                side = { PeekSide(peek.takeIf { wide }, onOpen = { flight.cut = true; peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
+                drawer, light, drag = canSwipe(top), floatRoom = door.room,
+                side = { PeekSide(peek.takeIf { wide }, onOpen = { peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
                 float = { with(door) { Float() } },
             ) { if (ready) Screens(stack, nav) }
             PeekSheet(peek.takeIf { !wide }) { peek = null }
-            PeekReturns(flight)
             SettingsWatch(container, nav)
             if (ready) {
                 // 밖에서 연 .cvlt 파일. 무엇이 들어오는지 보여 주고 묻는다. 쓰던 화면은 그대로 둔다.
@@ -209,22 +196,16 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
             }
         }
     }
-    if (intro) BookSplash(
-        onIntroDone, home = top == HomeKey && pendingOpen == null && pendingNote == null, paper = { seat.at }, corner = if (wide) PAPER else 0.dp,
-        drop = LocalLightPalette.current != null && !door.up && top == HomeKey, onLand = { if (stack.last() == HomeKey) light.pour(); landed = true },
-    )
+    if (intro) BookSplash(onIntroDone)
 }
 
 @androidx.compose.runtime.Stable
-private class RootShell(private val nav: StackNavigator, private val light: PaperLight, private val drawer: SideDrawer, private val onPeek: (NavKey?) -> Unit) : Shell {
+private class RootShell(private val nav: StackNavigator, private val drawer: SideDrawer, private val onPeek: (NavKey?) -> Unit) : Shell {
     override var wide by mutableStateOf(false)
     override var peek by mutableStateOf<NavKey?>(null)
     override var project by mutableStateOf<String?>(null)
     override fun openSidebar() = drawer.open()
-    override fun openProject(projectId: String, x: Float) {
-        if (nav.current == HomeKey) light.enter(x)
-        nav.switchTo(OverviewKey(projectId))
-    }
+    override fun openProject(projectId: String) = nav.switchTo(OverviewKey(projectId))
     override fun peek(key: NavKey?) = onPeek(key)
     override fun openTarget(target: RestoreTarget) {
         val p = target.projectId
@@ -235,7 +216,7 @@ private class RootShell(private val nav: StackNavigator, private val light: Pape
             notes && page != null -> nav.go(NoteKey(page))
             chapter != null -> nav.go(ChapterKey(p, chapter, target.blockId))
             page != null -> nav.go(PageKey(p, page))
-            else -> openProject(p, 0.5f)
+            else -> openProject(p)
         }
     }
 }
@@ -272,18 +253,6 @@ private suspend fun ProjectRepository.has(id: String, find: (ProjectStore) -> An
     withTimeoutOrNull(5_000) { open(id).let { s -> s.loaded.first { it }; find(s) != null } } ?: false
 
 private fun MutableList<NavKey>.cut(count: Int) { while (size > count) removeAt(lastIndex) }
-
-/** 메인 홈의 빛: 홈에서만 켜지고, 프로젝트에서 돌아오면 온 길로 내려온다. 웹 연결의 판 · 막대([linked])가 떠 있으면 꺼진다 — 빛은 한 화면에 하나. [waiting] = 시작 장면의 빛방울이 닿기 전. */
-@Composable
-private fun LightPlaces(light: PaperLight, top: NavKey, project: String?, linked: Boolean, waiting: Boolean) {
-    var from by remember { mutableStateOf(project) }
-    LaunchedEffect(top, project, linked, waiting) {
-        light.covered = linked
-        if (top == HomeKey && from != null) light.back()
-        light.home = top == HomeKey && !waiting
-        from = project
-    }
-}
 
 /** 숨긴 프로젝트: 5분 동안 쓰지 않으면 잠그고, 잠기면 숨긴 프로젝트 화면으로 돌아가 다시 인증한다. */
 @Composable

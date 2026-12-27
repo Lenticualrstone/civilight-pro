@@ -136,7 +136,7 @@ private fun BoxScope.LinkFloat(door: AppLinkDoor) {
     val look = rememberLook(door, stage)
     val act = rememberActions(door)
     val floor = rememberFloor(host)
-    // 같은 판을 두 층 사이에서 옮긴다. 빛 · 글 · 움직임이 끊기지 않는다.
+    // 같은 판을 두 층 사이에서 옮긴다. 빛과 글이 끊기지 않는다.
     val plate = remember { movableContentOf<PlateLook, PlateSizes, () -> IntRect> { l, s, paper -> LinkPlate(l, s, motion, act, paper, floor) } }
 
     val above = stage.modal || motion.moving
@@ -235,17 +235,16 @@ private fun rememberActions(door: AppLinkDoor): PlateActions {
 
 /** 종이 바닥에서 판을 띄울 높이: 제스처 막대, 판일 때는 자판도. 넓은 화면의 종이는 이미 제스처 막대 위에 있다. */
 @Composable
-private fun rememberFloor(host: PlateHost): (Float) -> Float {
+private fun rememberFloor(host: PlateHost): (Boolean) -> Float {
     val density = LocalDensity.current
     val nav = WindowInsets.navigationBars
     val ime = WindowInsets.ime
     val window = LocalWindowInfo.current
     return remember(density, nav, ime, window) {
-        { bar ->
+        { live ->
             val under = (window.containerSize.height - host.paper.bottom).coerceAtLeast(0)
             val n = (nav.getBottom(density) - under).coerceAtLeast(0).toFloat()
-            val k = (ime.getBottom(density) - under).toFloat().coerceAtLeast(n)
-            k + (n - k) * bar.coerceIn(0f, 1f)
+            if (live) n else (ime.getBottom(density) - under).toFloat().coerceAtLeast(n)
         }
     }
 }

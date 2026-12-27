@@ -28,8 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,7 +39,6 @@ import app.civilight.pro.core.designsystem.CvField
 import app.civilight.pro.core.designsystem.CvMenu
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.CvSheet
-import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LabeledField
 import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.MenuItem
@@ -50,7 +47,6 @@ import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.EventTime
 import app.civilight.pro.core.model.WikiPage
-import kotlinx.coroutines.delay
 
 /** 새 페이지 시트가 만든 것. [kind]가 null이면 장. */
 class NewPage(val projectId: String, val id: String, val kind: String?) {
@@ -59,10 +55,6 @@ class NewPage(val projectId: String, val id: String, val kind: String?) {
 
 /** 새 페이지 시트를 여는 손잡이. 화면마다 [rememberNewPage]로 하나 두고 [open]을 부른다. */
 class NewPageDoor internal constructor() {
-    /** 빈 화면의 「새 인물」 버튼에 `Modifier.risesFrom(door.rise, …)`을 달면 그 버튼이 시트의 「만들기」가 된다. */
-    val rise = ButtonRise()
-    /** 만든 것이 목록의 줄이 되어 앉는 이어짐(타임라인). */
-    val seat = RowSeat()
     internal var ask by mutableStateOf<Ask?>(null)
     /** 연 것 하나. 같은 곳을 다시 열어도 새 물음이다(만든 뒤에 옛 초안을 붙들지 않게). */
     internal class Ask(val projectId: String?, val kind: String?, val fixed: Boolean, val title: String) { val key = listOf(projectId.orEmpty(), kind.orEmpty(), fixed.toString(), title) }
@@ -140,9 +132,6 @@ fun rememberNewPage(app: AppContainer, onNewProject: () -> Unit = {}, onCreated:
         kind == NewChapter -> "새 장"
         else -> "새 ${meta?.categories?.firstOrNull { it.id == kind }?.name ?: Category.Defaults.firstOrNull { it.id == kind }?.name ?: "페이지"}"
     }
-    val spot = fieldSpot()
-    val morph = !Cv.frame.wide && !Cv.reducedMotion
-    val unknown = LocalAppCopy.current.timeUnknown
     val notice = LocalNotice.current
     val web = webEditing()
     val make = {
@@ -150,25 +139,21 @@ fun rememberNewPage(app: AppContainer, onNewProject: () -> Unit = {}, onCreated:
         if (store?.readOnly == true && draft.ready(kind)) notice.show(if (web) "웹에서 편집 중 · 연결을 끊은 뒤 가능" else "읽기 전용 · 바꾸지 않음")
         store?.let { draft.make(it, kind) }?.let { made ->
             if (ask != null) door.forget(ask)
-            if (morph && kind == Category.Event) door.seat.leave(made.id, draft.name.trim(), parseEventYear(draft.year)?.let { eventYearLabel(it, draft.approx) } ?: unknown, spot.y, spot.x)
-            door.rise.done(); door.ask = null; onCreated(made)
+            door.ask = null; onCreated(made)
         }
         Unit
     }
     val button: (@Composable ColumnScope.() -> Unit)? = if (store == null) null else ({
         if (Cv.frame.wide) PrimaryButton("만들기", make, Modifier.align(Alignment.End), enabled = draft.ready(kind))
-        else PrimaryButton("만들기", make, Modifier.fillMaxWidth().risesInto(door.rise), enabled = draft.ready(kind))
+        else PrimaryButton("만들기", make, Modifier.fillMaxWidth(), enabled = draft.ready(kind))
     })
-    RisingButton(door.rise, now != null && store != null, "만들기", draft.ready(kind))
     // 자판이 올라와도 「만들기」가 보이게 아래에 붙인다. 낮은 창에서는 칸이 보일 자리가 먼저라 속에 둔다.
     val pinned = !Cv.frame.short
-    RowSeatFlight(door.seat)
-    // 줄로 날아가는 동안에는 날아가는 면이 시트를 대신한다.
-    CvSheet(now != null, { door.ask = null }, title, Modifier.onPlaced { door.seat.sheet = it }.graphicsLayer { alpha = if (door.seat.flying && door.seat.drawn && door.ask == null) 0f else 1f }, onBack = if (ask?.projectId == null && store != null) ({ picked = null }) else null, footer = button.takeIf { pinned }) {
+    CvSheet(now != null, { door.ask = null }, title, onBack = if (ask?.projectId == null && store != null) ({ picked = null }) else null, footer = button.takeIf { pinned }) {
         if (ask == null) return@CvSheet
         if (store == null) ProjectPick(app, { picked = it; draft.belongs = null }) { door.ask = null; onNewProject() }
         else {
-            NewPageForm(store, kind, { draft.kind = it }, ask.fixed, draft, door.seat, make)
+            NewPageForm(store, kind, { draft.kind = it }, ask.fixed, draft, make)
             if (!pinned) { Spacer(Modifier.padding(top = 16.dp)); button?.invoke(this) }
         }
     }
@@ -191,12 +176,13 @@ private fun ColumnScope.ProjectPick(app: AppContainer, onPick: (String) -> Unit,
 }
 
 @Composable
-private fun NewPageForm(store: ProjectStore, kind: String, onKind: (String) -> Unit, fixed: Boolean, draft: NewPageDraft, seat: RowSeat, make: () -> Unit) {
+private fun NewPageForm(store: ProjectStore, kind: String, onKind: (String) -> Unit, fixed: Boolean, draft: NewPageDraft, make: () -> Unit) {
     val meta by store.meta.collectAsState()
     val pages by store.pages.collectAsState()
     val chapters by store.chapters.collectAsState()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(180); runCatching { focus.requestFocus() } }
+    // 시트와 키보드가 한 번에 올라오게 열리는 것과 동시에.
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     val chapter = kind == NewChapter
     val event = kind == Category.Event
@@ -216,13 +202,13 @@ private fun NewPageForm(store: ProjectStore, kind: String, onKind: (String) -> U
             // 저장소가 빈 장 제목에 붙이는 번호와 같게.
             val hint = if (chapter) "비워 두면 「${(chapters.maxOfOrNull { it.index } ?: -1) + 2}장」" else "이름"
             CvField(
-                draft.name, { draft.name = it }, "이름", Modifier.focusRequester(focus).onPlaced { seat.nameAt = it }, hint, error = twin,
+                draft.name, { draft.name = it }, "이름", Modifier.focusRequester(focus), hint, error = twin,
                 options = KeyboardOptions(imeAction = if (chapter) ImeAction.Done else ImeAction.Next), actions = KeyboardActions(onDone = { make() }),
             )
         }
         if (event) LabeledField("연도") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CvField(draft.year, { draft.year = filterEventYear(it) }, "연도", Modifier.weight(1f).onPlaced { seat.yearAt = it }, "예: 320", options = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { make() }))
+                CvField(draft.year, { draft.year = filterEventYear(it) }, "연도", Modifier.weight(1f), "예: 320", options = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { make() }))
                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CvChip("정확히", !draft.approx, { draft.approx = false })
                     CvChip("~경", draft.approx, { draft.approx = true })

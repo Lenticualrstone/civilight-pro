@@ -42,7 +42,6 @@ import app.civilight.pro.core.designsystem.QuietButton
 import app.civilight.pro.core.designsystem.iconSize
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.rowLine
-import app.civilight.pro.core.effects.light.ScrollLight
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.GivePlace
 import app.civilight.pro.core.ui.LocalAppContainer
@@ -124,7 +123,7 @@ internal fun NoteShelf() {
         if (p != null) {
             add(MenuItem("${copy.project.ro()} 보내기", Ic.Right, enabled = !locked) { sending = l.id })
             // 원고 줄에 끌어 놓는 것과 같은 일. 프로젝트에 들어와 있을 때만 갈 원고가 정해진다.
-            if (here != null) add(MenuItem("${copy.manuscript.ro()} 보내기", Ic.Pen, enabled = !locked) { out.give(l.id, GivePlace.Manuscript, fly = true) })
+            if (here != null) add(MenuItem("${copy.manuscript.ro()} 보내기", Ic.Pen, enabled = !locked) { out.give(l.id, GivePlace.Manuscript) })
             add(MenuItem("공유", Ic.Send) { noteText(p, store::plainText).let { if (it.isEmpty()) notice.show("공유할 글 없음") else share(it) } })
         }
         add(MenuItem("삭제", Ic.Trash, danger = true, enabled = !locked) { if (p != null) trasher.page(store, p) else trasher.map(store, l.id, l.title) })
@@ -144,20 +143,19 @@ internal fun NoteShelf() {
                 CvEmpty("${copy.memo} 없음", "첫 줄이 제목 · 다른 앱에서 공유한 글도 여기에")
             }
             else {
-                ScrollLight(list)
                 LaunchedEffect(made, keys) {
                     val i = made?.let(keys::indexOf) ?: -1
                     // 새 줄이 맨 위 첫 줄이면 큰 제목까지 함께 보인다.
-                    if (i >= 0) { if (list.layoutInfo.visibleItemsInfo.none { it.key == made }) list.animateScrollToItem((i - 1).coerceAtLeast(0)); made = null }
+                    if (i >= 0) { if (list.layoutInfo.visibleItemsInfo.none { it.key == made }) list.scrollToItem((i - 1).coerceAtLeast(0)); made = null }
                 }
                 LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(top = 12.dp, bottom = if (split) 48.dp else 16.dp)) {
-                    item("title", "title") { Moving { NotesTitle(if (split) 16.dp else 12.dp) } }
+                    item("title", "title") { Paged { NotesTitle(if (split) 16.dp else 12.dp) } }
                     itemsIndexed(lines, { _, l -> l.id }, { _, _ -> "note" }) { i, l ->
                         val desc = if (l.id in waiting) "연결이 끝나면 저장" else out.desc(l, copy)
                         // 펼친 화면에서 프로젝트에 들어와 있으면 끌어서 사이드바로 보낼 수 있다.
-                        Moving { NoteRow(l, desc, l.id == open, rowLine(i, at), dated = !split, hand = out.hand.takeIf { split && here != null && l.page != null }, menu = { menu(l) }) { open(l) } }
+                        Paged { NoteRow(l, desc, l.id == open, rowLine(i, at), dated = !split, hand = out.hand.takeIf { split && here != null && l.page != null }, menu = { menu(l) }) { open(l) } }
                     }
-                    if (split) item("new", "new") { Moving { Box(Modifier.padding(top = 8.dp)) { QuietButton("새 ${copy.memo}", { blank() }, icon = Ic.Plus, edge = EdgeAlign.Start) } } }
+                    if (split) item("new", "new") { Paged { Box(Modifier.padding(top = 8.dp)) { QuietButton("새 ${copy.memo}", { blank() }, icon = Ic.Plus, edge = EdgeAlign.Start) } } }
                 }
             }
             // 펼친 화면은 옆 칸에서 바로 쓰므로 막대가 없다. 접은 채로 쓰던 글이 있으면 보낼 때까지 남긴다.
@@ -174,7 +172,7 @@ internal fun NoteShelf() {
     val was = remember(sending) { store.page(id)?.sentTo }
     SendNoteSheet(sending != null, { sending = null }, id) { project, page ->
         if (sending == id) sending = null
-        out.sent(SentNote(id, project, page, chapter = false, was = was), fly = true)
+        out.sent(SentNote(id, project, page, chapter = false, was = was))
     }
 }
 

@@ -59,18 +59,18 @@ class GraphTest {
         d.g.linked("n3"); d.rest(30)
         assertEquals("n3", d.g.kept.to); assertNull(s.tie.pull); assertNotNull(s.tie.pending)
         d.g.leaveLink(); d.rest()
-        assertNull(s.tie.pending); assertEquals("n0", d.g.kept.picked); assertEquals(FAINT, d.dim("n4")); assertTrue(s.tie.dots.all { it.seen == 1f && !it.out })
+        assertNull(s.tie.pending); assertEquals("n0", d.g.kept.picked); assertEquals(FAINT, d.dim("n4")); assertTrue(s.tie.sides.all(s.tie::shown)); assertNull(s.tie.pull)
         s.tie.grab(d.dot(1)); s.tie.follow(d.at(600f, 40f)); d.g.linked("n3"); d.g.kept.label = "은인"; d.g.aimWay(Way.Out); d.g.join(); d.rest()
         assertEquals("n0", d.line("은인").from); assertEquals(1f, d.dim("n3")); assertFalse(d.g.linking)
     }
 
-    @Test fun 점에서_나온_선은_놓치면_감겨_돌아가고_잇기도_끝난다() {
+    @Test fun 점에서_나온_선은_놓치면_바로_거두고_잇기도_끝난다() {
         val d = Desk(); val s = d.state; d.g.tapCard("n0"); d.rest()
         s.tie.grab(d.dot(1)); s.tie.follow(d.at(200f, 10f))
         assertTrue(s.tie.pull!!.again); assertNull(s.tie.pull!!.to)
         s.tie.follow(d.at(100f, 200f)); assertFalse(s.tie.pull!!.again)
-        s.tie.rewind(); s.tie.follow(d.at(300f, 200f)); s.tick(); assertTrue(s.tie.pull!!.x < 100f)
-        d.rest(); assertNull(s.tie.pull); assertTrue(s.tie.dots.all { it.seen == 1f && !it.out && it.big == 0f }); assertEquals("n0", d.g.kept.picked)
+        s.tie.rewind(); assertFalse(s.tie.follow(d.at(300f, 200f))); assertNull(s.tie.pull)
+        d.rest(); assertTrue(s.tie.sides.all(s.tie::shown)); assertEquals("n0", d.g.kept.picked)
         // 끄는 도중의 뒤로는 선만, 그다음 뒤로가 고름을 놓는다.
         s.tie.grab(d.dot(1)); s.tie.follow(d.at(100f, 200f)); assertTrue(d.g.back()); assertEquals("n0", d.g.kept.picked); d.rest(); assertTrue(d.g.back()); assertNull(d.g.kept.picked)
     }
@@ -78,7 +78,7 @@ class GraphTest {
     @Test fun 고칠_수_없으면_점이_없고_도중에_막히면_끌던_선도_거둔다() {
         val d = Desk(); val s = d.state; d.g.tapCard("n0"); d.rest(); s.tie.grab(d.dot(1)); s.tie.follow(d.at(100f, 200f))
         d.g.canEdit = false; d.shelf.shut = true; d.g.halt(); d.rest()
-        assertNull(s.tie.pull); assertFalse(s.tie.follow(d.at(600f))); assertTrue(s.tie.dots.all { it.seen == 0f }); assertNull(s.tie.dotAt(d.at(60f)))
+        assertNull(s.tie.pull); assertFalse(s.tie.follow(d.at(600f))); assertTrue(s.tie.sides.none(s.tie::shown)); assertNull(s.tie.dotAt(d.at(60f)))
         d.g.tapCard("n2"); d.rest(); assertEquals(FAINT, d.dim("n0"))
     }
 
@@ -87,20 +87,20 @@ class GraphTest {
         d.g.tapCard("n0"); d.rest()
         d.g.lifted("n4"); s.lift(s.nodes.getValue("n4"), d.at(800f)); s.dragTo(d.at(800f, 150f)); d.rest()
         assertEquals("n4", d.g.kept.picked); assertEquals("n0", seen); assertTrue(s.order.all { it.dim == 1f })
-        val (id, x, y) = s.drop(0f, 0f)!!; d.g.dropped(id, x, y); d.rest()
+        val (id, x, y) = s.drop()!!; d.g.dropped(id, x, y); d.rest()
         assertEquals("n4", seen); assertEquals(FAINT, d.dim("n0")); assertEquals(150 - 28, d.shelf.now.map.node("n4")!!.y)
     }
 
     @Test fun 이름을_고치다_뒤로_가면_옛_이름이고_완료나_바깥_누름은_새_이름() {
         val d = Desk(); val id = d.line("스승").id
         d.g.tapLine(id); d.g.startRename(id); d.g.kept.label = "선배"; assertTrue(d.g.back()); d.rest()
-        assertEquals("스승", d.g.called); assertEquals(1, linesOf(d.shelf.now.map).count { it.label == "스승" }); assertFalse(d.g.canUndo)
+        assertEquals(1, linesOf(d.shelf.now.map).count { it.label == "스승" }); assertFalse(d.g.canUndo)
         // 앱을 벗어나며 적힌 것도 그만두면 물린다.
         d.g.startRename(id); d.g.kept.label = "선배"; d.g.flush(); assertEquals("선배", d.shelf.now.relations!!["p0"]!!.single().label); d.flow()
         d.g.back(); d.rest(); assertEquals("스승", d.shelf.now.relations!!["p0"]!!.single().label)
         // 끝맺으면 적히고, 되돌리기에는 한 걸음만 남는다.
         d.g.startRename(id); d.g.kept.label = " 선"; d.g.flush(); d.flow(); d.g.kept.label = " 선배 "; d.g.tapEmpty(); d.rest()
-        assertEquals("선배", d.line("선배").label); assertEquals("선배", d.g.called); assertFalse(d.g.kept.renaming)
+        assertEquals("선배", d.line("선배").label); assertFalse(d.g.kept.renaming)
         d.g.revert(); d.rest(); assertEquals("스승", d.line("스승").label); assertFalse(d.g.canUndo)
     }
 
@@ -124,16 +124,17 @@ class GraphTest {
         d.g.flip(d.line("스승").id); assertEquals("n1", d.line("스승").from)
     }
 
-    @Test fun 끊은_것을_되돌리면_갈라진_두_끝이_가운데에서_만난다() {
-        val d = Desk(); val id = d.line("스승").id
-        d.g.askCut(id); d.yes(); d.flow(); repeat(4) { d.state.tick() }
-        val half = d.state.leaving.single().cut; assertTrue(half > 0f && half < 1f)
-        // 갈라지는 도중이면 거기서부터.
-        d.undo(); d.flow(); near(d.state.line(id)!!.cut, half, 0.001f); assertEquals(1f, d.state.line(id)!!.grow); assertTrue(d.state.leaving.isEmpty())
-        d.rest(); assertEquals(0f, d.state.line(id)!!.cut)
-        // 다 사라진 뒤면 두 카드에서부터.
-        d.g.askCut(id); d.yes(); d.rest(); assertTrue(d.state.leaving.isEmpty()); d.undo(); d.flow()
-        assertEquals(1f, d.state.line(id)!!.cut); d.state.tick(); assertTrue(d.state.line(id)!!.cut < 1f); assertEquals(1f, d.state.line(id)!!.grow)
+    @Test fun 끊은_선은_바로_사라지고_되돌리면_바로_돌아온다() {
+        val d = Desk(); val id = d.line("스승").id; val bend = d.state.line(id)!!.route.bend
+        d.g.askCut(id); d.yes(); d.flow(); assertNull(d.state.line(id))
+        d.undo(); d.flow(); assertEquals(bend, d.state.line(id)!!.bend)
+    }
+
+    @Test fun 자동_정렬과_되돌리기는_카드를_바로_옮겨_놓는다() {
+        val d = Desk(); val n = d.state.nodes.getValue("n4"); val was = d.shelf.now
+        d.shelf.now = was.moved(mapOf("n4" to (500f to 300f))); d.flow()
+        near(n.x, 500f); near(n.y, 300f); assertTrue(d.state.lines.all { it.bend == it.route.bend })
+        d.shelf.now = was; d.flow(); near(n.x, 800f); near(n.y, 0f)
     }
 
     @Test fun 막힌_동안_누른_되돌리기는_잃지_않는다() {
@@ -171,7 +172,7 @@ class GraphTest {
         d.shelf.shut = true
         s.tie.grab(d.dot(1)); s.tie.follow(d.at(600f, 40f)); d.g.linked("n3"); d.g.join(); d.rest()
         assertNull(s.tie.pending); assertFalse(d.g.linking); assertEquals(2, s.lines.size)
-        d.g.lifted("n4"); s.lift(s.nodes.getValue("n4"), d.at(800f)); s.dragTo(d.at(800f, 150f)); val (id, x, y) = s.drop(0f, 0f)!!; d.g.dropped(id, x, y); d.rest()
+        d.g.lifted("n4"); s.lift(s.nodes.getValue("n4"), d.at(800f)); s.dragTo(d.at(800f, 150f)); val (id, x, y) = s.drop()!!; d.g.dropped(id, x, y); d.rest()
         near(s.nodes.getValue("n4").y, 0f)
     }
 

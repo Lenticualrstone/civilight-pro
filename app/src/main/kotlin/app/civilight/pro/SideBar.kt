@@ -1,10 +1,5 @@
 package app.civilight.pro
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,35 +10,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
-import app.civilight.pro.core.designsystem.CvSwap
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.PickSlide
 import app.civilight.pro.core.designsystem.SideRow
 import app.civilight.pro.core.designsystem.SideTitle
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.pickSlide
 import app.civilight.pro.core.designsystem.rememberPickSlide
 import app.civilight.pro.core.model.Category
-import app.civilight.pro.core.ui.Arrivals
 import app.civilight.pro.core.ui.GivePlace
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
-import app.civilight.pro.core.ui.arrives
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterSeat
 import app.civilight.pro.core.ui.dropSeat
-import app.civilight.pro.core.ui.rememberArrivals
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -69,22 +58,13 @@ internal fun SideBar(stack: List<NavKey>, nav: StackNavigator, onGone: () -> Uni
     val low = when { top is NotesKey || top is NoteKey || top is NoteMapKey -> NotesKey; top is TrashKey || isSettings(top) -> SettingsKey; else -> null }
     val lowSlide = rememberPickSlide()
     val at = project(stack)
-    // 메인 홈과 프로젝트 사이를 오갈 때만 줄이 차례로 올라온다. 처음 그릴 때는 그대로.
-    val first = remember { at }
-    val moved = remember { booleanArrayOf(false) }
-    if (at != first) moved[0] = true
     Column(Modifier.fillMaxSize()) {
-        CvSwap(at, Modifier.weight(1f).fillMaxWidth(), align = androidx.compose.ui.Alignment.TopStart) { id ->
-            val rise = rememberArrivals(remember { moved[0] })
-            if (id == null) HomeSide(top, nav, rise, onGone) else ProjectSide(id, top, nav, rise, onGone)
-        }
+        // 프로젝트를 바꾸면 줄도 스크롤도 새것이다.
+        key(at) { Box(Modifier.weight(1f).fillMaxWidth()) { if (at == null) HomeSide(top, nav, onGone) else ProjectSide(at, top, nav, onGone) } }
         // 메모와 설정은 메인 홈과 프로젝트를 오가도 그대로 있다.
         Column(Modifier.fillMaxWidth().pickSlide(lowSlide, low)) { LowRows(low, lowSlide) { nav.switchTo(it); onGone() } }
     }
 }
-
-/** 줄이 올라오는 거리. */
-private val UP = 12.dp
 
 /** 이름 줄([head])은 맨 위에 붙어 있고 가운데만 넘긴다. */
 @Composable
@@ -111,23 +91,23 @@ private fun homeRow(top: NavKey): NavKey? = when (top) {
 }
 
 @Composable
-private fun HomeSide(top: NavKey, nav: StackNavigator, rise: Arrivals, onGone: () -> Unit) {
+private fun HomeSide(top: NavKey, nav: StackNavigator, onGone: () -> Unit) {
     val copy = LocalAppCopy.current
     val slide = rememberPickSlide()
     val sel = homeRow(top)
     val door = LocalLinkDoor.current
     fun go(k: NavKey) { nav.switchTo(k); onGone() }
     SideFrame(slide, sel) {
-        SideRow("홈", { go(HomeKey) }, Modifier.arrives(rise, 0, UP), icon = Ic.Home, selected = sel == HomeKey, slide = slide, slideKey = HomeKey)
-        SideRow("검색", { nav.go(SearchKey()); onGone() }, Modifier.arrives(rise, 1, UP), icon = Ic.Search, selected = sel is SearchKey, slide = slide, slideKey = SearchKey())
-        SideRow("모든 ${copy.project}", { go(LibraryKey) }, Modifier.arrives(rise, 2, UP), icon = Ic.Book, selected = sel == LibraryKey, slide = slide, slideKey = LibraryKey)
-        SideRow(copy.hiddenProject, { go(HiddenKey) }, Modifier.arrives(rise, 3, UP), icon = Ic.Lock, selected = sel == HiddenKey, slide = slide, slideKey = HiddenKey)
-        if (door != null) SideRow(door.title, { onGone(); door.start() }, Modifier.arrives(rise, 4, UP), icon = Ic.Globe, count = door.label, slide = slide, slideKey = "web")
+        SideRow("홈", { go(HomeKey) }, icon = Ic.Home, selected = sel == HomeKey, slide = slide, slideKey = HomeKey)
+        SideRow("검색", { nav.go(SearchKey()); onGone() }, icon = Ic.Search, selected = sel is SearchKey, slide = slide, slideKey = SearchKey())
+        SideRow("모든 ${copy.project}", { go(LibraryKey) }, icon = Ic.Book, selected = sel == LibraryKey, slide = slide, slideKey = LibraryKey)
+        SideRow(copy.hiddenProject, { go(HiddenKey) }, icon = Ic.Lock, selected = sel == HiddenKey, slide = slide, slideKey = HiddenKey)
+        if (door != null) SideRow(door.title, { onGone(); door.start() }, icon = Ic.Globe, count = door.label, slide = slide, slideKey = "web")
     }
 }
 
 @Composable
-private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, rise: Arrivals, onGone: () -> Unit) {
+private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, onGone: () -> Unit) {
     val app = LocalAppContainer.current
     val copy = LocalAppCopy.current
     val store = rememberProjectStore(project)
@@ -158,35 +138,27 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, rise:
     fun go(k: NavKey) { nav.switchTo(k); onGone() }
 
     SideFrame(slide, sel, head = { ProjectSwitch(project, meta?.title.orEmpty(), nav, onGone) }) {
-        SideRow("검색", { nav.go(SearchKey(project)); onGone() }, Modifier.arrives(rise, 0, UP), icon = Ic.Search, selected = sel == "search", slide = slide, slideKey = "search")
-        SideRow("홈", { go(OverviewKey(project)) }, Modifier.arrives(rise, 1, UP), icon = Ic.Home, selected = sel == "home", slide = slide, slideKey = "home")
+        SideRow("검색", { nav.go(SearchKey(project)); onGone() }, icon = Ic.Search, selected = sel == "search", slide = slide, slideKey = "search")
+        SideRow("홈", { go(OverviewKey(project)) }, icon = Ic.Home, selected = sel == "home", slide = slide, slideKey = "home")
         SideRow(
-            copy.manuscript, { go(ManuscriptKey(project)) }, Modifier.arrives(rise, 2, UP).dropSeat(GivePlace.Manuscript), icon = Ic.Pen, selected = sel == "chapters", count = live.size.takeIf { it > 0 }?.toString(),
+            copy.manuscript, { go(ManuscriptKey(project)) }, Modifier.dropSeat(GivePlace.Manuscript), icon = Ic.Pen, selected = sel == "chapters", count = live.size.takeIf { it > 0 }?.toString(),
             fold = openCh.takeIf { live.isNotEmpty() }, onFold = { app.settings.update { it.copy(sideChapters = !it.sideChapters) } }, slide = slide, slideKey = "chapters",
         )
-        Fold(openCh, Modifier.arrives(rise, 3, UP)) {
+        if (openCh) {
             live.forEachIndexed { i, c -> SideRow(chapterLabel(i, c.title), { go(ChapterKey(project, c.id)) }, Modifier.dropSeat(chapterSeat(c.id)), indent = true, selected = sel == "c" + c.id, slide = slide, slideKey = "c" + c.id) }
         }
         SideRow(
-            copy.wiki, { go(WikiKey(project)) }, Modifier.arrives(rise, 4, UP).dropSeat(GivePlace.Wiki), icon = Ic.Book, selected = sel == "wiki", count = total.takeIf { it > 0 }?.toString(),
+            copy.wiki, { go(WikiKey(project)) }, Modifier.dropSeat(GivePlace.Wiki), icon = Ic.Book, selected = sel == "wiki", count = total.takeIf { it > 0 }?.toString(),
             fold = openWiki.takeIf { total > 0 }, onFold = { app.settings.update { it.copy(sideWiki = !it.sideWiki) } }, slide = slide, slideKey = "wiki",
         )
-        Fold(openWiki, Modifier.arrives(rise, 5, UP)) {
+        if (openWiki) {
             meta?.categories.orEmpty().filter { (counts[it.id] ?: 0) > 0 }.forEach { k: Category ->
                 SideRow(k.name, { go(WikiKey(project, k.id)) }, indent = true, count = "${counts[k.id]}", selected = sel == "w" + k.id, slide = slide, slideKey = "w" + k.id)
             }
         }
-        SideRow(copy.nodes, { go(NodesKey(project)) }, Modifier.arrives(rise, 5, UP), icon = Ic.Board, selected = sel == "board", slide = slide, slideKey = "board")
+        SideRow(copy.nodes, { go(NodesKey(project)) }, icon = Ic.Board, selected = sel == "board", slide = slide, slideKey = "board")
     }
 }
-
-/** 화살표를 누를 때만 펼치고 접는다. 아래 줄만 밀린다. */
-@Composable
-private fun ColumnScope.Fold(open: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = AnimatedVisibility(
-    open, modifier.fillMaxWidth(),
-    enter = expandVertically(CvMotion.normal<androidx.compose.ui.unit.IntSize>().orSnap(), androidx.compose.ui.Alignment.Top) + fadeIn(CvMotion.appear<Float>().orSnap()),
-    exit = shrinkVertically(CvMotion.normal<androidx.compose.ui.unit.IntSize>().orSnap(), androidx.compose.ui.Alignment.Top) + fadeOut(CvMotion.vanish<Float>().orSnap()),
-) { Column(content = content) }
 
 /** 맨 위 프로젝트 이름: 누르면 다른 프로젝트로. */
 @Composable

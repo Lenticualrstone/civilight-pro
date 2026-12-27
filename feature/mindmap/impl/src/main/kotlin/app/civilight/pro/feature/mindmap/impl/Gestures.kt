@@ -72,7 +72,7 @@ internal suspend fun PointerInputScope.graphTouches(state: GraphState, on: Touch
         if (card != null && card.id == on.writing) { while (awaitPointerEvent().changes.any { it.pressed }) Unit; return@awaitEachGesture }
         val moving = view.stop()
         val track = VelocityTracker().apply { addPosition(down.uptimeMillis, start) }
-        // 놓친 선이 점으로 감겨 가는 잠깐은 잇는 중으로 치지 않는다.
+        // 점에서 끌어낸 선은 잇는 중으로 치지 않는다.
         val linking = state.tie.pull?.quick == false
         val dot = if (linking || !on.canEdit) null else state.tie.dotAt(start)
         if (card != null && !linking && dot == null) card.pressed = true
@@ -113,7 +113,7 @@ internal suspend fun PointerInputScope.graphTouches(state: GraphState, on: Touch
                 } else when (hand) {
                     Hand.Zoom -> { hand = Hand.Pan; raw = view.now; grip = at; track.resetTracking() }
                     Hand.Pan -> { track.addPosition(now.uptimeMillis, at); raw = raw.copy(x = raw.x + at.x - grip.x, y = raw.y + at.y - grip.y); grip = at; view.pan(raw) }
-                    Hand.Card -> { track.addPosition(now.uptimeMillis, at); if (state.dragTo(at)) on.tick() }
+                    Hand.Card -> if (state.dragTo(at)) on.tick()
                     Hand.Link -> if (state.tie.follow(at)) on.tick()
                     Hand.Held -> Unit
                     Hand.Still -> {
@@ -136,9 +136,8 @@ internal suspend fun PointerInputScope.graphTouches(state: GraphState, on: Touch
             }
             if (cut) { if (hand == Hand.Card) { state.cancelDrag(); on.cancelled(); done = true }; return@awaitEachGesture }
             done = true
-            val v = track.calculateVelocity(Velocity(8000f * density, 8000f * density))
             when (hand) {
-                Hand.Card -> state.drop(v.x / (view.zoom * density), v.y / (view.zoom * density))?.let { (id, x, y) -> on.tick(); on.dropped(id, x, y) }
+                Hand.Card -> state.drop()?.let { (id, x, y) -> on.tick(); on.dropped(id, x, y) }
                 Hand.Link -> {
                     val p = state.tie.pull; val to = p?.to
                     when {
@@ -146,7 +145,7 @@ internal suspend fun PointerInputScope.graphTouches(state: GraphState, on: Touch
                         else -> { if (p?.again == true) on.missed(); state.tie.rewind() }
                     }
                 }
-                Hand.Pan -> view.settle(v.x, v.y)
+                Hand.Pan -> track.calculateVelocity(Velocity(8000f * density, 8000f * density)).let { view.settle(it.x, it.y) }
                 Hand.Zoom -> view.settle()
                 Hand.Held -> Unit
                 Hand.Still -> {

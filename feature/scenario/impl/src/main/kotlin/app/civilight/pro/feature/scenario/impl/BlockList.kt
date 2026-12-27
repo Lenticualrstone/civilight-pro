@@ -1,10 +1,5 @@
 package app.civilight.pro.feature.scenario.impl
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -41,23 +36,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMenu
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.MenuPlace
 import app.civilight.pro.core.designsystem.Reorder
 import app.civilight.pro.core.designsystem.floating
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
-import app.civilight.pro.core.effects.light.ScrollTrail
-import app.civilight.pro.core.effects.light.trailed
 import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.model.Chapter
@@ -81,10 +70,6 @@ internal class ChapterUi {
     var side by mutableStateOf(false)
     /** 다른 장으로 보낼 블록(장 고르기 시트). */
     var sending by mutableStateOf<String?>(null)
-    val flights = Flights()
-    val folds = Folds()
-    /** 사이드바의 장으로 끌기. 접은 화면에서는 null. */
-    var carry by mutableStateOf<Carry?>(null)
     var rename by mutableStateOf<Chapter?>(null)
     /** 화자 목록: null = 닫힘, 빈 글 = 쓰는 화자, 그 밖 = 그 블록의 화자. */
     var speakers by mutableStateOf<String?>(null)
@@ -95,7 +80,9 @@ internal class ChapterUi {
         private set
     var dropped: String? = null
     /** 입력란을 덮는 시트가 떠 있는가. */
-    val sheet: Boolean get() = speakers != null || linking || side || ordering || sending != null
+    val sheet: Boolean get() = speakers != null || linking || side || ordering || sending != null || rename != null
+    /** 쓰던 중에 연 시트: 키보드를 띄운 채 초점만 시트의 검색란으로 옮긴다. */
+    var find by mutableStateOf(false)
     /** 메뉴를 열기 직전에 키보드로 쓰고 있었는지. */
     var typing = false
 
@@ -116,15 +103,10 @@ internal class ChapterUi {
 @Composable
 internal fun BlockListPane(
     modifier: Modifier, lines: List<Line>, order: List<String>?, list: LazyListState, follow: Follow, reorder: Reorder, writer: Writer, ui: ChapterUi, cast: Cast, links: Links,
-    voices: List<String>, chapter: Chapter, index: Int, header: Boolean, trail: ScrollTrail, edit: Boolean, carry: Carry?, elsewhere: Boolean, onBegin: (Block) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit,
+    voices: List<String>, chapter: Chapter, index: Int, header: Boolean, edit: Boolean, carry: Carry?, elsewhere: Boolean, onBegin: (Block) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit,
 ) {
-    val calm = Cv.reducedMotion
-    val scope = rememberCoroutineScope()
     val pen = writer.pen
-    val folds = ui.folds
-    remember(lines, calm) { folds.turn(lines, calm) }
-    folds.Run()
-    val shown = remember(lines, order) { order?.let { arranged(lines, it) } } ?: folds.shown(lines)
+    val shown = remember(lines, order) { order?.let { arranged(lines, it) } } ?: lines
     val base = if (header) 1 else 0
     val now = lines
     val acts = remember(edit) {
@@ -134,29 +116,31 @@ internal fun BlockListPane(
         }
     }
 
-    val mute = remember { BlockActs(false, {}, {}, {}, {}) { _, _ -> } }
-
-    // 보낸 블록: 맨 아래를 보고 있었으면 따라 내려가고, 끼워 넣었으면 보이는 데까지만. 위를 읽는 중이면 그대로 둔다.
+    // 맨 아래를 보다가 보낸 블록은 놓이는 그 장면에 함께 보인다.
+    DisposableEffect(now) {
+        val sent = writer.sent
+        if (sent != null && writer.trailing && now.lastOrNull()?.block?.id == sent.id) list.requestScrollToItem(now.size + base)
+        onDispose {}
+    }
+    // 끼워 넣은 블록은 보이는 데까지만. 위를 읽는 중에 끝에 보냈으면 그대로 둔다.
     LaunchedEffect(now) {
         val sent = writer.sent ?: return@LaunchedEffect
-        val id = sent.id
-        val i = now.indexOfFirst { it.block.id == id }
+        val i = now.indexOfFirst { it.block.id == sent.id }
         if (i < 0) return@LaunchedEffect
         writer.sent = null
-        // 따라가는 도중에 손으로 멈추거나 또 보내도 서로 끊지 않게 따로 돌린다.
-        if (sent.light) scope.launch { if (!calm) delay(CvMotion.IN + 90L); writer.light(id) }
-        scope.launch { if (i == now.lastIndex) { if (writer.trailing) follow.toEnd(calm) } else follow.reveal(i + base, id, if (calm) null else CvMotion.slow()) }
+        if (i < now.lastIndex) follow.reveal(i + base, sent.id)
+        if (sent.light) writer.light(sent.id)
     }
     // 옮길 자리와 편집할 블록은 늘 보이게.
-    LaunchedEffect(ui.moving) { ui.moving?.let { m -> now.getOrNull(m.to)?.let { follow.reveal(m.to + base, it.block.id, if (calm) null else CvMotion.normal()) } } }
+    LaunchedEffect(ui.moving) { ui.moving?.let { m -> now.getOrNull(m.to)?.let { follow.reveal(m.to + base, it.block.id) } } }
     val held = pen.editing?.id ?: pen.after
-    LaunchedEffect(held) { now.indexOfFirst { it.block.id == held }.let { if (it >= 0) follow.reveal(it + base, held!!, if (calm) null else CvMotion.normal()) } }
+    LaunchedEffect(held) { now.indexOfFirst { it.block.id == held }.let { if (it >= 0) follow.reveal(it + base, held!!) } }
     // 접고 펴면 줄바꿈이 달라진다 → 새 폭으로 놓인 뒤 붙잡은 블록을 다시 보이게.
     val turn = Cv.frame to LocalDensity.current.fontScale
     follow.turning(turn)
     LaunchedEffect(turn) {
         repeat(3) { withFrameNanos { } }
-        follow.hold?.let { id -> now.indexOfFirst { it.block.id == id }.let { if (it >= 0) follow.reveal(it + base, id, null) } }
+        follow.hold?.let { id -> now.indexOfFirst { it.block.id == id }.let { if (it >= 0) follow.reveal(it + base, id) } }
         delay(600)
         follow.settled()
     }
@@ -164,7 +148,7 @@ internal fun BlockListPane(
 
     Box(modifier.follow(follow)) {
         LazyColumn(
-            Modifier.fillMaxSize().trailed(trail), list, contentPadding = PaddingValues(top = 12.dp),
+            Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 12.dp),
             // 접은 화면에서는 손과 입력 막대에 가까운 아래부터, 넓은 화면에서는 종이처럼 위부터.
             verticalArrangement = if (Cv.frame.compact) Arrangement.Bottom else Arrangement.Top,
         ) {
@@ -177,26 +161,24 @@ internal fun BlockListPane(
                 // 옮길 자리의 틈: 위로 가면 그 자리 블록의 위, 아래로 가면 그 아래.
                 val slot = if (moving == null || moving.to == at) -1 else if (moving.to < at) moving.to else moving.to + 1
                 val adding = pen.after == id && moving == null
-                val leaving = folds.leaving(id)
                 val below = (shown.getOrNull(i + 1)?.gap ?: GapBlock).dp / 2 - 2.dp
                 BlockItem(
-                    l, cast.of(l.block.speaker), links, trail, reorder, if (leaving) mute else acts,
-                    selected = ui.menu == id || ui.voice == id || moving?.id == id || pen.editing?.id == id || ui.flashed == id,
-                    light = writer.lights[id] ?: 0, rise = writer.fresh == id, onRisen = { writer.fresh = null }, flights = ui.flights, fold = folds.of(id), still = folds.any, carry = carry, marked = adding || slot == i || slot == i + 1,
+                    l, cast.of(l.block.speaker), links, reorder, acts,
+                    selected = ui.menu == id || ui.voice == id || moving?.id == id || pen.editing?.id == id, flash = ui.flashed == id,
+                    light = writer.lights[id] ?: 0, carry = carry, marked = adding || slot == i || slot == i + 1,
                     extra = {
                         Slot(adding, "여기에 추가", false, below) { pen.insertAfter(null) }
                         Slot(slot == i + 1, "여기로", false, below)
                         if (i == 0) Slot(slot == 0, "여기로", true, 6.dp)
-                        if (edit && !leaving) Menus(l.block, ui, writer, voices, cast, elsewhere, onBegin, onAfter, onDelete)
+                        if (edit) Menus(l.block, ui, writer, voices, cast, elsewhere, onBegin, onAfter, onDelete)
                     },
                 )
             }
             item("~끝") { Spacer(Modifier.height(14.dp)) }
         }
         if (shown.isEmpty()) EmptyChapter(chapterName(chapter.title).ifEmpty { chapterLabel(index, "") }, edit, header)
-        Flying(ui.flights, shown, cast, links)
         if (carry != null) Carried(carry, cast, links)
-        ToEnd(list, Modifier.align(Alignment.BottomEnd)) { pen.insertAfter(null); follow.toEnd(calm) }
+        ToEnd(list, Modifier.align(Alignment.BottomEnd)) { pen.insertAfter(null); follow.toEnd() }
     }
 }
 
@@ -206,7 +188,6 @@ private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List
     var used by remember { mutableStateOf(false) }
     if (ui.menu == b.id || ui.voice == b.id) used = true
     if (!used) return
-    val calm = Cv.reducedMotion
     CvMenu(ui.menu == b.id, { if (ui.menu == b.id) ui.menu = null }, buildList {
         add(MenuItem("편집", Ic.Pen) { onBegin(b) })
         // 이어진 대사에는 얼굴이 없어, 화자를 바꾸는 길을 메뉴에도 둔다.
@@ -218,14 +199,9 @@ private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List
         if (elsewhere) add(MenuItem("다른 장으로 옮기기", Ic.Right) { ui.sending = b.id })
         add(MenuItem("삭제", Ic.Trash, danger = true) { onDelete(b) })
     }, MenuPlace.Block, "블록 메뉴")
-    // 얼굴에서 펼쳐지므로 글이 아니라 얼굴에 맞춘다.
+    // 글이 아니라 얼굴에 맞춘다.
     Box(Modifier.matchParentSize()) {
-        Box(Modifier.width(36.dp).fillMaxHeight()) { VoiceMenu(ui.voice == b.id, { if (ui.voice == b.id) ui.voice = null }, voices, b.speaker, cast, { v, from ->
-            val was = writer.block(b.id)?.speaker
-            writer.voice(b, v)
-            // 고른 얼굴이 메뉴에서 대사로 옮겨 온다.
-            if (!calm && from != null && was != v && writer.block(b.id)?.speaker == v) ui.flights.face = Flights.Face(b.id, v, from)
-        }) { ui.speakers = b.id } }
+        Box(Modifier.width(36.dp).fillMaxHeight()) { VoiceMenu(ui.voice == b.id, { if (ui.voice == b.id) ui.voice = null }, voices, b.speaker, cast, { writer.voice(b, it) }) { ui.speakers = b.id } }
     }
 }
 
@@ -260,11 +236,10 @@ private fun ToEnd(list: LazyListState, modifier: Modifier, go: suspend () -> Uni
         }
     }
     val scope = rememberCoroutineScope()
+    if (!far) return
     // 알림(높이 56)이 뜨면 그 위로 비킨다.
-    val up by animateDpAsState(if (LocalNotice.current.shown) 64.dp else 0.dp, tween<Dp>(200).orSnap(), label = "알림 위로")
-    AnimatedVisibility(far, modifier.padding(end = Cv.gutter - 8.dp, bottom = 12.dp).offset { IntOffset(0, -up.roundToPx()) }, enter = fadeIn(tween(CvMotion.IN)), exit = fadeOut(tween(CvMotion.OUT))) {
-        Box(Modifier.size(48.dp).floating(CircleShape, Cv.colors.menu).tap(CircleShape, { scope.launch { go() } }).semantics { contentDescription = "맨 아래로" }, contentAlignment = Alignment.Center) {
-            Icon(Ic.Down, null, Modifier.size(22.dp), tint = Cv.colors.on)
-        }
+    val up = if (LocalNotice.current.shown) 64.dp else 0.dp
+    Box(modifier.padding(end = Cv.gutter - 8.dp, bottom = 12.dp + up).size(48.dp).floating(CircleShape, Cv.colors.menu).tap(CircleShape, { scope.launch { go() } }).semantics { contentDescription = "맨 아래로" }, contentAlignment = Alignment.Center) {
+        Icon(Ic.Down, null, Modifier.size(22.dp), tint = Cv.colors.on)
     }
 }

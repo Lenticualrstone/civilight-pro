@@ -1,6 +1,5 @@
 package app.civilight.pro.feature.mindmap.impl
 
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
@@ -9,6 +8,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.civilight.pro.core.data.MapView
+import app.civilight.pro.core.designsystem.CvMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -36,8 +36,10 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
     private var job: Job? = null
     /** 던진 판이 미끄러져 갈 곳. */
     private var slide: View? = null
-    /** 저절로 가고 있거나 간 곳. 그 뒤에 손이 닿았으면 null. */
+    /** 저절로 가고 있는 곳. */
     private var gliding: View? = null
+    /** 가고 있으면 그 끝, 아니면 지금. */
+    private val goal get() = gliding?.takeIf { job?.isActive == true } ?: now
 
     val now get() = View(x, y, zoom)
     fun worldX(px: Float) = (px - x) / (zoom * density)
@@ -61,11 +63,11 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
         w = nw; h = nh
         if (m == null) return
         job?.cancel()
-        if (fitted) fit(false) else put(centerView(m.x, m.y, m.zoom, w, h, density))
+        if (fitted) fit() else put(centerView(m.x, m.y, m.zoom, w, h, density))
     }
 
     fun open(saved: MapView?) {
-        if (saved != null) { put(centerView(saved.x, saved.y, saved.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM), w, h, density)); bring() } else fit(false)
+        if (saved != null) { put(centerView(saved.x, saved.y, saved.zoom.coerceIn(MIN_ZOOM, MAX_ZOOM), w, h, density)); bring() } else fit()
         ready = true
     }
     /** 카드가 하나도 없게 되면 다음에 처음부터 다시 잡는다. */
@@ -73,36 +75,19 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
 
     // ── 키보드에 가리지 않게 ──
     private var lifted: View? = null
-    /** 판의 [bottom](dp)이 [room](px)보다 아래에 있으면 그 위로 밀어 올린다. */
+    /** 판의 [bottom](dp)이 [room](px)보다 아래에 있으면 그 위로 한 번 밀어 올린다. */
     fun lift(bottom: Float, room: Float) {
-        val over = screenY(bottom) - (room - 24f * density)
+        val at = goal
+        val over = at.y + bottom * at.zoom * density - (room - 24f * density)
         if (over <= 0f) return
-        val base = lifted ?: now
-        glide(now.copy(y = y - over)); lifted = base
+        val base = lifted ?: at
+        glide(at.copy(y = at.y - over)); lifted = base
     }
     /** 밀어 올린 뒤로 사람이 옮기지 않았으면 제자리로. */
     fun unlift() { val v = lifted ?: return; glide(v); lifted = null }
 
-    // ── 사이드 보기에 자리를 내준다 ──
-    private class Lean(val from: View, val to: View, val fitted: Boolean)
-    private var leaned: Lean? = null
-    /** 가운데에서 100 넘게 벗어난 카드(가로 [wx])를 옆 칸에 열면 판이 32만큼 가운데로 다가온다. */
-    fun lean(wx: Float) {
-        val off = screenX(wx) - w / 2
-        if (abs(off) <= 100f * density) return
-        val base = lifted ?: now; val was = fitted
-        val to = base.copy(x = base.x - 32f * density * (if (off < 0f) -1f else 1f))
-        glide(to); leaned = Lean(base, to, was)
-    }
-    /** 닫으면 제자리로. 그 사이 사람이 판을 옮겼으면 그대로 둔다. */
-    fun unlean() {
-        val l = leaned ?: return
-        leaned = null
-        if (gliding === l.to) { glide(l.from); fitted = l.fitted }
-    }
-
     /** 기억한 자리에 카드가 하나도 없으면(그 사이 옮기거나 지움) 전체를 본다. */
-    private fun bring() { val s = seen(); val all = boxes(); if (all.isNotEmpty() && all.none { it.overlaps(s, 0f) }) fit(false) }
+    private fun bring() { val s = seen(); val all = boxes(); if (all.isNotEmpty() && all.none { it.overlaps(s, 0f) }) fit() }
 
     /** 움직이던 것을 멈춘다. 던진 판이 아직 눈에 띄게 미끄러지고 있었으면 true — 그 손은 누름이 아니라 멈춤이다. 맞추기처럼 저절로 가던 중이면 누름을 막지 않는다. */
     fun stop(): Boolean {
@@ -111,10 +96,10 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
         return to != null && abs(to.x - x) + abs(to.y - y) > 16f * density
     }
 
-    fun fit(smooth: Boolean = true) {
+    fun fit() {
         val b = boundsOf(boxes())
         val to = if (b == null) centerView(0f, 0f, 1f, w, h, density) else fitView(b, w, h, density)
-        if (smooth) glide(to) else { stop(); put(to) }
+        stop(); lifted = null; put(to)
         fitted = true
     }
 
@@ -122,12 +107,13 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
     fun center(wx: Float, wy: Float, least: Float = 0.8f, at: Float = 0.5f) {
         val z = maxOf(zoom, least)
         val v = centerView(wx, wy, z, w, h, density)
-        glide(v.copy(y = v.y + (at - 0.5f) * h))
+        val to = v.copy(y = v.y + (at - 0.5f) * h)
+        stop(); fitted = false; lifted = null; put(to)
     }
 
     /** [b]가 왼쪽 아래의 막대(폭 [wide], 높이 [room], px)에 덮이면 그만큼만 올린다. 키보드 때문에 밀어 올려 둔 판은 제자리로 돌아간 모습으로 셈한다. */
     fun uncover(b: CardBox, wide: Float, room: Float) {
-        val v = lifted ?: now; val k = v.zoom * density
+        val v = lifted ?: goal; val k = v.zoom * density
         val over = v.y + b.bottom * k - (h - room)
         if (over > 0f && v.x + b.left * k < wide) glide(v.copy(y = v.y - over))
     }
@@ -135,23 +121,22 @@ internal class ViewState(private val density: Float, private val scope: Coroutin
     /** 빈 곳이나 카드를 두 번 누름: 누른 자리([fx], [fy], px)를 붙든 채 1.6배. 다 커졌으면 제 크기로. 붙든 자리는 판의 끝을 넘을 때만 비켜난다. */
     fun magnify(fx: Float, fy: Float) {
         val v = now.zoomTo(if (zoom > 1.9f) 1f else zoom * 1.6f, fx, fy)
-        glide(range(v.zoom)?.clamp(v) ?: v, (fx - x) / zoom, (fy - y) / zoom, 260f)
+        glide(range(v.zoom)?.clamp(v) ?: v, (fx - x) / zoom, (fy - y) / zoom)
     }
 
     /** 두 배율 사이를 고르게 지나며, 판의 한 점([wx], [wy], 배율 1의 px — 따로 없으면 도착할 화면의 한가운데)이 곧게 옮겨 온다. */
-    private fun glide(to: View, wx: Float = (w / 2 - to.x) / to.zoom, wy: Float = (h / 2 - to.y) / to.zoom, stiff: Float = 240f) {
+    private fun glide(to: View, wx: Float = (w / 2 - to.x) / to.zoom, wy: Float = (h / 2 - to.y) / to.zoom) {
         stop(); fitted = false; lifted = null
         gliding = to
         if (reduced || w == 0f) { put(to); return }
         val from = now
         val ax = from.x + wx * from.zoom; val ay = from.y + wy * from.zoom
         val bx = to.x + wx * to.zoom; val by = to.y + wy * to.zoom
-        run(spring(1f, stiff, 0.0005f)) { p ->
+        job = scope.launch { animate(0f, 1f, animationSpec = CvMotion.normal(0.0005f)) { p, _ ->
             val z = exp(ln(from.zoom) + (ln(to.zoom) - ln(from.zoom)) * p)
             put(View(ax + (bx - ax) * p - wx * z, ay + (by - ay) * p - wy * z, z))
-        }
+        } }
     }
-    private fun run(spec: AnimationSpec<Float>, step: (Float) -> Unit) { job = scope.launch { animate(0f, 1f, animationSpec = spec) { p, _ -> step(p) } } }
 
     // ── 손가락 ──
     private fun range(z: Float = zoom): PanRange? = boundsOf(boxes())?.let { panRange(it, z, w, h, density) }

@@ -24,7 +24,7 @@ private fun Graph.place(items: List<Item>, spots: List<Pair<Float, Float>>, all:
     desk.edit { b -> items.foldIndexed(b) { i, acc, it -> acc.put(it, spots[i].first, spots[i].second, ids[i]) } } ?: return
     scope.launch {
         awaitSync()
-        if (all) view.fit(false) else {
+        if (all) view.fit() else {
             if (!linking) pick(ids.singleOrNull())
             val seen = view.seen(-24f)
             val nodes = ids.mapNotNull { state.node(it) }

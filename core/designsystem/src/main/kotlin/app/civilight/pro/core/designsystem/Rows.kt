@@ -1,8 +1,5 @@
 package app.civilight.pro.core.designsystem
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,7 +39,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.absoluteValue
 
 /** 줄 · 고른 면의 둥글기. */
 val RowShape = RoundedCornerShape(16.dp)
@@ -107,7 +104,7 @@ fun SectionIcon(icon: ImageVector, label: String, onClick: () -> Unit, enabled: 
  * 글과 아이콘은 칸의 끝에 맞고, 고르거나 누른 면만 좌우 12 밖으로 나간다.
  * [line] = 이 줄 위의 선([rowLine]). 높이: 한 줄 56(설정 · 사이드바 밖의 짧은 목록 48), 두 줄 64.
  * [clickLabel] = 누르면 하는 일(읽어 주기). 여는 것이 아닐 때만 적는다. [marks] · [descMarks] = 검색에서 맞은 글자의 자리.
- * [titleModifier] = 이름 글에만(화면 사이로 이어지는 이름). [name] = 이름 글을 손수 그릴 때(장 번호의 교대). 글자 모양은 같게.
+ * [titleModifier] = 이름 글에만. [name] = 이름 글을 손수 그릴 때(장 번호). 글자 모양은 같게.
  */
 @Composable
 fun CvRow(
@@ -157,14 +154,11 @@ fun CvRow(
     }
 }
 
-/** 맞은 글자([marks])에 바탕을 깐 글. 새로 맞은 것은 글의 앞에서부터 번지고, 이어 친 글자는 그대로 늘어난다. */
+/** 맞은 글자([marks])에 바탕을 깐 글. */
 @Composable
 private fun MarkedText(text: String, marks: List<IntRange>, style: TextStyle, color: Color, maxLines: Int, modifier: Modifier) {
     if (marks.isEmpty()) { Text(text, modifier, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis); return }
     val ink = Cv.colors.tone(0).container
-    val still = Cv.reducedMotion
-    val grow = remember(text, marks.first().first) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(grow) { grow.animateTo(1f, tween(300, 80)) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
@@ -174,9 +168,7 @@ private fun MarkedText(text: String, marks: List<IntRange>, style: TextStyle, co
             val end = l.getLineEnd(l.lineCount - 1, visibleEnd = true)
             for (m in marks) {
                 if (m.first >= end) break
-                val path = l.getPathForRange(m.first, minOf(m.last + 1, end))
-                val box = path.getBounds()
-                clipRect(box.left, box.top, box.left + box.width * grow.value, box.bottom) { drawPath(path, ink) }
+                drawPath(l.getPathForRange(m.first, minOf(m.last + 1, end)), ink)
             }
         },
     )
@@ -217,10 +209,9 @@ fun initialOf(name: String): String {
 @Composable
 fun Face(name: String, tone: CvTone, modifier: Modifier = Modifier, size: Dp = 36.dp, ring: Boolean = false, shape: Shape = CircleShape, photo: (@Composable () -> Unit)? = null) {
     val c = Cv.colors
-    val r by animateFloatAsState(if (ring) 1f else 0f, CvMotion.quick<Float>().orSnap(), label = "지금 화자")
     Box(
         modifier.size(size).drawBehind {
-            if (r > 0f) drawCircle(c.accent, this.size.minDimension / 2 + 3.dp.toPx(), alpha = r, style = Stroke(2.dp.toPx()))
+            if (ring) drawCircle(c.accent, this.size.minDimension / 2 + 3.dp.toPx(), style = Stroke(2.dp.toPx()))
         }.clip(shape).background(if (name.isBlank()) c.fill else tone.container).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
@@ -242,15 +233,21 @@ fun ProjectMark(name: String, tone: CvTone, modifier: Modifier = Modifier, size:
 fun Modifier.noticeAbove(): Modifier {
     val density = LocalDensity.current
     val safe = WindowInsets.safeDrawing.union(WindowInsets.ime)
-    var room by remember { mutableStateOf(0.dp) }
-    NoticeRoom(room)
+    val room = remember { mutableStateOf(0.dp) }
+    RoomOf(room)
     return onGloballyPositioned { at ->
         val all = at.findRootCoordinates().size.height
         val up = all - at.positionInRoot().y - safe.getBottom(density)
         // 화면의 반보다 높이 올라가면 아래쪽에 놓인 것이 아니다.
-        room = if (up > 0f && up < all / 2f) with(density) { up.toDp() } else 0.dp
+        val now = if (up > 0f && up < all / 2f) with(density) { up.toDp() } else 0.dp
+        // 키보드가 오르내리는 동안 반올림으로 흔들리는 값은 적지 않는다.
+        if ((now - room.value).value.absoluteValue >= 1f) room.value = now
     }
 }
+
+/** 값이 바뀌어도 이 자리만 다시 짠다 — [noticeAbove]를 붙인 화면 전체가 다시 짜이지 않게. */
+@Composable
+private fun RoomOf(room: State<Dp>) = NoticeRoom(room.value)
 
 /**
  * 빈 화면: 무엇이 없는지 한 줄, 무엇을 할 수 있는지 한 줄, 그 일을 하는 버튼.

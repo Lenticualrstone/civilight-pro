@@ -1,6 +1,5 @@
 package app.civilight.pro.core.ui
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,11 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.contrast
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.ColorValues
 
@@ -55,13 +51,12 @@ fun ColorSwatchChip(argb: Long, size: Dp, corner: Dp = 8.dp, modifier: Modifier 
 @Composable
 internal fun Dot(color: Color, selected: Boolean, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, edge: Color? = null, content: @Composable () -> Unit = {}) {
     val ring = Cv.colors.accent
-    val r by animateFloatAsState(if (selected) 1f else 0f, CvMotion.quick<Float>().orSnap(), label = "고른 색")
     Box(
         modifier.size(48.dp).tap(CircleShape, onClick, role = Role.RadioButton).semantics { contentDescription = name; this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(36.dp).drawBehind { if (r > 0f) drawCircle(ring, size.minDimension / 2 + 3.dp.toPx() * r, alpha = r, style = Stroke(2.dp.toPx())) }
+            Modifier.size(36.dp).drawBehind { if (selected) drawCircle(ring, size.minDimension / 2 + 3.dp.toPx(), style = Stroke(2.dp.toPx())) }
                 .background(color, CircleShape).then(if (edge != null) Modifier.border(1.dp, edge, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) { content() }

@@ -1,7 +1,5 @@
 package app.civilight.pro.feature.settings.impl
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,10 +33,8 @@ import app.civilight.pro.core.brand.AppIcon
 import app.civilight.pro.core.brand.AppIconImage
 import app.civilight.pro.core.brand.AppIcons
 import app.civilight.pro.core.designsystem.Cv
-import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.LocalConfirm
 import app.civilight.pro.core.designsystem.LocalNotice
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalFlusher
@@ -83,15 +79,14 @@ private const val COLUMNS = 3
 @Composable
 private fun IconCell(icon: AppIcon, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Cv.colors
-    val ring by animateFloatAsState(if (on) 1f else 0f, tween<Float>(CvMotion.IN).orSnap(), label = "고른 아이콘")
     Column(
         modifier.tap(RoundedCornerShape(16.dp), onClick, role = Role.RadioButton).semantics { selected = on }.padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AppIconImage(icon.id, Modifier.size(64.dp).drawBehind {
             // 테두리는 그림 바깥 1, 고른 고리는 바깥 3–5.
-            if (ring < 1f) drawCircle(c.edge, size.minDimension / 2f + 0.5.dp.toPx(), alpha = 1f - ring, style = Stroke(1.dp.toPx()))
-            if (ring > 0f) drawCircle(c.accent, size.minDimension / 2f + 4.dp.toPx(), alpha = ring, style = Stroke(2.dp.toPx()))
+            if (on) drawCircle(c.accent, size.minDimension / 2f + 4.dp.toPx(), style = Stroke(2.dp.toPx()))
+            else drawCircle(c.edge, size.minDimension / 2f + 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
         })
         Text(
             remember(icon) { whole(icon.label) },

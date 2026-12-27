@@ -1,8 +1,7 @@
 package app.civilight.pro
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -52,8 +50,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,16 +62,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvBack
 import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.PanelShape
-import app.civilight.pro.core.designsystem.orSnap
 import app.civilight.pro.core.designsystem.rubber
 import app.civilight.pro.core.effects.light.PaperLight
 import app.civilight.pro.core.effects.light.PaperLightLayer
 import app.civilight.pro.core.ui.LocalPaperBottom
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -84,11 +79,7 @@ import kotlinx.coroutines.launch
 private val SIDE = 240.dp
 private val DRAWER = 320.dp
 private val EDGE = 8.dp
-internal val PAPER = 20.dp
-
-/** 종이가 놓인 자리(뿌리의 px). 시작 장면의 바탕이 이 자리로 줄어든다. */
-@Stable
-internal class PaperSeat { var at by mutableStateOf<Rect?>(null) }
+private val PAPER = 20.dp
 
 /** 접은 화면의 서랍. 손가락을 그대로 따라가고, 움직이는 도중에도 되돌릴 수 있다. */
 @Stable
@@ -117,8 +108,11 @@ internal class SideDrawer(private val scope: CoroutineScope, opened: Boolean) {
         if (shut) return snapClosed()
         opened = open
         scope.launch {
-            if (reduced) at.snapTo(if (open) 1f else 0f)
-            else at.animateTo(if (open) 1f else 0f, CvMotion.slow(0.001f), initialVelocity = velocity)
+            val to = if (open) 1f else 0f
+            if (reduced) at.snapTo(to)
+            else if (velocity == 0f) at.animateTo(to, tween(if (open) 160 else 120))
+            // 던졌으면 손의 속도를 이어받되, 끝을 넘지 않을 만큼만.
+            else { val most = abs(to - at.value) * 24f; at.animateTo(to, CvMotion.slow(0.001f), initialVelocity = velocity.coerceIn(-most, most)) }
         }
     }
 }
@@ -145,7 +139,6 @@ internal fun Frame(
     light: PaperLight,
     drag: Boolean,
     floatRoom: Dp,
-    seat: PaperSeat,
     side: @Composable () -> Unit,
     float: @Composable BoxScope.() -> Unit,
     paper: @Composable () -> Unit,
@@ -156,9 +149,6 @@ internal fun Frame(
     val focus = LocalFocusManager.current
     val span = with(density) { (minOf(DRAWER, Cv.frame.width - 56.dp) + EDGE).toPx() }
     drawer.spare = with(density) { 20.dp.toPx() } / span
-    // 접고 펼 때: 0 = 종이 한 장, 1 = 사이드바 옆의 종이. 속은 끝 폭으로 한 번만 재고, 그리는 자리만 옮긴다.
-    val fold = animateFloatAsState(if (wide) 1f else 0f, spring<Float>(1f, 180f, 0.001f).orSnap(), label = "접고 펴기")
-    val apart by remember { derivedStateOf { fold.value > 0f } }
     val out by remember(drawer) { derivedStateOf { drawer.at.value > 0f } }
     drawer.shut = wide
     // 넓은 화면으로 펴면 서랍은 사이드바가 된다.
@@ -176,24 +166,24 @@ internal fun Frame(
     val lead = left + EDGE + SIDE + EDGE
     val head = top.coerceAtLeast(EDGE)
     val foot = bottom.coerceAtLeast(EDGE)
-    val paperRect: DrawScope.() -> Rect = { val p = fold.value; Rect(lead.toPx() * p, head.toPx() * p, size.width - (right + EDGE).toPx() * p, size.height - foot.toPx() * p) }
+    val paperRect: DrawScope.() -> Rect = { Rect(lead.toPx(), head.toPx(), size.width - (right + EDGE).toPx(), size.height - foot.toPx()) }
 
     Box(
         Modifier.fillMaxSize().drawBehind {
-            if (fold.value <= 0f) return@drawBehind drawRect(c.bg)
+            if (!wide) return@drawBehind drawRect(c.bg)
             val r = paperRect()
             drawRect(c.fill)
-            drawRoundRect(c.bg, r.topLeft, r.size, CornerRadius(PAPER.toPx() * fold.value))
+            drawRoundRect(c.bg, r.topLeft, r.size, CornerRadius(PAPER.toPx()))
         }.drawWithContent {
             drawContent()
-            if (fold.value <= 0f) return@drawWithContent
+            if (!wide) return@drawWithContent
             val r = paperRect().deflate(0.5.dp.toPx())
-            drawRoundRect(c.line, r.topLeft, r.size, CornerRadius(PAPER.toPx() * fold.value), Stroke(1.dp.toPx()), alpha = fold.value.coerceIn(0f, 1f))
+            drawRoundRect(c.line, r.topLeft, r.size, CornerRadius(PAPER.toPx()), Stroke(1.dp.toPx()))
         },
     ) {
         // ── 사이드바(넓은 화면) ──
-        if (wide || apart) Box(
-            Modifier.graphicsLayer { translationX = (fold.value - 1f) * (left + EDGE + SIDE).toPx() }.padding(start = left + EDGE, top = top.coerceAtLeast(EDGE), bottom = bottom.coerceAtLeast(EDGE)).width(SIDE).fillMaxHeight().padding(EDGE)
+        if (wide) Box(
+            Modifier.padding(start = left + EDGE, top = head, bottom = foot).width(SIDE).fillMaxHeight().padding(EDGE)
                 .semantics { isTraversalGroup = true; paneTitle = "사이드바" },
         ) { side() }
 
@@ -209,10 +199,8 @@ internal fun Frame(
                     else Modifier,
                 )
                 .graphicsLayer {
-                    val p = fold.value
-                    translationX = (p - if (wide) 1f else 0f) * lead.toPx()
-                    clip = p > 0f
-                    if (clip) shape = RoundedCornerShape(PAPER * p.coerceAtMost(1f))
+                    clip = wide
+                    if (wide) shape = RoundedCornerShape(PAPER)
                 }
                 .draggable(
                     rememberDraggableState { drawer.drag(it / span) }, Orientation.Horizontal,
@@ -222,13 +210,13 @@ internal fun Frame(
                 .semantics { isTraversalGroup = true }
                 .then(if (hidden) Modifier.clearAndSetSemantics { }.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup() else Modifier),
         ) {
-            PaperLightLayer(light, if (wide) PAPER else 0.dp, Modifier.matchParentSize().onGloballyPositioned { seat.at = Rect(it.positionInRoot(), it.size.toSize()) })
+            PaperLightLayer(light, if (wide) PAPER else 0.dp, Modifier.matchParentSize())
             val nav = if (wide) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             CompositionLocalProvider(LocalPaperBottom provides nav + floatRoom) {
                 Box(
                     if (wide) Modifier.fillMaxSize()
                     else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal)),
                 ) { paper() }
             }
             float()
