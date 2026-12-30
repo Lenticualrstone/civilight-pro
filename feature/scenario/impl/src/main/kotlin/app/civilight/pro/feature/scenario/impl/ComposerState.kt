@@ -104,9 +104,14 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         after = null
     }
 
+    /** 막 거두어 온 글. 손대지 않은 동안의 Ctrl + Z는 입력란에 넘기지 않는다 — 입력란은 이 글을 넣은 줄 몰라 더 옛 글로 덮는다. */
+    private var retaken: String? = null
+    val untouched: Boolean get() = editing == null && input.text.isNotEmpty() && input.text == retaken
+
     /** 보냈던 것을 도로 입력란에. */
     fun retake(b: Block, below: String?) {
         input = TextFieldValue(b.text, TextRange(b.text.length))
+        retaken = b.text
         mode = b.type
         if (b.type == BlockType.Dialogue) speak(b.speaker)
         after = below

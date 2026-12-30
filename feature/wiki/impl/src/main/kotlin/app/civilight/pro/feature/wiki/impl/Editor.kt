@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.format.WikiText.Mark
+import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.ui.imeTargetBottom
 import kotlinx.coroutines.delay
 
@@ -56,6 +57,8 @@ internal class Want(val field: String, val at: Int?)
 @Stable
 internal class EditorState {
     var active by mutableStateOf<String?>(null)
+    /** 방금 줄 머리의 기호로 바꾼 블록: 바꾸기 전(적은 기호까지)과 커서. 글을 치거나 다른 칸으로 가면 잊는다. */
+    internal var typed: Pair<PageBlock, Int>? = null
     var want by mutableStateOf<Want?>(null)
     /** 마지막으로 커서를 놓은 때. */
     internal var landed = 0L

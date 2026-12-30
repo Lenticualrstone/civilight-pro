@@ -70,6 +70,7 @@ import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterName
 import app.civilight.pro.core.ui.chapterSeat
 import app.civilight.pro.core.ui.comma
+import app.civilight.pro.core.ui.isHeld
 import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.rememberNewChapter
 import app.civilight.pro.core.ui.rememberNewPage
@@ -250,7 +251,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     val next = live.getOrNull(live.indexOfFirst { it.id == cid } + 1)?.takeIf { it.id != cid && live.any { l -> l.id == cid } }
 
     // 입력란 밖에 초점이 있을 때의 Ctrl + Z. 입력란의 것은 막대가 먼저 받는다.
-    Column(Modifier.fillMaxSize().onKeyEvent { e -> e.isUndo && e.type == KeyEventType.KeyDown && ui.moving == null && writer.canUndo.also { if (it) writer.undo() } }) {
+    Column(Modifier.fillMaxSize().onKeyEvent { e -> e.isUndo && e.type == KeyEventType.KeyDown && !e.isHeld() && ui.moving == null && writer.canUndo.also { if (it) writer.undo() } }) {
         Box {
             val copy = LocalAppCopy.current
             val roomy = !Cv.frame.compact && LocalDensity.current.fontScale < 1.3f

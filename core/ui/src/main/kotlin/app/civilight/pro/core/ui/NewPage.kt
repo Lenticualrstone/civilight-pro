@@ -116,6 +116,7 @@ internal class NewPageDraft(private val given: String, kind: String) {
 @Composable
 fun rememberNewChapter(store: ProjectStore, onMade: (String) -> Unit, onGone: (String) -> Unit): () -> Unit {
     val notice = LocalNotice.current
+    val session = LocalAppContainer.current.session
     val web by rememberUpdatedState(webEditing())
     val made by rememberUpdatedState(onMade)
     val gone by rememberUpdatedState(onGone)
@@ -131,7 +132,9 @@ fun rememberNewChapter(store: ProjectStore, onMade: (String) -> Unit, onGone: (S
             made(c.id)
             notice.show("새 장 추가됨", "되돌리기") {
                 val blank = store.blocks(c.id).value.isEmpty()
-                if (store.deleteChapter(c.id) == null) notice.show("되돌리지 못함 · 읽기 전용이거나 웹에서 편집 중")
+                // 아직 보내지 않은 글은 휴지통에 담기지 않는다. 장을 남겨 그 글을 지킨다.
+                if (!session.draft(c.id)?.text.isNullOrBlank()) notice.show("되돌리지 않음 · 새 장에 쓰던 글이 있음")
+                else if (store.deleteChapter(c.id) == null) notice.show("되돌리지 못함 · 읽기 전용이거나 웹에서 편집 중")
                 else { gone(c.id); if (!blank) notice.show("새 장 되돌림 · 쓴 글은 휴지통에") }
             }
         }

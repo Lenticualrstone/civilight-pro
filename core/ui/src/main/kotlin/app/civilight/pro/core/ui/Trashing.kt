@@ -46,29 +46,34 @@ class Trasher internal constructor(
 
     /**
      * 원고 블록. 잇따라 지우면 알림 하나에 모이고, 되돌리기는 마지막 것부터 하나씩.
-     * [onGone] = 휴지통에 담긴 뒤. 받은 것을 부르면 알림을 거치지 않고 되돌린다. 돌려준 것은 알림에서 되돌릴 때 불린다.
+     * [onGone] = 휴지통에 담긴 뒤. 받은 것을 부르면 알림을 거치지 않고 되돌린다. 돌려준 것은 어느 길로든 되돌리기 시작할 때 true, 끝났을 때(못 했어도) false로 불린다.
      */
-    fun block(store: ProjectStore, chapterId: String, b: Block, onGone: (restore: () -> Unit) -> (() -> Unit) = { {} }) =
+    fun block(store: ProjectStore, chapterId: String, b: Block, onGone: (restore: () -> Unit) -> ((Boolean) -> Unit) = { {} }) =
         ask("${b.type.word} ${store.quoted(b.text)}", done = { id ->
-            val back = onGone { takeOut(id) }
+            var back: (Boolean) -> Unit = {}
+            back = onGone { takeOut(id) { back(it) } }
             pile.add(id, b.type.word, notice.current, back)
             tellPile()
         }) { store.deleteBlock(chapterId, b.id) }
 
     /** 알림의 것 가운데 하나를 다른 길(위 막대의 되돌리기)로 되돌린다. 남은 것이 있으면 알림의 수만 준다. */
-    private fun takeOut(id: String) {
+    private fun takeOut(id: String, back: (Boolean) -> Unit) {
         val mine = pile.told != null && notice.current === pile.told
         if (pile.drop(id) && mine) { if (pile.text == null) notice.clear() else tellPile() }
-        scope.launch { line.withLock { putBack(id) } }
+        bring(id, back)
     }
 
     private fun tellPile() {
         notice.show(pile.text ?: return, "되돌리기") {
-            val id = pile.pop()
-            if (id != null) { id.back(); scope.launch { line.withLock { putBack(id.id) } } }
+            pile.pop()?.let { bring(it.id, it.back) }
             tellPile()
         }
         pile.told = notice.current
+    }
+
+    private fun bring(id: String, back: (Boolean) -> Unit) {
+        back(true)
+        scope.launch { try { line.withLock { putBack(id) } } finally { back(false) } }
     }
 
     private suspend fun putBack(id: String) { if (runCatching { app.projects.restore(id) }.getOrNull() == null) notice.show("되돌리지 못함 · 휴지통에 그대로 있음") }
@@ -175,12 +180,12 @@ class Trasher internal constructor(
 
 /** 잇따라 지운 블록들. 제 알림([told])이 떠 있는 동안에만 모인다 — 사라졌거나 다른 알림이 덮었으면 새로 센다(앞의 것은 휴지통에 남아 있다). */
 internal class Pile {
-    class One(val id: String, val word: String, val back: () -> Unit)
+    class One(val id: String, val word: String, val back: (Boolean) -> Unit)
     private val ids = ArrayDeque<One>()
     var told: Any? = null
 
     /** [now] = 지금 떠 있는 알림. */
-    fun add(id: String, word: String, now: Any?, back: () -> Unit = {}) {
+    fun add(id: String, word: String, now: Any?, back: (Boolean) -> Unit = {}) {
         if (told == null || now !== told) ids.clear()
         ids.addLast(One(id, word, back))
     }

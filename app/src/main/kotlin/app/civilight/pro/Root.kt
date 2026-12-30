@@ -41,6 +41,7 @@ import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.OverlayHost
 import app.civilight.pro.core.designsystem.isDark
+import app.civilight.pro.core.designsystem.rememberBackPress
 import app.civilight.pro.core.effects.light.LightPalette
 import app.civilight.pro.core.effects.light.LocalLightPalette
 import app.civilight.pro.core.effects.light.LocalPaperLight
@@ -64,6 +65,7 @@ import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.Shell
+import app.civilight.pro.core.ui.isHeld
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.HiddenKey
@@ -174,7 +176,7 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                 .onPreviewKeyEvent { e ->
                     session.touch()
                     // 자판을 이은 기기: Ctrl/⌘ + K 검색 · N 새 페이지 · [ 뒤로. 목록은 기기의 단축키 도우미에도 낸다([MainActivity]).
-                    if (e.type != KeyEventType.KeyDown || !(e.isCtrlPressed || e.isMetaPressed)) false
+                    if (e.type != KeyEventType.KeyDown || e.isHeld() || !(e.isCtrlPressed || e.isMetaPressed)) false
                     else when (e.key) {
                         Key.K -> { if (nav.current !is SearchKey) nav.go(SearchKey(project(stack))); true }
                         // 메뉴나 시트가 떠 있으면 그것이 먼저다.
@@ -214,11 +216,12 @@ private class HotKeys { var newPage: (() -> Unit)? = null; var back: (() -> Unit
 @Composable
 private fun Hot(container: AppContainer, stack: List<NavKey>, nav: StackNavigator, hot: HotKeys, ready: Boolean) {
     val overlay = LocalOverlay.current
+    val press = rememberBackPress()
     val door = rememberNewPage(container) { p -> nav.go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
     SideEffect {
         val free = ready && !overlay.open
         hot.newPage = if (free) ({ door.open(project(stack)) }) else null
-        hot.back = if (free) nav::back else null
+        hot.back = if (ready) press else null
     }
 }
 

@@ -20,4 +20,11 @@ class PileTest {
         p.add("t2", "지침", null); assertEquals("지침 삭제됨", p.text); p.told = a
         p.add("t3", "장면", Any()); assertEquals("장면 삭제됨", p.text); assertEquals("t3", p.pop()?.id); assertNull(p.pop()?.id)
     }
+
+    @Test fun `다른 길로 되돌린 것은 빠지고 남은 것만 센다`() {
+        val p = Pile(); val a = Any()
+        p.add("t1", "대사", null); p.told = a; p.add("t2", "지침", a)
+        assertEquals(true, p.drop("t2")); assertEquals("대사 삭제됨", p.text)
+        assertEquals(false, p.drop("t2")); assertEquals("t1", p.pop()?.id); assertNull(p.text)
+    }
 }

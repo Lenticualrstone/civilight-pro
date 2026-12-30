@@ -1,7 +1,10 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import app.civilight.pro.core.data.BlockMove
 import app.civilight.pro.core.data.Draft
@@ -51,7 +54,9 @@ internal class Writer(
     // ── 되돌리기 ──
     private val history = History()
     /** 고치는 동안에는 쉰다 — 그때의 되돌리기는 막대의 「취소」다. */
-    val canUndo: Boolean get() = history.canUndo && pen.editing == null
+    val canUndo: Boolean get() = history.canUndo && pen.editing == null && coming == 0
+    /** 휴지통에서 돌아오는 중인 블록 수. 다 돌아온 뒤에야 그 앞의 일을 되돌릴 수 있다. */
+    private var coming by mutableIntStateOf(0)
 
     /** 마지막에 한 일을 되돌린다. 그 일을 알리던 알림이 떠 있으면 함께 걷는다. */
     fun undo() {
@@ -65,10 +70,11 @@ internal class Writer(
         if (text != null) undoable(text) { history.undo(step) }
     }
 
-    /** 휴지통으로 간 블록([id])을 [restore]로 되돌린다. 돌려준 것을 부르면 적어 둔 것을 지운다(알림에서 이미 되돌림). */
-    fun deleted(id: String, restore: () -> Unit): () -> Unit {
-        val step = history.add { show(id); restore() }
-        return { if (history.drop(step)) show(id) }
+    /** 휴지통으로 간 블록([id])을 [restore]로 되돌린다. 돌려준 것은 되돌리기의 처음(true)과 끝(false)에 불린다. */
+    fun deleted(id: String, restore: () -> Unit): (Boolean) -> Unit {
+        val step = history.add(back = restore)
+        // 알림에서 되돌렸으면 적어 둔 것도 함께 지운다.
+        return { on -> if (on) { coming++; history.drop(step); show(id) } else { coming--; if (block(id) == null) sent = null } }
     }
 
     /** 되돌아온 블록을 한 번 따라가 보인다. */
@@ -76,6 +82,8 @@ internal class Writer(
 
     /** 되돌리지 못했으면 되돌린 것처럼 두지 않고 까닭을 말한다. */
     private fun back(done: Boolean) { if (!done) tell("되돌리지 못함 · $LOCKED") }
+    /** 못 했으면 따라가 보일 것도 없다. */
+    private fun shown(done: Boolean) { if (!done) sent = null; back(done) }
     private fun stale() = tell("되돌리지 못함 · 그 뒤에 바뀐 블록")
 
     fun light(id: String) { lights[id] = (lights[id] ?: 0) + 1 }
@@ -313,7 +321,7 @@ internal class Writer(
         else revert(now.copy(text = from.text, speaker = if (now.speaker == next.speaker) from.speaker else now.speaker))
     }
 
-    private fun revert(b: Block) { show(b.id); back(store.updateBlock(chapterId, b)) }
+    private fun revert(b: Block) { show(b.id); shown(store.updateBlock(chapterId, b)) }
 
     /** 고치기 전의 글로. 내가 넣어 둔 것만 걷고 다른 곳에서 바뀐 것은 그대로 둔다. 되돌려 적지 못하면 편집을 끝내지 않는다. */
     fun cancel() {
@@ -392,7 +400,7 @@ internal class Writer(
             // 그 사이 앞뒤가 바뀌었어도 위에 있던 블록을 보고 찾는다.
             val rest = blocks().filter { it.id != id }
             val at = if (above == null) 0 else rest.indexOfFirst { it.id == above }.let { if (it < 0) from else it + 1 }
-            if (block(id) == null) stale() else { show(id); back(store.moveBlock(chapterId, id, at)) }
+            if (block(id) == null) stale() else { show(id); shown(store.moveBlock(chapterId, id, at)) }
         }
         return true
     }

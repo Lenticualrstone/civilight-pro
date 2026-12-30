@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,7 +73,8 @@ private class PressNode(private val source: InteractionSource, private val color
                 }
                 fade?.cancel()
                 // 누름은 바로 다 짙어지고, 떼면 잠깐 머문 뒤 옅어진다. 넘기기로 바뀐 것은 누름이 아니니 머물지 않는다.
-                fade = launch {
+                // 톡 누르면 떼는 것이 곧바로 따라온다. 누름은 여기서 바로 칠해 두어야 취소되지 않는다.
+                fade = launch(start = CoroutineStart.UNDISPATCHED) {
                     if (i is PressInteraction.Press) { since = TimeSource.Monotonic.markNow(); alpha.snapTo(to) }
                     else {
                         if (i is PressInteraction.Release) since?.let { delay(CvMotion.HOLD - it.elapsedNow().inWholeMilliseconds) }

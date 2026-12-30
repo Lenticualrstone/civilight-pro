@@ -49,6 +49,13 @@ private val Fonts = CvFonts(
 /** 프리텐다드(OFL, 앱에 들어 있음) · 기기의 본명조(시스템 Serif) · 기기 글꼴. */
 fun platformFonts(): CvFonts = Fonts
 
+/** 단축키로 「뒤로」를 누른다. 떠 있는 것 · 화면이 저마다 둔 [CvBack]이 뒤로 제스처와 똑같이 차례로 받는다. */
+@Composable
+fun rememberBackPress(): () -> Unit {
+    val owner = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
+    return remember(owner) { { owner?.onBackPressedDispatcher?.onBackPressed() } }
+}
+
 /** 뒤로(안드로이드 뒤로 제스처 · 웹 Esc). 나중에 그려진 켜진 것 하나만 불린다. */
 @Composable
 fun CvBack(enabled: Boolean = true, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)

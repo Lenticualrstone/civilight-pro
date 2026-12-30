@@ -66,6 +66,9 @@ fun KeyEvent.fromHand(): Boolean = nativeKeyEvent.let {
     it.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD == 0 && it.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD
 }
 
+/** 누르고 있어 되풀이된 키인지. 한 번에 하나씩 해야 하는 일(보내기 · 되돌리기)은 받지 않는다. */
+fun KeyEvent.isHeld(): Boolean = nativeKeyEvent.repeatCount > 0
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun imeTargetBottom(): Int = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current)

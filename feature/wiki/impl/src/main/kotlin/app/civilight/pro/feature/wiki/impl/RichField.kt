@@ -239,7 +239,7 @@ internal fun RichField(
                     if (it.isFocused == focused) return@onFocusChanged
                     focused = it.isFocused
                     line = -1
-                    if (it.isFocused) { ed.active = field; watch(tfv) }
+                    if (it.isFocused) { ed.active = field; if (ed.typed?.first?.id != field) ed.typed = null; watch(tfv) }
                     else if (ed.active == field) { ed.active = null; ed.asking = null }
                 }
                 .onPreviewKeyEvent { keys(it) }

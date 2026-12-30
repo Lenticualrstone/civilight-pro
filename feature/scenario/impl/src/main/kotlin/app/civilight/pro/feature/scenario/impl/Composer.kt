@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
@@ -50,6 +51,7 @@ import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.BlockType
 import app.civilight.pro.core.ui.fromHand
+import app.civilight.pro.core.ui.isHeld
 import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.paperBottom
 
@@ -69,6 +71,18 @@ internal class ComposerActs(
     val undo: () -> Boolean,
 )
 
+/** 입력란에 커서가 있을 때의 키. 막대의 버튼에 초점이 있으면 Enter는 그 버튼의 것이다. */
+private fun fieldKeys(e: KeyEvent, pen: ComposerState, acts: ComposerActs): Boolean {
+    val once = e.type == KeyEventType.KeyDown && !e.isHeld()
+    return when {
+        // 메모와 같이 Enter로 보내고 Shift + Enter로 줄을 바꾼다. 화면 자판의 줄바꿈은 그대로.
+        (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed || !e.isShiftPressed && e.fromHand()) -> { if (once) acts.send(); true }
+        e.isUndo && pen.untouched -> true
+        e.isUndo && pen.input.text.isEmpty() && pen.editing == null -> { if (once) acts.undo(); true }
+        else -> false
+    }
+}
+
 /**
  * 입력 막대. 첫 줄은 모드와 옆 얼굴, 둘째 줄은 입력란과 보내기 — 모드가 바뀌어도 입력란의 자리와 크기는 같고 오른쪽 위 한 칸만 바뀐다.
  * 낮은 창에서는 같은 네 조각을 한 줄로 놓는다(입력란은 하나뿐이라 접고 펴도 키보드와 글이 이어진다).
@@ -86,9 +100,6 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
     Layout(
         modifier = Modifier.fillMaxWidth().paperBottom().page().onPreviewKeyEvent { e ->
             when {
-                // 메모와 같이 Enter로 보내고 Shift + Enter로 줄을 바꾼다. 화면 자판의 줄바꿈은 그대로.
-                (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed || !e.isShiftPressed && e.fromHand()) -> { if (e.type == KeyEventType.KeyDown) acts.send(); true }
-                e.isUndo && pen.input.text.isEmpty() && pen.editing == null -> if (e.type == KeyEventType.KeyDown) acts.undo() else false
                 e.key == Key.Escape && pen.editing != null -> { if (e.type == KeyEventType.KeyDown) acts.cancel(); true }
                 else -> false
             }
@@ -107,7 +118,7 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
                 BlockType.Scene -> Spacer(Modifier.height(48.dp))
             }
             val name = if (pen.mode == BlockType.Dialogue) pen.speaker?.let { "${cast.name(it)}의 대사" } ?: "대사" else pen.mode.label()
-            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus), maxLines = if (short) 2 else 5, transform = look)
+            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus).onPreviewKeyEvent { fieldKeys(it, pen, acts) }, maxLines = if (short) 2 else 5, transform = look)
             RoundAction(if (editing) Ic.Check else Ic.Send, if (editing) "편집 완료" else "보내기", acts.send, enabled = pen.input.text.isNotBlank())
         },
     ) { (head, side, field, send), c ->

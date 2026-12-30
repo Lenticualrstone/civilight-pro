@@ -87,6 +87,7 @@ import app.civilight.pro.core.ui.RichClipboard
 import app.civilight.pro.core.ui.SaveStrip
 import app.civilight.pro.core.ui.childEvents
 import app.civilight.pro.core.ui.imeTargetBottom
+import app.civilight.pro.core.ui.isHeld
 import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.pagePadding
 import app.civilight.pro.core.ui.rememberProjectStore
@@ -330,7 +331,7 @@ internal fun PageFrame(
         val band = Modifier.padding(start = left).width(if (whole > Cv.readable) column else whole)
         Column(
             // 칸이 저마다 가진 되돌리기 대신 페이지의 것을 쓴다: 다른 블록에서 한 일까지 차례로.
-            Modifier.onPreviewKeyEvent { e -> edit && e.isUndo && true.also { if (e.type == KeyEventType.KeyDown) desk.draft.undo() } }
+            Modifier.onPreviewKeyEvent { e -> edit && e.isUndo && true.also { if (e.type == KeyEventType.KeyDown && !e.isHeld()) desk.draft.undo() } }
             // 각주를 읽거나 적는 동안 다른 곳을 누르면 닫는다. 다른 번호를 누른 것은 옮겨 간 것이다.
             .fillMaxSize().watchOutside(
                 ed.guarded, { ed.reading ?: ed.noting }, drags = ed.reading != null,

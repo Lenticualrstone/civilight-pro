@@ -627,4 +627,31 @@ class WriterTest {
         w.type("불을 꺼"); w.begin(w.block("b_2")!!, 0)
         assertEquals("불을 꺼", w.pen.input.text); assertEquals(TextRange(4), w.pen.input.selection)
     }
+
+    @Test fun `지운 블록이 휴지통에서 돌아오는 동안에는 그 앞의 일을 되돌리지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.move("b_1", 2)
+        var asked = 0
+        val gone = w.deleted("b_1") { asked++ }
+        w.undo(); assertEquals(1, asked)
+        gone(true); assertTrue(!w.canUndo); w.undo()
+        assertEquals(listOf("불을 켜 줘.", "알아.", "밤"), app.texts())
+        gone(false); assertTrue(w.canUndo); w.undo()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts()); assertTrue(!w.canUndo)
+    }
+
+    @Test fun `알림에서 되돌린 삭제는 기록에서도 빠진다`() {
+        val app = App(); val w = app.writer()
+        var asked = 0
+        val gone = w.deleted("b_1") { asked++ }
+        gone(true); gone(false)
+        assertTrue(!w.canUndo); w.undo(); assertEquals(0, asked)
+    }
+
+    @Test fun `거두어 온 글은 손대기 전까지만 그대로인 것으로 본다`() {
+        val app = App(); val w = app.writer()
+        w.type("첫 줄"); w.send(); assertTrue(!w.pen.untouched)
+        w.undo(); assertTrue(w.pen.untouched)
+        w.type("첫 줄에 더함"); assertTrue(!w.pen.untouched)
+    }
 }
