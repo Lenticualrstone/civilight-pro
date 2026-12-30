@@ -1,7 +1,7 @@
 package app.civilight.pro
 
 import org.junit.Test
-import kotlin.test.assertEquals
+import org.junit.Assert.assertEquals
 
 class SideStarsTest {
     @Test fun `즐겨찾기는 다섯까지, 모두 보기를 누르면 전부`() {
