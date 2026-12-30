@@ -18,6 +18,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
+import app.civilight.pro.core.designsystem.CvMotion
+import kotlinx.coroutines.delay
 
 /** 방금 가져온 프로젝트. 화면이 메인 홈에서 목록으로 바뀌어도 이어지고, 제 줄을 한 번 짚으면 잊힌다. */
 internal object Arrived { var id by mutableStateOf<String?>(null) }
@@ -38,7 +40,7 @@ internal fun Modifier.pointed(times: Int, corner: Dp, out: Dp = 0.dp): Modifier 
     val ink = remember { Animatable(0f) }
     val first = remember { times }
     val color = Cv.colors.press
-    LaunchedEffect(times) { if (times != first) { ink.snapTo(1f); ink.animateTo(0f, tween(400, delayMillis = 1000)) } }
+    LaunchedEffect(times) { if (times != first) { ink.snapTo(1f); delay(CvMotion.POINT); ink.animateTo(0f, CvMotion.vanish()) } }
     return drawBehind {
         if (ink.value > 0f) { val x = out.toPx(); drawRoundRect(color, Offset(-x, 0f), Size(size.width + x * 2, size.height), CornerRadius(corner.toPx()), alpha = ink.value) }
     }

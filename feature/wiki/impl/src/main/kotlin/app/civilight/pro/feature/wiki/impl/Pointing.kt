@@ -28,7 +28,7 @@ internal class Pointing(private val scope: CoroutineScope) {
 
     fun at(row: String) {
         job?.cancel()
-        job = scope.launch { id = row; shown.snapTo(1f); delay(900); shown.animateTo(0f, CvMotion.vanish()); id = null }
+        job = scope.launch { id = row; shown.snapTo(1f); delay(CvMotion.POINT); shown.animateTo(0f, CvMotion.vanish()); id = null }
     }
 
     /** 그리기 단계에서 읽는다. */

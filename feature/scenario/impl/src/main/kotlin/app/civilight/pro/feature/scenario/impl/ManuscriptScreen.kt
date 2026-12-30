@@ -67,13 +67,12 @@ import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalPaperBottom
-import app.civilight.pro.core.ui.NewChapter
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.SaveStrip
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.comma
 import app.civilight.pro.core.ui.dayLabel
-import app.civilight.pro.core.ui.rememberNewPage
+import app.civilight.pro.core.ui.rememberNewChapter
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTrasher
@@ -106,8 +105,7 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
     var more by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<Chapter?>(null) }
     val trash = rememberTrasher(app)
-    val door = rememberNewPage(app) { nav.go(ChapterKey(it.projectId, it.id)) }
-    fun new() = door.open(key.projectId, NewChapter, fixed = true)
+    val new = rememberNewChapter(store, { nav.go(ChapterKey(key.projectId, it)) }) { gone -> if ((nav.current as? ChapterKey)?.chapterId == gone) nav.back() }
 
     Column(Modifier.fillMaxSize()) {
         PageBar("", crumbs = listOf(Crumb(copy.manuscript)), onBack = if (ordering) ({ wants = false }) else null) {

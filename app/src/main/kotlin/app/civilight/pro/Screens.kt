@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
@@ -114,7 +115,7 @@ internal fun PeekContent(key: NavKey) {
     if (key is PageKey) PagePeek(key)
 }
 
-/** 앞으로 갈 때: 새 화면이 제자리에서 짧게 나타난다. 앞 화면은 [Page]가 바로 거둔다. */
+/** 앞으로 갈 때: 새 화면이 제자리에서 짧게 나타난다. 서랍에서 고른 것은 서랍 밑에서 바로 바뀐다. 앞 화면은 [Page]가 바로 거둔다. */
 private fun forward() = ContentTransform(fadeIn(tween(FADE)), ExitTransition.None, sizeTransform = null)
 
 /** 뒤로 갈 때: 아무 움직임도 없이 바로 앞 화면이다. */
@@ -125,10 +126,10 @@ private const val FADE = 80
 private val GUARD = 230.milliseconds
 
 @Composable
-internal fun Screens(stack: List<NavKey>, nav: Navigator) {
+internal fun Screens(stack: List<NavKey>, nav: Navigator, covered: () -> Boolean = { false }) {
     val way = remember { Way() }
     // [NavDisplay]보다 먼저, 화면을 짜는 동안.
-    way.turn(stack.toList())
+    way.turn(stack.toList()) { Snapshot.withoutReadObservation(covered) }
     val saved = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
     val page = remember(way) { NavEntryDecorator<NavKey>(decorate = { entry -> Page(way, entry.contentKey) { entry.Content() } }) }
     val screens = remember { entryProvider<NavKey> {
@@ -167,7 +168,7 @@ internal fun Screens(stack: List<NavKey>, nav: Navigator) {
     val still = rememberNavigationEventState(scenes)
     NavDisplay(
         scenes, still, Modifier.fillMaxSize(),
-        transitionSpec = { if (way.back) backward() else forward() }, popTransitionSpec = { if (way.back) backward() else forward() }, predictivePopTransitionSpec = { backward() },
+        transitionSpec = { if (way.still) backward() else forward() }, popTransitionSpec = { if (way.still) backward() else forward() }, predictivePopTransitionSpec = { backward() },
     )
 }
 
@@ -186,9 +187,13 @@ internal class Way {
 
     private var last: List<NavKey> = emptyList()
 
-    fun turn(now: List<NavKey>) {
+    /** 움직임 없이 바꿀지: 뒤로 갔거나, 서랍이 덮고 있다(서랍이 닫히며 드러나는 것 하나면 된다). */
+    var still = false; private set
+
+    fun turn(now: List<NavKey>, covered: () -> Boolean = { false }) {
         if (now == last) return
         back = now.size < last.size && last.subList(0, now.size) == now
+        still = back || covered()
         last = now
     }
 }

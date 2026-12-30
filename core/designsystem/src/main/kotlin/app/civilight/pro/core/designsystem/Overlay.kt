@@ -794,7 +794,7 @@ private const val UNDO = "되돌리기"
 /** 되돌리면 앞의 말이 그대로 살아나는 끝말. 「대사 삭제됨」 → 「대사 되돌림」. */
 private val Undoable = setOf("삭제됨", "끊김", "뺌", "옮김", "변경됨", "저장됨")
 /** 한 일의 이름을 남겨야 뜻이 뒤집히지 않는 끝말. 「숨김 해제됨」 → 「숨김 해제 되돌림」. */
-private val Named = setOf("정렬됨", "해제됨", "복원됨", "보관됨", "숨김")
+private val Named = setOf("정렬됨", "해제됨", "복원됨", "보관됨", "추가됨", "숨김")
 
 internal fun undone(text: String): String {
     val end = text.substringAfterLast(' ')

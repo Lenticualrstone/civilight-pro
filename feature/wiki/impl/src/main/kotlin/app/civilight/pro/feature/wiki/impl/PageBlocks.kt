@@ -78,7 +78,22 @@ internal val UrlOnly = Regex("""^https?://\S+$""")
 /** 블록의 글을 고치는 길: 나누기 · 합치기 · 위아래 이웃으로. */
 private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
     private val blocks get() = env.draft.page?.blocks.orEmpty()
+    /** 방금 기호로 바꾼 것: 바꾸기 전의 블록(적은 기호까지)과 커서. 바로 지우기를 누르면 이리로 돌아간다. */
+    private var typed: Pair<PageBlock, Int>? = null
+
+    override fun turn(type: String, typed: String, rest: String): Boolean {
+        val b = blocks.firstOrNull { it.id == id } ?: return false
+        if (b.shownType != PageBlock.Paragraph || env.note && blocks.first().id == id) return false
+        this.typed = b.copy(text = typed) to typed.length - rest.length
+        put(turned(b, type).copy(text = rest), 0)
+        return true
+    }
+
+    /** 칸이 든 글까지 함께 바꾼다. */
+    private fun put(b: PageBlock, at: Int) { env.draft.block(id) { b }; env.draft.follow(); env.ed.focus(id, at) }
+
     override fun write(text: String) {
+        typed = null
         val now = blocks.firstOrNull { it.id == id } ?: return
         if (env.note && now.text.isEmpty() && now.shownType == PageBlock.Paragraph && blocks.firstOrNull()?.id != id && UrlOnly.matches(text.trim())) {
             val below = textBlock()
@@ -95,6 +110,11 @@ private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
     }
 
     override fun join(): Boolean {
+        typed?.let { (was, at) ->
+            typed = null
+            val b = blocks.firstOrNull { it.id == id }
+            if (b != null && b.shownType != PageBlock.Paragraph && b.text == was.text.drop(at)) { put(was, at); return true }
+        }
         val cut = joinUp(blocks, id) ?: return blocks.firstOrNull()?.id == id && toText()
         // 커서를 먼저 옮긴다: 쓰던 칸이 먼저 사라지면 키보드가 내려갔다 올라온다.
         cut.blocks.firstOrNull { it.id == cut.focus }?.let { env.ed.fields[cut.focus]?.land?.invoke(it.text, cut.at) }

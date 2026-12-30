@@ -17,6 +17,8 @@ internal class Speaker(val name: String, val known: Boolean, val tone: CvTone, v
 /** 화자 id → 겉모습. 대사 블록과 입력 막대, 화자 메뉴가 함께 쓴다. */
 @Stable
 internal class Cast(private val links: Links, private val store: ProjectStore, private val tones: Tones) {
+    /** 열어 볼 페이지가 있는 화자인지(지운 인물의 대사에는 없다). */
+    fun has(id: String): Boolean = links.page(id) != null
     fun name(id: String?): String = links.page(id)?.title?.ifBlank { null } ?: "이름 없음"
 
     @Composable

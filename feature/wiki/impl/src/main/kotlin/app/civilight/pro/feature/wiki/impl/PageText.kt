@@ -71,6 +71,16 @@ internal fun joinText(a: String, b: String): Pair<String, Int> {
 
 internal fun textBlock(text: String = "", type: String = PageBlock.Paragraph) = PageBlock(Ids.pageBlock(), type, text)
 
+/** 줄 머리의 기호. 노션 · 마크다운과 같다: `#` 섹션 제목, `##` 소제목, `>` 인용. */
+private val HeadMarks = listOf("# " to PageBlock.Section, "## " to PageBlock.Subsection, "> " to PageBlock.Quote)
+
+/** 방금 빈칸을 쳐서([old] → [now], 커서 [at]) 줄 머리의 기호가 완성되었으면 바꿀 종류와 남을 글. 붙여 넣은 글은 바꾸지 않는다. */
+internal fun headMark(old: String, now: String, at: Int): Pair<String, String>? {
+    val (mark, type) = HeadMarks.firstOrNull { now.startsWith(it.first) } ?: return null
+    if (at != mark.length || old != now.removeRange(at - 1, at)) return null
+    return type to now.substring(at)
+}
+
 /** 글을 쓰고 서로 바꿀 수 있는 블록인지(이미지 · 관계도 · 색상 · 링크는 바꾸면 내용을 잃는다). */
 internal val PageBlock.isText: Boolean get() = shownType in PageBlock.TextTypes
 

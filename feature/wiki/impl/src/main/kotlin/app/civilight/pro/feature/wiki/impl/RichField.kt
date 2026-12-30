@@ -85,6 +85,8 @@ internal interface FieldActs {
     fun write(text: String)
     /** 줄바꿈이 들어와 나눔. 이 칸에 남은 글을 돌려준다. null = 줄바꿈을 받지 않는 칸(빈칸으로 바꾼다). */
     fun split(broken: Broken): String? = null
+    /** 줄 머리에 기호([typed])를 적어 블록의 종류를 [type]으로 바꾼다. 받았으면 true, 이 칸에는 [rest]만 남는다. */
+    fun turn(type: String, typed: String, rest: String): Boolean = false
     /** 맨 앞에서 지우기. 한 일이 있으면 true. */
     fun join(): Boolean = false
     /** 물리 키보드의 위 · 아래: 이웃 칸으로. 갔으면 true. */
@@ -165,6 +167,10 @@ internal fun RichField(
                 next = broken.lines.joinToString(" ").let { TextFieldValue(it, TextRange((v.selection.end).coerceAtMost(it.length))) }
             }
             if (picked != null) WikiText.normalizeEdit(old, next.text, picked.min, picked.max, next.selection.end)?.let { (t, at) -> next = TextFieldValue(t, TextRange(at)) }
+        }
+        // 한글을 조합하는 중에는 바꾸지 않는다.
+        if (!soft && next.composition == null && next.selection.collapsed) headMark(old, next.text, next.selection.end)?.let { (type, rest) ->
+            if (act.turn(type, next.text, rest)) { tfv = TextFieldValue(rest, TextRange(0)); ed.asking = null; return }
         }
         tfv = next
         if (next.text != old) act.write(next.text)

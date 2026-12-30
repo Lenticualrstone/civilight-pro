@@ -66,7 +66,7 @@ private class LightShape(private val m: BodySeat, private val bubble: Boolean) :
 /** 블록의 몸: 얼굴 · 이름 · 표 · 글. 세 종류가 같은 레이아웃 하나다. */
 @Composable
 internal fun BlockBody(
-    line: Line, who: Speaker, links: Links, modifier: Modifier = Modifier, light: Int = 0, oneLine: Boolean = false, onFace: (() -> Unit)? = null,
+    line: Line, who: Speaker, links: Links, modifier: Modifier = Modifier, light: Int = 0, oneLine: Boolean = false, spot: TextSpot? = null, onFace: (() -> Unit)? = null,
 ) {
     val c = Cv.colors
     val b = line.block
@@ -83,7 +83,7 @@ internal fun BlockBody(
                 Box((if (onFace == null) Modifier else Modifier.tap(CircleShape, onFace, label = "화자 변경").semantics { contentDescription = "화자 ${who.name}" }).layoutId("얼굴")) { SpeakerFace(who) }
                 NameLabel(who, Modifier.layoutId("이름"))
             }
-            BlockText(b.text, links, style, { color }, Modifier.layoutId("글"), oneLine)
+            BlockText(b.text, links, style, { color }, Modifier.layoutId("글"), oneLine, spot)
         },
         modifier = modifier.landingLight(light, shape, pad = if (talk) DpSize.Zero else DpSize(12.dp, 6.dp)).drawBehind {
             drawOutline(Outline.Rounded(markOutline(seat.mark, talk, this)), tint)

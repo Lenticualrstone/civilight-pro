@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,17 +38,18 @@ import app.civilight.pro.core.designsystem.CvChangeover
 import app.civilight.pro.core.designsystem.CvFontChoice
 import app.civilight.pro.core.designsystem.LocalConfirm
 import app.civilight.pro.core.designsystem.LocalNotice
+import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.OverlayHost
 import app.civilight.pro.core.designsystem.isDark
 import app.civilight.pro.core.effects.light.LightPalette
 import app.civilight.pro.core.effects.light.LocalLightPalette
 import app.civilight.pro.core.effects.light.LocalPaperLight
 import app.civilight.pro.core.effects.light.rememberPaperLight
+import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.LightColor
 import app.civilight.pro.core.model.ScriptFont
 import app.civilight.pro.core.model.ThemeTokens
 import app.civilight.pro.core.navigation.LocalNavigator
-import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.ui.AppCopy
 import app.civilight.pro.core.ui.DocRef
 import app.civilight.pro.core.ui.DropSeats
@@ -62,6 +64,7 @@ import app.civilight.pro.core.ui.LocalHiddenSession
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.Shell
+import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.feature.home.api.HiddenKey
 import app.civilight.pro.feature.home.api.HomeKey
@@ -156,6 +159,7 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
     if (ready) LaunchedEffect(stack) { snapshotFlow { placeText(stack) }.collect { container.session.place = it } }
 
     val door = rememberLinkDoor()
+    val hot = remember { HotKeys() }
     // 메인 홈의 빛은 홈에서만. 웹 연결의 판 · 막대가 떠 있으면 꺼진다 — 빛은 한 화면에 하나.
     LaunchedEffect(top == HomeKey, door.up) { light.covered = door.up; light.home = top == HomeKey }
     CompositionLocalProvider(
@@ -169,18 +173,23 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                 .pointerInput(session) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); session.touch() } } }
                 .onPreviewKeyEvent { e ->
                     session.touch()
-                    // 자판을 이은 기기: Ctrl/⌘ + K 검색.
-                    if (e.type == KeyEventType.KeyDown && (e.isCtrlPressed || e.isMetaPressed) && e.key == Key.K) {
-                        if (nav.current !is SearchKey) nav.go(SearchKey(project(stack)))
-                        true
-                    } else false
+                    // 자판을 이은 기기: Ctrl/⌘ + K 검색 · N 새 페이지 · [ 뒤로. 목록은 기기의 단축키 도우미에도 낸다([MainActivity]).
+                    if (e.type != KeyEventType.KeyDown || !(e.isCtrlPressed || e.isMetaPressed)) false
+                    else when (e.key) {
+                        Key.K -> { if (nav.current !is SearchKey) nav.go(SearchKey(project(stack))); true }
+                        // 메뉴나 시트가 떠 있으면 그것이 먼저다.
+                        Key.N -> { hot.newPage?.invoke(); true }
+                        Key.LeftBracket -> { hot.back?.invoke(); true }
+                        else -> false
+                    }
                 },
         ) {
+            Hot(container, stack, nav, hot, ready)
             Frame(
                 drawer, light, drag = canSwipe(top), floatRoom = door.room,
                 side = { PeekSide(peek.takeIf { wide }, onOpen = { peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
                 float = { with(door) { Float() } },
-            ) { if (ready) Screens(stack, nav) }
+            ) { if (ready) Screens(stack, nav) { drawer.at.value > 0f } }
             PeekSheet(peek.takeIf { !wide }) { peek = null }
             SettingsWatch(container, nav)
             if (ready) {
@@ -197,6 +206,20 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
         }
     }
     if (intro) BookSplash(onIntroDone)
+}
+
+/** 단축키가 부르는 일. 할 수 없을 때는 null. */
+private class HotKeys { var newPage: (() -> Unit)? = null; var back: (() -> Unit)? = null }
+
+@Composable
+private fun Hot(container: AppContainer, stack: List<NavKey>, nav: StackNavigator, hot: HotKeys, ready: Boolean) {
+    val overlay = LocalOverlay.current
+    val door = rememberNewPage(container) { p -> nav.go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
+    SideEffect {
+        val free = ready && !overlay.open
+        hot.newPage = if (free) ({ door.open(project(stack)) }) else null
+        hot.back = if (free) nav::back else null
+    }
 }
 
 @androidx.compose.runtime.Stable

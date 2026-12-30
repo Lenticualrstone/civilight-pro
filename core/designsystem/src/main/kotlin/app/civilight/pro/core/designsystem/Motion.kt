@@ -25,6 +25,10 @@ import kotlin.math.sqrt
 object CvMotion {
     const val IN = 80
     const val OUT = 50
+    /** 「여기」라고 짚어 주는 옅은 면이 머무는 동안(ms). 찾아간 줄 · 막 만든 줄 · 가져온 것이 모두 같다. */
+    const val POINT = 900L
+    /** 누른 표시가 적어도 머무는 동안(ms). 빠르게 톡 눌러도 눌린 것이 보이게. */
+    const val HOLD = 80L
 
     /** 스위치의 손잡이(약 0.12초). */
     fun <T> quick(threshold: T? = null): FiniteAnimationSpec<T> = spring(1f, 2300f, threshold)

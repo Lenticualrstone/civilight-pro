@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -48,12 +50,36 @@ internal class Links(pages: List<WikiPage>, val open: (String) -> Unit) {
     }
 }
 
+/** 누른 자리를 글의 자리로 바꾸는 데 쓰는, 화면에 놓인 글과 누르는 칸. 그리는 데는 쓰지 않는다. */
+internal class TextSpot {
+    var box: LayoutCoordinates? = null
+    var words: LayoutCoordinates? = null
+    var laid: TextLayoutResult? = null
+    /** 손가락이 닿은 자리([box] 기준). */
+    var at: Offset? = null
+
+    /** 그 자리의 커서(원문 [raw] 기준). 아직 놓이지 않았으면 null. */
+    fun cursor(raw: String, titleOf: (String) -> String?): Int? {
+        val b = box?.takeIf { it.isAttached } ?: return null
+        val w = words?.takeIf { it.isAttached } ?: return null
+        val shown = (laid ?: return null).getOffsetForPosition(w.localPositionOf(b, at ?: return null))
+        return rawOffset(raw, shown, titleOf)
+    }
+}
+
+/** 보이는 글의 자리 → 원문의 자리. 링크 안을 누르면 가까운 끝. */
+internal fun rawOffset(raw: String, shown: Int, titleOf: (String) -> String?): Int {
+    val pieces = piecesOf(raw)
+    return LinkOffsets(pieces, pieces.map { it.shown(titleOf).length }).transformedToOriginal(shown).coerceIn(0, raw.length)
+}
+
 /** 블록의 글. 페이지 링크는 이름으로 보이고 누르면 사이드 보기, 없는 페이지는 점선 밑줄. */
 @Composable
-internal fun BlockText(text: String, links: Links, style: TextStyle, color: ColorProducer, modifier: Modifier = Modifier, oneLine: Boolean = false) {
+internal fun BlockText(text: String, links: Links, style: TextStyle, color: ColorProducer, modifier: Modifier = Modifier, oneLine: Boolean = false, spot: TextSpot? = null) {
     val lines = if (oneLine) 1 else Int.MAX_VALUE
     val cut = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip
-    if ("[[" !in text) { BasicText(text, modifier, style, overflow = cut, maxLines = lines, color = color); return }
+    val placed = if (spot == null) modifier else modifier.onPlaced { spot.words = it }
+    if ("[[" !in text) { BasicText(text, placed, style, onTextLayout = { spot?.laid = it }, overflow = cut, maxLines = lines, color = color); return }
     val c = Cv.colors
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
     val lost = remember(text, links) { ArrayList<TextRange>() }
@@ -73,7 +99,7 @@ internal fun BlockText(text: String, links: Links, style: TextStyle, color: Colo
     }
     BasicText(
         shown,
-        if (lost.isEmpty()) modifier else modifier.drawBehind {
+        if (lost.isEmpty()) placed else placed.drawBehind {
             val l = laid ?: return@drawBehind
             if (l.layoutInput.text.text != shown.text) return@drawBehind
             val w = 1.5.dp.toPx()
@@ -85,7 +111,7 @@ internal fun BlockText(text: String, links: Links, style: TextStyle, color: Colo
                 drawLine(c.sub, Offset(a, y), Offset(b, y), w, StrokeCap.Round, dots)
             }
         },
-        style = style, onTextLayout = { laid = it }, overflow = cut, maxLines = lines, color = color,
+        style = style, onTextLayout = { laid = it; spot?.laid = it }, overflow = cut, maxLines = lines, color = color,
     )
 }
 

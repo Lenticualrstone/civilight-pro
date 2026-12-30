@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -65,8 +66,8 @@ internal class BlockActs(
     val edit: Boolean,
     val menu: (String) -> Unit,
     val face: (String) -> Unit,
-    /** 손가락으로 짧게 누름: 메뉴는 열지 않는다(읽거나 넘기다 잘못 열리지 않게). */
-    val tap: () -> Unit,
+    /** 손가락으로 짧게 누름: 그 글자에 커서를 두고 고친다. 자리를 모르면 null. 메뉴는 꾹 누를 때만. */
+    val tap: (id: String, at: Int?) -> Unit,
     /** 메뉴를 연 손을 떼지 않고 끌기 시작함. */
     val pull: (String) -> Unit,
     val step: (String, Int) -> Unit,
@@ -94,6 +95,7 @@ internal fun LazyItemScope.BlockItem(
     val gutter = Cv.gutter
     val held = r.moving(b.id) && !r.away
     val finger = remember { booleanArrayOf(false) }
+    val spot = remember { TextSpot() }
     val lit by animateFloatAsState(if (flash) 1f else 0f, if (flash) snap() else CvMotion.vanish(), label = "찾아온 블록")
     val over = (line.gap.dp - TapY * 2).coerceAtLeast(0.dp)
     // 카드가 떠 있으면 줄의 그림자는 그 카드가 갖는다.
@@ -114,12 +116,12 @@ internal fun LazyItemScope.BlockItem(
                 }
                 .semantics { stateDescription = if (b.type == BlockType.Dialogue) "${speaker.name}의 대사" else b.type.label() }
                 .then(
-                    if (!acts.edit) Modifier else Modifier.fingers(finger).tap(RowShape, { if (finger[0]) acts.tap() else acts.menu(b.id) }, label = "블록 메뉴")
+                    if (!acts.edit) Modifier else Modifier.onPlaced { spot.box = it }.fingers(finger, spot).tap(RowShape, { if (finger[0]) acts.tap(b.id, spot.cursor(b.text, links::title)) else acts.menu(b.id) }, label = "블록 메뉴")
                         .reorderHandle(r, b.id, hold = true, onHold = { acts.menu(b.id) }, onStep = { acts.step(b.id, it) }, onPull = { acts.pull(b.id) }, carry = carry),
                 )
                 .padding(horizontal = FillX, vertical = TapY),
         ) {
-            BlockBody(line, speaker, links, Modifier.fillMaxWidth(), light, onFace = if (acts.edit) ({ acts.face(b.id) }) else null)
+            BlockBody(line, speaker, links, Modifier.fillMaxWidth(), light, spot = spot, onFace = if (acts.edit) ({ acts.face(b.id) }) else null)
         }
         extra()
     }
@@ -143,9 +145,11 @@ internal fun BoxScope.Slot(on: Boolean, text: String, top: Boolean, shift: Dp, o
 }
 
 /** 지금 누르고 있는 것이 손가락이나 펜인지 [now]에 적는다. 뗀 뒤에는 지운다 — 키보드와 읽어 주기의 누르기가 손가락으로 보이지 않게. */
-private fun Modifier.fingers(now: BooleanArray): Modifier = pointerInput(now) {
+private fun Modifier.fingers(now: BooleanArray, spot: TextSpot): Modifier = pointerInput(now) {
     awaitEachGesture {
-        now[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).type != PointerType.Mouse
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        now[0] = down.type != PointerType.Mouse
+        spot.at = down.position
         // 「누르기」는 손을 뗀 그 사건의 가운데 차례(Main)에 불린다. 다 돈 뒤(Final)에 지운다.
         while (awaitPointerEvent(PointerEventPass.Final).changes.any { it.pressed }) { }
         now[0] = false

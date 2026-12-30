@@ -7,6 +7,7 @@ package app.civilight.pro.core.ui
 
 import android.content.ClipData
 import android.content.Intent
+import android.view.KeyCharacterMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +57,14 @@ fun rememberPhotoPicker(onChosen: () -> Unit = {}, onPicked: (ByteArray?) -> Uni
 /** 그림 바이트 → 화면 그림. 긴 변이 [maxEdge]를 넘으면 줄이고 EXIF 방향을 반영한다. 못 읽으면 null. 메인 스레드에서 부르지 않는다. */
 fun decodePhoto(bytes: ByteArray, maxEdge: Int = 2048): ImageBitmap? =
     runCatching { PhotoDecode.decodeBytes(bytes, maxEdge)?.asImageBitmap() }.getOrNull()
+
+/**
+ * 손으로 누른 자판(블루투스 · 덮개)의 키인지. 화면 자판도 줄바꿈을 키 사건으로 보내는 일이 있어 표와 기기로 가른다.
+ * 웹 갈래에서는 휴대폰 브라우저의 화면 자판만 아니면 참.
+ */
+fun KeyEvent.fromHand(): Boolean = nativeKeyEvent.let {
+    it.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD == 0 && it.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

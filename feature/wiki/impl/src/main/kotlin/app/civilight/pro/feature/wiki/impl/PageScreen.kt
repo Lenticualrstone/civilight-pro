@@ -44,10 +44,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -74,19 +77,21 @@ import app.civilight.pro.core.designsystem.watchOutside
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
+import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalShell
+import app.civilight.pro.core.ui.Opening
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.RichClipboard
 import app.civilight.pro.core.ui.SaveStrip
 import app.civilight.pro.core.ui.childEvents
 import app.civilight.pro.core.ui.imeTargetBottom
+import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.pagePadding
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
-import app.civilight.pro.core.navigation.LocalNavigator
-import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.feature.mindmap.api.NodesKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -135,7 +140,9 @@ internal fun PageDetailScreen(key: PageKey) {
     val tieList = remember(p.relations, others) { tiesOf(p, others + p) }
     val kids = remember(p.kind, others) { if (p.isEvent) childEvents(others, p.id) else emptyList() }
     val near = remember(links, tieList, kids) { otherLinks(links?.pages.orEmpty(), tieList.map { it.page.id }.toSet(), kids.map { it.id }.toSet()) }
-    val calls = rememberEditorCalls(desk, { shell.peek(PageKey(key.projectId, it)) })
+    // 펼친 화면은 쓰던 글을 두고 옆에서 본다. 접은 화면에는 옆이 없으니 바로 그 페이지로, 뒤로 가면 보던 자리.
+    val calls = rememberEditorCalls(desk) { id -> PageKey(key.projectId, id).let { if (shell.wide) shell.peek(it) else nav.go(it) } }
+    LaunchedEffect(key.pageId) { if (Opening.take(key.pageId) && edit) calls.start() }
     desk.env.onGraph = { calls.leave(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) }
 
     PageFrame(
@@ -289,7 +296,7 @@ internal fun PageFrame(
     LaunchedEffect(desk.seek) {
         val s = desk.seek ?: return@LaunchedEffect
         bring(s.lit, center = true)
-        delay(900)
+        delay(CvMotion.POINT)
         if (ed.flash == s.lit) ed.flash = null
         if (desk.seek === s) desk.seek = null
     }
@@ -322,8 +329,10 @@ internal fun PageFrame(
         // 위의 띠와 각주 막대는 본문과 같은 끝선에서 시작한다. 너무 길어지면 본문의 폭까지만.
         val band = Modifier.padding(start = left).width(if (whole > Cv.readable) column else whole)
         Column(
+            // 칸이 저마다 가진 되돌리기 대신 페이지의 것을 쓴다: 다른 블록에서 한 일까지 차례로.
+            Modifier.onPreviewKeyEvent { e -> edit && e.isUndo && true.also { if (e.type == KeyEventType.KeyDown) desk.draft.undo() } }
             // 각주를 읽거나 적는 동안 다른 곳을 누르면 닫는다. 다른 번호를 누른 것은 옮겨 간 것이다.
-            Modifier.fillMaxSize().watchOutside(
+            .fillMaxSize().watchOutside(
                 ed.guarded, { ed.reading ?: ed.noting }, drags = ed.reading != null,
                 inside = { at -> if (ed.reading != null) balloon.has(at) else ed.noteAt.contains(at) || ed.askAt.contains(at) },
             ) { ed.reading = null; desk.closeNote() },

@@ -4,6 +4,11 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,7 +24,6 @@ import app.civilight.pro.core.data.AppContainer
 import app.civilight.pro.core.designsystem.isDark
 import app.civilight.pro.core.ui.DocRef
 import app.civilight.pro.core.ui.ShareToNote
-import android.widget.Toast
 import kotlinx.coroutines.launch
 
 class CivilightApp : Application() {
@@ -61,6 +65,22 @@ class MainActivity : ComponentActivity() {
                 onNoteHandled = { pendingNote = null },
             )
         }
+    }
+
+    /** 기기의 단축키 도우미(Meta + /)에 보일 목록. 하는 일은 [CivilightRoot]와 각 화면에 있다. */
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        val ctrl = KeyEvent.META_CTRL_ON
+        data += KeyboardShortcutGroup("Civilight Pro", listOf(
+            KeyboardShortcutInfo("검색", KeyEvent.KEYCODE_K, ctrl),
+            KeyboardShortcutInfo("새 페이지", KeyEvent.KEYCODE_N, ctrl),
+            KeyboardShortcutInfo("뒤로", KeyEvent.KEYCODE_LEFT_BRACKET, ctrl),
+            KeyboardShortcutInfo("되돌리기", KeyEvent.KEYCODE_Z, ctrl),
+            KeyboardShortcutInfo("굵게", KeyEvent.KEYCODE_B, ctrl),
+            KeyboardShortcutInfo("기울임", KeyEvent.KEYCODE_I, ctrl),
+            KeyboardShortcutInfo("보내기 · 편집 완료", KeyEvent.KEYCODE_ENTER, 0),
+            KeyboardShortcutInfo("줄바꿈", KeyEvent.KEYCODE_ENTER, KeyEvent.META_SHIFT_ON),
+        ))
     }
 
     /** 시계와 배터리의 색은 기기가 아니라 앱의 밝기를 따른다(기기는 밝게, 앱은 어둡게 둔 때에도 보이도록). */

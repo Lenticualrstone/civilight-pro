@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMenu
+import app.civilight.pro.core.designsystem.CvMotion
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.MenuItem
@@ -103,14 +105,22 @@ internal class ChapterUi {
 @Composable
 internal fun BlockListPane(
     modifier: Modifier, lines: List<Line>, order: List<String>?, list: LazyListState, follow: Follow, reorder: Reorder, writer: Writer, ui: ChapterUi, cast: Cast, links: Links,
-    voices: List<String>, chapter: Chapter, index: Int, header: Boolean, edit: Boolean, carry: Carry?, elsewhere: Boolean, onBegin: (Block) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit,
+    voices: List<String>, chapter: Chapter, index: Int, header: Boolean, edit: Boolean, carry: Carry?, elsewhere: Boolean, onPage: (String) -> Unit, onBegin: (Block, Int?) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit,
 ) {
     val pen = writer.pen
     val shown = remember(lines, order) { order?.let { arranged(lines, it) } } ?: lines
     val base = if (header) 1 else 0
     val now = lines
+    val begin by rememberUpdatedState(onBegin)
     val acts = remember(edit) {
-        BlockActs(edit, { ui.menu = it }, { ui.voice = it }, tap = { pen.insertAfter(null) }, pull = { if (ui.menu == it) ui.menu = null }) { id, by ->
+        BlockActs(edit, { ui.menu = it }, { ui.voice = it }, tap = { id, at ->
+            when {
+                // 자리를 고르는 중의 누름은 고르기의 것이다.
+                ui.moving != null -> Unit
+                pen.after != null && pen.editing == null -> pen.insertAfter(null)
+                else -> writer.block(id)?.let { begin(it, at) }
+            }
+        }, pull = { if (ui.menu == it) ui.menu = null }) { id, by ->
             val i = writer.indexOf(id)
             if (i >= 0 && writer.move(id, i + by)) writer.light(id)
         }
@@ -144,7 +154,7 @@ internal fun BlockListPane(
         delay(600)
         follow.settled()
     }
-    LaunchedEffect(ui.flashes) { if (ui.flashed != null) { delay(1400); ui.unflash() } }
+    LaunchedEffect(ui.flashes) { if (ui.flashed != null) { delay(CvMotion.POINT); ui.unflash() } }
 
     Box(modifier.follow(follow)) {
         LazyColumn(
@@ -170,7 +180,7 @@ internal fun BlockListPane(
                         Slot(adding, "여기에 추가", false, below) { pen.insertAfter(null) }
                         Slot(slot == i + 1, "여기로", false, below)
                         if (i == 0) Slot(slot == 0, "여기로", true, 6.dp)
-                        if (edit) Menus(l.block, ui, writer, voices, cast, elsewhere, onBegin, onAfter, onDelete)
+                        if (edit) Menus(l.block, ui, writer, voices, cast, elsewhere, onPage, { onBegin(it, null) }, onAfter, onDelete)
                     },
                 )
             }
@@ -184,14 +194,18 @@ internal fun BlockListPane(
 
 /** 블록에 붙는 두 메뉴. 처음 열 때부터만 자리를 잡는다(스크롤하는 줄마다 메뉴를 두지 않게). */
 @Composable
-private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List<String>, cast: Cast, elsewhere: Boolean, onBegin: (Block) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit) {
+private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List<String>, cast: Cast, elsewhere: Boolean, onPage: (String) -> Unit, onBegin: (Block) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit) {
     var used by remember { mutableStateOf(false) }
     if (ui.menu == b.id || ui.voice == b.id) used = true
     if (!used) return
+    val who = b.speaker?.takeIf(cast::has)
     CvMenu(ui.menu == b.id, { if (ui.menu == b.id) ui.menu = null }, buildList {
         add(MenuItem("편집", Ic.Pen) { onBegin(b) })
         // 이어진 대사에는 얼굴이 없어, 화자를 바꾸는 길을 메뉴에도 둔다.
-        if (b.type == BlockType.Dialogue) add(MenuItem("화자 변경", Ic.User) { ui.voice = b.id })
+        if (b.type == BlockType.Dialogue) {
+            add(MenuItem("화자 변경", Ic.User) { ui.voice = b.id })
+            who?.let { add(MenuItem("화자 페이지 보기", Ic.Book) { onPage(it) }) }
+        }
         val t = b.type.next()
         add(MenuItem("${t.label().ro()} 전환", when (t) { BlockType.Dialogue -> Ic.User; BlockType.Direction -> Ic.Text; BlockType.Scene -> Ic.Lines }) { writer.turn(b, t) })
         add(MenuItem("아래에 추가", Ic.Plus) { onAfter(b) })
@@ -201,7 +215,7 @@ private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List
     }, MenuPlace.Block, "블록 메뉴")
     // 글이 아니라 얼굴에 맞춘다.
     Box(Modifier.matchParentSize()) {
-        Box(Modifier.width(36.dp).fillMaxHeight()) { VoiceMenu(ui.voice == b.id, { if (ui.voice == b.id) ui.voice = null }, voices, b.speaker, cast, { writer.voice(b, it) }) { ui.speakers = b.id } }
+        Box(Modifier.width(36.dp).fillMaxHeight()) { VoiceMenu(ui.voice == b.id, { if (ui.voice == b.id) ui.voice = null }, voices, b.speaker, cast, { writer.voice(b, it) }, who?.let { { onPage(it) } }) { ui.speakers = b.id } }
     }
 }
 

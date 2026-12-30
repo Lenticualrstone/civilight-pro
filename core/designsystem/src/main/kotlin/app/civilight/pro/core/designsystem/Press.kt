@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 누름 · 올림(웹의 마우스)을 옅은 면 하나로 알린다. 물결은 쓰지 않는다. 글과 크기는 그대로. */
@@ -51,6 +55,8 @@ private class PressNode(private val source: InteractionSource, private val color
     override fun onAttach() {
         coroutineScope.launch {
             val live = ArrayList<Interaction>()
+            var since: TimeMark? = null
+            var fade: Job? = null
             source.interactions.collect { i ->
                 when (i) {
                     is PressInteraction.Press, is HoverInteraction.Enter, is FocusInteraction.Focus -> live += i
@@ -64,7 +70,15 @@ private class PressNode(private val source: InteractionSource, private val color
                     live.any { it is HoverInteraction.Enter } -> hover
                     else -> 0f
                 }
-                launch { alpha.animateTo(to, tween(if (to >= press) 50 else CvMotion.IN)) }
+                fade?.cancel()
+                // 누름은 바로 다 짙어지고, 떼면 잠깐 머문 뒤 옅어진다. 넘기기로 바뀐 것은 누름이 아니니 머물지 않는다.
+                fade = launch {
+                    if (i is PressInteraction.Press) { since = TimeSource.Monotonic.markNow(); alpha.snapTo(to) }
+                    else {
+                        if (i is PressInteraction.Release) since?.let { delay(CvMotion.HOLD - it.elapsedNow().inWholeMilliseconds) }
+                        alpha.animateTo(to, tween(CvMotion.IN))
+                    }
+                }
             }
         }
     }

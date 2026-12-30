@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -48,6 +49,8 @@ import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.BlockType
+import app.civilight.pro.core.ui.fromHand
+import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.paperBottom
 
 /** 입력 막대의 높이(한 줄일 때). 옮기기 막대와 웹 연결 막대도 같은 자리에 같은 높이로 앉는다. */
@@ -62,6 +65,8 @@ internal class ComposerActs(
     val speak: (String) -> Unit,
     val voices: () -> Unit,
     val link: () -> Unit,
+    /** 빈 입력란에서의 Ctrl + Z: 되돌렸으면 true. 쓰던 글이 있으면 그 글의 되돌리기가 먼저다. */
+    val undo: () -> Boolean,
 )
 
 /**
@@ -81,7 +86,9 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
     Layout(
         modifier = Modifier.fillMaxWidth().paperBottom().page().onPreviewKeyEvent { e ->
             when {
-                (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed) -> { if (e.type == KeyEventType.KeyDown) acts.send(); true }
+                // 메모와 같이 Enter로 보내고 Shift + Enter로 줄을 바꾼다. 화면 자판의 줄바꿈은 그대로.
+                (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed || !e.isShiftPressed && e.fromHand()) -> { if (e.type == KeyEventType.KeyDown) acts.send(); true }
+                e.isUndo && pen.input.text.isEmpty() && pen.editing == null -> if (e.type == KeyEventType.KeyDown) acts.undo() else false
                 e.key == Key.Escape && pen.editing != null -> { if (e.type == KeyEventType.KeyDown) acts.cancel(); true }
                 else -> false
             }

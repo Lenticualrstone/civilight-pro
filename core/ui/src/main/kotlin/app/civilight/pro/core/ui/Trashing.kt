@@ -44,14 +44,28 @@ class Trasher internal constructor(
     /** 되돌리기를 잇따라 눌러도 누른 차례대로 돌아오게. */
     private val line = Mutex()
 
-    /** 원고 블록. 잇따라 지우면 알림 하나에 모이고, 되돌리기는 마지막 것부터 하나씩. */
-    fun block(store: ProjectStore, chapterId: String, b: Block) =
-        ask("${b.type.word} ${store.quoted(b.text)}", done = { id -> pile.add(id, b.type.word, notice.current); tellPile() }) { store.deleteBlock(chapterId, b.id) }
+    /**
+     * 원고 블록. 잇따라 지우면 알림 하나에 모이고, 되돌리기는 마지막 것부터 하나씩.
+     * [onGone] = 휴지통에 담긴 뒤. 받은 것을 부르면 알림을 거치지 않고 되돌린다. 돌려준 것은 알림에서 되돌릴 때 불린다.
+     */
+    fun block(store: ProjectStore, chapterId: String, b: Block, onGone: (restore: () -> Unit) -> (() -> Unit) = { {} }) =
+        ask("${b.type.word} ${store.quoted(b.text)}", done = { id ->
+            val back = onGone { takeOut(id) }
+            pile.add(id, b.type.word, notice.current, back)
+            tellPile()
+        }) { store.deleteBlock(chapterId, b.id) }
+
+    /** 알림의 것 가운데 하나를 다른 길(위 막대의 되돌리기)로 되돌린다. 남은 것이 있으면 알림의 수만 준다. */
+    private fun takeOut(id: String) {
+        val mine = pile.told != null && notice.current === pile.told
+        if (pile.drop(id) && mine) { if (pile.text == null) notice.clear() else tellPile() }
+        scope.launch { line.withLock { putBack(id) } }
+    }
 
     private fun tellPile() {
         notice.show(pile.text ?: return, "되돌리기") {
             val id = pile.pop()
-            if (id != null) scope.launch { line.withLock { putBack(id) } }
+            if (id != null) { id.back(); scope.launch { line.withLock { putBack(id.id) } } }
             tellPile()
         }
         pile.told = notice.current
@@ -161,16 +175,18 @@ class Trasher internal constructor(
 
 /** 잇따라 지운 블록들. 제 알림([told])이 떠 있는 동안에만 모인다 — 사라졌거나 다른 알림이 덮었으면 새로 센다(앞의 것은 휴지통에 남아 있다). */
 internal class Pile {
-    private val ids = ArrayDeque<Pair<String, String>>()
+    class One(val id: String, val word: String, val back: () -> Unit)
+    private val ids = ArrayDeque<One>()
     var told: Any? = null
 
     /** [now] = 지금 떠 있는 알림. */
-    fun add(id: String, word: String, now: Any?) {
+    fun add(id: String, word: String, now: Any?, back: () -> Unit = {}) {
         if (told == null || now !== told) ids.clear()
-        ids.addLast(id to word)
+        ids.addLast(One(id, word, back))
     }
-    fun pop(): String? = ids.removeLastOrNull()?.first
-    val text: String? get() = if (ids.size > 1) "블록 ${ids.size}개 삭제됨" else ids.lastOrNull()?.let { "${it.second} 삭제됨" }
+    fun pop(): One? = ids.removeLastOrNull()
+    fun drop(id: String): Boolean = ids.removeAll { it.id == id }
+    val text: String? get() = if (ids.size > 1) "블록 ${ids.size}개 삭제됨" else ids.lastOrNull()?.let { "${it.word} 삭제됨" }
 }
 
 private val BlockType.word get() = when (this) { BlockType.Dialogue -> "대사"; BlockType.Direction -> "지침"; BlockType.Scene -> "장면" }

@@ -65,6 +65,9 @@ internal class EditorCalls(
         desk.ed.focus(b.id, 0)
     }
 
+    /** 막 만든 페이지: 첫 빈칸으로(틀이 있으면 첫 제목 아래). */
+    fun start() { desk.page?.blocks?.firstOrNull { it.isText && it.isBare }?.let { desk.ed.focus(it.id, 0) } ?: toFirst() }
+
     val props = PropActs({ desk.propEdit = it }, { desk.time = true }, {
         desk.line = LineAsk("태그", "태그", "쉼표로 구분", desk.page?.tags.orEmpty().joinToString(", ")) { v -> desk.draft.edit { it.copy(tags = parseTags(v)) } }
     }) { desk.propAdd = true }

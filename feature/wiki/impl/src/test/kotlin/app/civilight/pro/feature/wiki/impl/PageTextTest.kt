@@ -220,4 +220,14 @@ class PageTextTest {
         assertNull(askingAt("[", 1))
         assertNull(askingAt("가 [[나", 1))
     }
+
+    @Test fun `줄 머리의 기호는 빈칸을 친 그때만 바뀐다`() {
+        assertEquals(PageBlock.Section to "", headMark("#", "# ", 2))
+        assertEquals(PageBlock.Subsection to "항구", headMark("##항구", "## 항구", 3))
+        assertEquals(PageBlock.Quote to "", headMark(">", "> ", 2))
+        assertEquals(null, headMark("", "# 붙인 글", 6))
+        assertEquals(null, headMark("# 가", "# 가나", 4))
+        assertEquals(null, headMark("###", "### ", 4))
+        assertEquals(null, headMark("가#", "가# ", 3))
+    }
 }
