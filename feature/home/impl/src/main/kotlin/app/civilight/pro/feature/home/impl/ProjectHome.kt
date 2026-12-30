@@ -50,6 +50,7 @@ import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
+import app.civilight.pro.core.ui.starPages
 import app.civilight.pro.core.ui.webEditing
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.OverviewKey

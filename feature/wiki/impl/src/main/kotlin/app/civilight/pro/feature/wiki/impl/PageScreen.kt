@@ -110,8 +110,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 옆에 세우는 속성의 폭과 본문과의 틈. */
 private val SideWidth = 232.dp
 private val SideGap = 32.dp
-/** 펼친 화면(840부터)에서 본문 자리가 이보다 넓을 때만 속성을 옆에 세운다. 세로로 펼친 화면(600–839)은 한 줄기. */
-private val SideFrom = 520.dp
+/**
+ * 펼친 화면(840부터)에서 본문 자리가 이보다 넓을 때만 속성을 옆에 세운다(232 + 틈 32를 빼고도 본문이 440). 세로로 펼친 화면(600–839)은 한 줄기.
+ * 사이드바가 보이는 폴드에서는 속성이 제목 아래로 내려가 본문이 폭을 다 쓰고, 사이드바를 접으면 다시 옆에 선다.
+ */
+private val SideFrom = 704.dp
 
 @Composable
 internal fun PageDetailScreen(key: PageKey) {

@@ -57,7 +57,7 @@ private val FillY = 8.dp
 
 /** 블록들이 함께 쓰는 것. 화면이 살아 있는 동안 같은 물건이다. */
 @Stable
-internal class BlockEnv(val store: ProjectStore, val draft: PageDraft, val ed: EditorState, val note: Boolean) {
+internal class BlockEnv(val store: ProjectStore, val draft: PageDraft, val ed: EditorState, val note: Boolean, /** 사이드 보기: 읽기만 하는 작은 글(15/24). */ val small: Boolean = false) {
     var onSpot: (String, Spot) -> Unit by mutableStateOf({ _, _ -> })
     var onMenu: (String) -> Unit by mutableStateOf({})
     /** 꾹 눌러 연 메뉴를 접는다: 떼지 않고 끌어 옮기기로 넘어갈 때. */
@@ -195,17 +195,20 @@ internal fun LazyItemScope.BlockItem(
                 // 쓰는 중인 블록은 꾹 누르기가 글 고르기다.
                 .reorderHandle(r, b.id, hold = true, enabled = edit && !writing, onHold = { env.onMenu(b.id) }, onStep = { onStep(b.id, it) }, onPull = { env.onPull(b.id) }),
         ) {
-            when {
-                b.isText -> TextBlock(b, env, ctx, edit, hint, first)
-                b.shownType == PageBlock.Image -> ImageBlock(b, env, ctx, edit)
-                b.shownType == PageBlock.Node -> GraphBlock(b, env, tones)
-                b.shownType == PageBlock.Swatch -> SwatchBlock(b, env, ctx, edit)
-                b.shownType == PageBlock.Link -> UrlBlock(b, env)
-                else -> TextBlock(b, env, ctx, edit, hint, first)
-            }
+            BlockBody(b, env, ctx, edit, hint, first, tones)
             menu()
         }
     }
+}
+
+/** 블록의 속. 화면과 사이드 보기가 함께 쓴다. */
+@Composable
+internal fun BlockBody(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, hint: String?, first: Boolean, tones: Tones) = when (b.shownType) {
+    PageBlock.Image -> ImageBlock(b, env, ctx, edit)
+    PageBlock.Node -> GraphBlock(b, env, tones)
+    PageBlock.Swatch -> SwatchBlock(b, env, ctx, edit)
+    PageBlock.Link -> UrlBlock(b, env)
+    else -> TextBlock(b, env, ctx, edit, hint, first)
 }
 
 /** 글 블록 다섯(텍스트 · 제목 1 · 제목 2 · 인용 · 콜아웃). 종류를 바꿔도 같은 칸이 남아 커서와 키보드가 이어진다. */
@@ -218,14 +221,16 @@ private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, 
     val title = env.note && first
     val quote = kind == PageBlock.Quote
     val callout = kind == PageBlock.Callout
-    val style = if (title) type.title else textStyle(kind, type)
+    // 펼친 화면의 사이드 보기는 바닥이 이미 옅은 회색이다.
+    val ground = if (env.small && Cv.frame.wide) c.bg else c.fill
+    val style = if (title) type.title else textStyle(kind, type, env.small)
     val writing = env.ed.block == b.id
     val rewound = env.draft.rewound
     val acts = if (edit) env.textActs(b.id) else null
     val onSpot = env.onSpot
     Row(
         Modifier.fillMaxWidth()
-            .then(if (callout) Modifier.drawBehind { drawRoundRect(c.fill, cornerRadius = CornerRadius(24.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier)
+            .then(if (callout) Modifier.drawBehind { drawRoundRect(ground, cornerRadius = CornerRadius(24.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier)
             .then(if (quote) Modifier.drawBehind { drawRoundRect(c.on, size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(2.dp.toPx())) }.padding(start = 15.dp) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -253,11 +258,11 @@ private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, 
     }
 }
 
-internal fun textStyle(kind: String, type: CvType): TextStyle = when (kind) {
+internal fun textStyle(kind: String, type: CvType, small: Boolean = false): TextStyle = when (kind) {
     PageBlock.Section -> type.section
-    PageBlock.Subsection -> type.body.copy(fontWeight = FontWeight.Bold)
+    PageBlock.Subsection -> (if (small) type.direction else type.body).copy(fontWeight = FontWeight.Bold)
     PageBlock.Callout -> type.direction
-    else -> type.body
+    else -> if (small) type.direction else type.body
 }
 
 private fun typeHint(kind: String): String = when (kind) {

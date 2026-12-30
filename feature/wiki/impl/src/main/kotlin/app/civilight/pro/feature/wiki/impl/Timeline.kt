@@ -181,7 +181,7 @@ private fun LazyItemScope.EventRow(
                     style = Cv.type.plain, color = c.sub,
                 )
             },
-            desc = desc.ifEmpty { null }, end = favoriteMark(p), selected = selected, line = line && !lifted, minHeight = 64.dp, bleed = false,
+            desc = desc.ifEmpty { null }, end = favoriteMark(p), selected = selected, line = line && !lifted, bleed = false,
         )
         CvMenu(menu, { menu = false }, actions.items(p, listOfNotNull(
             onYear?.let { MenuItem("연도 변경", Ic.Clock, onClick = it) },

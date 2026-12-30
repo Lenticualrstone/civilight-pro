@@ -62,7 +62,7 @@ internal fun GraphList(g: Graph, lines: List<Line>, cards: Map<String, CardInfo>
         }
         if (alone.isNotEmpty()) {
             item("~홀로") { Section("이어지지 않은 카드", Modifier.padding(top = if (rows.isEmpty()) 0.dp else 24.dp)) }
-            itemsIndexed(alone, { _, c -> c.id }) { i, c -> CvRow(c.name, onClick = { g.showListed(c.id) }, lead = { CardMark(c, store, tones) }, desc = c.desc, line = i > 0, minHeight = 64.dp) }
+            itemsIndexed(alone, { _, c -> c.id }) { i, c -> CvRow(c.name, onClick = { g.showListed(c.id) }, lead = { CardMark(c, store, tones) }, desc = c.desc, line = i > 0) }
         }
     }
 }

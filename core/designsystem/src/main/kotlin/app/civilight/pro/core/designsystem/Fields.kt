@@ -168,6 +168,19 @@ fun CvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
+/** 고른 것 하나를 알리는 검은 칩. 누르면 풀린다. [label] = 읽어 줄 이름. */
+@Composable
+fun CvClearChip(text: String, label: String, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Cv.colors
+    Row(
+        modifier.heightIn(min = 48.dp).background(c.on, CircleShape).tap(CircleShape, onClear, label = label, onInk = true).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, Modifier.weight(1f, fill = false), style = Cv.type.item, color = c.inv, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Ic.Close, null, Modifier.size(16.dp), tint = c.inv)
+    }
+}
+
 /** 칩의 줄. 넘치면 가로로 스크롤하고, 화면 끝까지 흐른다. */
 @Composable
 fun ChipRow(modifier: Modifier = Modifier, bleed: Dp = Cv.gutter, content: @Composable RowScope.() -> Unit) = Row(

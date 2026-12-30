@@ -117,7 +117,7 @@ internal fun SpeakerSheet(
             if (list.isEmpty()) return
             item("~$title") { Text(title, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }, style = Cv.type.caption, color = Cv.colors.sub) }
             items(list, { it.id }) { p ->
-                CvRow(p.title.ifBlank { "이름 없음" }, onClick = { onPick(p) }, lead = { PageFace(p, store, tones, size = 40.dp, ring = p.id == now) }, desc = p.subtitle.ifBlank { null }, end = { RowCheck(p.id == now) }, selected = false, minHeight = 64.dp)
+                CvRow(p.title.ifBlank { "이름 없음" }, onClick = { onPick(p) }, lead = { PageFace(p, store, tones, size = 40.dp, ring = p.id == now) }, desc = p.subtitle.ifBlank { null }, end = { RowCheck(p.id == now) }, selected = false)
             }
         }
         group("이 장의 화자", mine)

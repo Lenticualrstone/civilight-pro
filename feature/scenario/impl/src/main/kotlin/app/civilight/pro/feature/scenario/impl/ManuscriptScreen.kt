@@ -65,6 +65,7 @@ import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalFlusher
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalPaperBottom
 import app.civilight.pro.core.ui.PageBar
@@ -104,7 +105,6 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
     var menu by remember { mutableStateOf<String?>(null) }
     var more by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<Chapter?>(null) }
-    val trash = rememberTrasher(app)
     val new = rememberNewChapter(store, { nav.go(ChapterKey(key.projectId, it)) }) { gone -> if ((nav.current as? ChapterKey)?.chapterId == gone) nav.back() }
 
     Column(Modifier.fillMaxSize()) {
@@ -133,18 +133,52 @@ internal fun ManuscriptContent(key: ManuscriptKey) {
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp + LocalPaperBottom.current)) {
             item("~제목") { Text(if (ordering) "순서 변경" else copy.manuscript, Modifier.page().padding(bottom = 12.dp).semantics { heading() }, style = Cv.type.title, color = Cv.colors.on) }
             chapterRows(order, reorder, ordering, stats, page = true, onOpen = { nav.go(ChapterKey(key.projectId, it.id)) }, onMenu = if (readOnly) null else ({ menu = it.id })) { c ->
-                CvMenu(menu == c.id, { if (menu == c.id) menu = null }, listOf(
-                    MenuItem("이름 변경", Ic.Pen) { rename = c },
-                    MenuItem("순서 변경", Ic.Swap, enabled = live.size > 1) { wants = true },
-                    MenuItem("보관함으로 이동", Ic.Drop) { store.shelve(c.id, notice) },
-                    MenuItem("삭제", Ic.Trash, danger = true) { trash.chapter(store, c.copy(index = live.indexOf(c)), stats[c.id]?.blocks ?: c.order.size) },
-                ), MenuPlace.Block, "장 메뉴")
+                ChapterRowMenu(menu == c.id, { if (menu == c.id) menu = null }, store, live, c, { rename = c }, { wants = true })
             }
             if (!readOnly && !ordering) item("~새 장") { Box(Modifier.page().padding(top = 12.dp)) { QuietButton("새 장", { new() }, icon = Ic.Plus, edge = EdgeAlign.Start) } }
         }
     }
     RenameSheet(rename, { rename = null }) { c, t -> store.rename(c.id, t.ifEmpty { chapterLabel(live.indexOfFirst { it.id == c.id }.coerceAtLeast(0), "") }, notice) }
 }
+
+/** 장 줄의 메뉴(원고 목록과 사이드바). 줄을 담은 Box 안에 둔다. [onGone] = 지운 뒤. */
+@Composable
+internal fun ChapterRowMenu(open: Boolean, onDismiss: () -> Unit, store: ProjectStore, live: List<Chapter>, c: Chapter, onRename: () -> Unit, onOrder: () -> Unit, onGone: () -> Unit = {}) {
+    val notice = LocalNotice.current
+    val flusher = LocalFlusher.current
+    val trash = rememberTrasher(LocalAppContainer.current)
+    CvMenu(open, onDismiss, listOf(
+        MenuItem("이름 변경", Ic.Pen, onClick = onRename),
+        MenuItem("순서 변경", Ic.Swap, enabled = live.size > 1, onClick = onOrder),
+        MenuItem("보관함으로 이동", Ic.Drop) { store.shelve(c.id, notice) },
+        // 옆에서 그 장을 고치던 중이었으면 고친 글도 휴지통에 함께 담기게 먼저 저장한다.
+        MenuItem("삭제", Ic.Trash, danger = true) { flusher.flush(); trash.chapter(store, c.copy(index = live.indexOf(c)), store.chapterStats.value[c.id]?.blocks ?: c.order.size, onGone) },
+    ), MenuPlace.Block, "장 메뉴")
+}
+
+/** 사이드바의 장 줄을 꾹 누른 것. 원고 목록과 같은 메뉴이고, 이름과 순서는 그 자리에서 시트로 바꾼다. */
+@Stable
+class SideChapters internal constructor() {
+    internal var menu by mutableStateOf<String?>(null)
+    internal var rename by mutableStateOf<Chapter?>(null)
+    internal var ordering by mutableStateOf(false)
+    fun open(c: Chapter) { menu = c.id }
+}
+
+/** 시트는 줄이 아니라 사이드바에 하나만 둔다. */
+@Composable
+fun rememberSideChapters(store: ProjectStore, live: List<Chapter>): SideChapters {
+    val s = remember(store) { SideChapters() }
+    val notice = LocalNotice.current
+    RenameSheet(s.rename, { s.rename = null }) { c, t -> store.rename(c.id, t.ifEmpty { chapterLabel(live.indexOfFirst { it.id == c.id }.coerceAtLeast(0), "") }, notice) }
+    OrderSheet(s.ordering, { s.ordering = false }, store, live)
+    return s
+}
+
+/** 줄을 담은 Box 안에. [onGone] = 지운 장의 화면에 있으면 나온다. */
+@Composable
+fun SideChapterMenu(s: SideChapters, store: ProjectStore, live: List<Chapter>, c: Chapter, onGone: () -> Unit) =
+    ChapterRowMenu(s.menu == c.id, { if (s.menu == c.id) s.menu = null }, store, live, c, { s.rename = c }, { s.ordering = true }, onGone)
 
 private const val STUCK = "읽기 전용이거나 웹에서 편집 중"
 

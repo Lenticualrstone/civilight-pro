@@ -305,7 +305,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         BlockListPane(
             Modifier.weight(1f).fillMaxWidth(), lines, order.value, list, follow, reorder, writer, ui, cast, links, voices, chapter, index, header, edit = !readOnly,
             // 사이드바가 나란히 보이는 화면에서만 끌어 보낸다. 접은 화면은 메뉴로.
-            carry = carry.takeIf { Cv.frame.wide && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
+            carry = carry.takeIf { Cv.frame.wide && !shell.shut && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
             onPage = { shell.peek(PageKey(key.projectId, it)) }, onBegin = { b, at -> writer.begin(b, at); write() }, onAfter = { if (pen.editing != null) writer.leaveEdit(); pen.insertAfter(it.id); write() },
             next = next?.let { n -> { ui.typing = typing(); open(n) } }, nextName = next?.let { n -> chapterName(n.title).ifEmpty { chapterLabel(live.indexOf(n), "") } }.orEmpty(),
             onNew = newChapter.takeIf { !readOnly && !chapter.archived },

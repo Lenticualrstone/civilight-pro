@@ -41,6 +41,15 @@ class WikiOrderTest {
         assertEquals(listOf("무진", "하늬"), g[1].pages.map { it.title })
     }
 
+    @Test fun `태그를 이름순으로 세고 고른 것만 남긴다`() {
+        val xs = listOf(page("a").copy(tags = listOf("선장", " 견습 ")), page("b").copy(tags = listOf("선장", "선장", "")), page("c"))
+        assertEquals(listOf("견습" to 1, "선장" to 2), tagCounts(xs))
+        assertEquals(listOf("a"), withTag(xs, "견습").map { it.id })
+        assertEquals(listOf("a", "b"), withTag(xs, "선장").map { it.id })
+        assertEquals(xs, withTag(xs, null))
+        assertEquals(emptyList(), tagCounts(listOf(page("c"))))
+    }
+
     private fun event(id: String, year: Int?, aff: String? = null, order: Int? = null) = page(id, Category.Event, aff = aff, year = year, order = order)
 
     @Test fun `연도 순서, 때 모름은 맨 뒤, 하위 사건은 상위 바로 아래`() {

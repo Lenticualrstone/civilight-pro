@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +92,7 @@ fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (wide) {
+            if (onMenu != null) IconBtn(Ic.Menu, "사이드바 펼치기", onMenu)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 // 경로가 두 칸 이상이면 앞 칸이 돌아가는 길이다.
                 if (onBack != null && crumbs.size <= 1) IconBtn(Ic.Back, "뒤로", onBack)
@@ -136,7 +138,13 @@ fun CvStrip(icon: ImageVector, text: String, modifier: Modifier = Modifier, acti
 
 // ── 사이드바의 줄 ──
 
-/** 사이드바의 한 줄. 높이 48, 고른 줄은 바닥색 면 + 굵게. [fold]가 있으면 오른쪽 화살표가 따로 눌린다. */
+/** 사이드바 줄의 오른쪽에 따로 눌리는 버튼(새 장 · 사이드바 접기). */
+class SideAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/**
+ * 사이드바의 한 줄. 높이 48, 고른 줄은 바닥색 면 + 굵게. [fold]가 있으면 오른쪽 화살표가 따로 눌린다. [action]은 그 앞에 선다.
+ * [folds] = 접을 것이 아직 없어도 화살표의 자리를 비워 둔다. [snug]면 폭이 글만큼이다(한 줄에 나란히).
+ */
 @Composable
 fun SideRow(
     text: String,
@@ -148,6 +156,10 @@ fun SideRow(
     indent: Boolean = false,
     fold: Boolean? = null,
     onFold: () -> Unit = {},
+    folds: Boolean = false,
+    action: SideAction? = null,
+    snug: Boolean = false,
+    longLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     slide: PickSlide? = null,
     slideKey: Any = text,
@@ -160,17 +172,19 @@ fun SideRow(
         selected -> Modifier.background(c.pick, RowShape)
         else -> Modifier
     }
-    Row(modifier.fillMaxWidth().then(pick), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.then(if (snug) Modifier else Modifier.fillMaxWidth()).then(pick), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).tap(RowShape, onClick, onLongClick = onLongClick).semantics { if (selected) this.selected = true }
-                .heightIn(min = 48.dp).padding(start = if (indent) 44.dp else 12.dp, end = 12.dp),
+            (if (snug) Modifier else Modifier.weight(1f)).tap(RowShape, onClick, onLongClick = onLongClick, longLabel = longLabel).semantics { if (selected) this.selected = true }
+                .heightIn(min = 48.dp).padding(start = if (indent) 44.dp else 12.dp, end = if (snug) 16.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (icon != null) RowIcon(icon)
-            Text(text, Modifier.weight(1f), style = if (selected) Cv.type.strong else Cv.type.plain, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, if (snug) Modifier else Modifier.weight(1f), style = if (selected) Cv.type.strong else Cv.type.plain, color = c.on, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (count != null) Text(count, style = Cv.type.caption, color = c.sub, maxLines = 1)
             end?.invoke(this)
         }
+        if (action != null) IconBtn(action.icon, action.label, action.onClick, tint = c.sub, size = if (action.icon === Ic.Plus) 18.dp else 20.dp)
+        if (fold == null && folds) Spacer(Modifier.width(44.dp))
         if (fold != null) {
             Box(Modifier.size(44.dp, 48.dp).tap(RowShape, onFold).semantics { contentDescription = if (fold) "$text 접기" else "$text 펼치기"; stateDescription = if (fold) "펼쳐짐" else "접힘" }, contentAlignment = Alignment.Center) {
                 Icon(Ic.Right, null, Modifier.size(18.dp).rotate(if (fold) 90f else 0f), tint = c.sub)
@@ -225,8 +239,8 @@ internal fun Modifier.slideMark(slide: PickSlide, selected: Any?, mark: DrawScop
 
 /** 사이드바 맨 위의 이름(프로젝트 전환). */
 @Composable
-fun SideTitle(text: String, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().tap(RowShape, onClick, label = label).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+fun SideTitle(text: String, onClick: () -> Unit, label: String, modifier: Modifier = Modifier.fillMaxWidth()) = Row(
+    modifier.tap(RowShape, onClick, label = label).heightIn(min = 48.dp).padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     Text(text, Modifier.weight(1f), style = Cv.type.section, color = Cv.colors.on, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -72,9 +72,10 @@ class MainActivity : ComponentActivity() {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
         val ctrl = KeyEvent.META_CTRL_ON
         data += KeyboardShortcutGroup("Civilight Pro", listOf(
-            KeyboardShortcutInfo("검색", KeyEvent.KEYCODE_K, ctrl),
+            KeyboardShortcutInfo("찾기", KeyEvent.KEYCODE_K, ctrl),
             KeyboardShortcutInfo("새 페이지", KeyEvent.KEYCODE_N, ctrl),
             KeyboardShortcutInfo("뒤로", KeyEvent.KEYCODE_LEFT_BRACKET, ctrl),
+            KeyboardShortcutInfo("사이드바 접기 · 펼치기", KeyEvent.KEYCODE_BACKSLASH, ctrl),
             KeyboardShortcutInfo("되돌리기", KeyEvent.KEYCODE_Z, ctrl),
             KeyboardShortcutInfo("굵게", KeyEvent.KEYCODE_B, ctrl),
             KeyboardShortcutInfo("기울임", KeyEvent.KEYCODE_I, ctrl),

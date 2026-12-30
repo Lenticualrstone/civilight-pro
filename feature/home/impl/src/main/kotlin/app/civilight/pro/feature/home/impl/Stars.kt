@@ -35,12 +35,6 @@ import app.civilight.pro.core.ui.PageMark
 import app.civilight.pro.core.ui.Tones
 import kotlinx.coroutines.launch
 
-/** 프로젝트 홈의 즐겨찾기: 손으로 옮긴 차례([order])대로, 아직 옮기지 않은 것은 그 뒤에 이름순으로. */
-internal fun starPages(pages: List<WikiPage>, order: List<String>): List<WikiPage> {
-    val at = order.withIndex().associate { (i, id) -> id to i }
-    return pages.filter { it.favorite && !it.archived }.sortedWith(compareBy<WikiPage> { at[it.id] ?: Int.MAX_VALUE }.thenBy { it.title })
-}
-
 /** [id]를 [to] 자리로 옮긴 차례. 바뀌지 않으면 null. */
 internal fun movedTo(ids: List<String>, id: String, to: Int): List<String>? {
     val from = ids.indexOf(id)

@@ -98,7 +98,7 @@ internal fun PageRow(
         CvRow(
             page.title, onClick = onClick, onLongClick = { menu = true }, longLabel = "메뉴 열기",
             lead = { PageMark(page, store, tones, size = face) },
-            desc = desc.ifBlank { null }, trail = trail, end = favoriteMark(page), selected = selected, line = line, minHeight = 64.dp,
+            desc = desc.ifBlank { null }, trail = trail, end = favoriteMark(page), selected = selected, line = line,
         )
         CvMenu(menu, { menu = false }, actions.items(page), MenuPlace.Block, page.title)
     }
@@ -108,7 +108,7 @@ internal fun PageRow(
 internal fun favoriteMark(page: WikiPage): (@Composable RowScope.() -> Unit)? =
     if (page.favorite) ({ RowIcon(Ic.StarOn, Cv.colors.gold) }) else null
 
-/** 위 막대의 「더 보기」: 웹 연결, 이 목록의 정렬([sorts]) 뒤에 페이지 종류 편집 · 보관함. */
+/** 위 막대의 「더 보기」: 웹 연결, 이 목록의 정렬과 태그([sorts]) 뒤에 페이지 종류 편집 · 보관함. */
 @Composable
 internal fun WikiMore(projectId: String, readOnly: Boolean, sorts: List<MenuItem> = emptyList()) {
     val nav = LocalNavigator.current
@@ -120,8 +120,8 @@ internal fun WikiMore(projectId: String, readOnly: Boolean, sorts: List<MenuItem
         CvMenu(
             open, { open = false },
             listOfNotNull(link?.let { MenuItem(it.title, Ic.Globe) { it.start() } }) + sorts + listOfNotNull(
-                if (readOnly) null else MenuItem("페이지 종류 편집") { nav.go(ProjectSettingsKey(projectId)) },
-                MenuItem(copy.archived) { nav.go(ArchiveKey(projectId)) },
+                if (readOnly) null else MenuItem("페이지 종류 편집", Ic.Pen) { nav.go(ProjectSettingsKey(projectId)) },
+                MenuItem(copy.archived, Ic.Book) { nav.go(ArchiveKey(projectId)) },
             ),
             title = "더 보기",
         )

@@ -250,6 +250,10 @@ data class AppSettings(
     val sideChapters: Boolean = true,
     /** 사이드바에서 위키를 펼쳐 두었는지. */
     val sideWiki: Boolean = false,
+    /** 사이드바에서 즐겨찾기를 펼쳐 두었는지. */
+    val sideStars: Boolean = true,
+    /** 펼친 화면에서 사이드바를 접어 두었는지. */
+    val sideShut: Boolean = false,
 ) {
     companion object {
         /** 지금 디자인 번호([design]). */

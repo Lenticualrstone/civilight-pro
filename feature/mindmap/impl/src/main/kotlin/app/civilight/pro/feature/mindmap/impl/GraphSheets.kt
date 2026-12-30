@@ -126,7 +126,7 @@ internal fun FindSheet(open: Boolean, onDismiss: () -> Unit, title: String, all:
     CvSearch(find, { find = it }, "이름으로 검색", Modifier.focusRequester(focus), onSearch = { here.firstOrNull()?.let { onShow(it.on!!) } ?: away.singleOrNull()?.let { onAdd(it.item) } })
     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
         if (here.isEmpty() && away.isEmpty()) item("~없음") { if (q.isEmpty()) Text("카드 없음", Modifier.padding(vertical = 20.dp), style = Cv.type.note, color = Cv.colors.sub) else None(q) }
-        items(here, { it.on!! }) { c -> CvRow(c.card.name, onClick = { onShow(c.on!!) }, lead = { CardMark(c.card, store, tones) }, desc = c.card.desc.ifEmpty { null }, line = c !== here.first(), minHeight = 64.dp) }
+        items(here, { it.on!! }) { c -> CvRow(c.card.name, onClick = { onShow(c.on!!) }, lead = { CardMark(c.card, store, tones) }, desc = c.card.desc.ifEmpty { null }, line = c !== here.first()) }
         if (away.isNotEmpty()) {
             item("~밖") { Text("${word}에 없음 · 누르면 추가", Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }, style = Cv.type.caption, color = Cv.colors.sub) }
             items(away, { "+" + it.key }) { c -> CvRow(c.card.title, onClick = { onAdd(c.item) }, lead = { CardMark(c.card, store, tones) }, desc = c.card.desc, end = { RowIcon(Ic.Plus) }, line = c !== away.first()) }
