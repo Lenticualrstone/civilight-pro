@@ -434,6 +434,8 @@ fun CvSheet(
     modifier: Modifier = Modifier,
     scroll: Boolean = true,
     dialogWidth: Dp = 540.dp,
+    /** 펼친 화면에서 가운데 대신 위에서 이만큼 내려온 자리에 붙인다. 적는 동안 높이가 바뀌어도 입력란은 제자리에 있다. */
+    dialogTop: Dp? = null,
     dismissable: Boolean = true,
     titleShown: Boolean = true,
     onBack: (() -> Unit)? = null,
@@ -517,8 +519,8 @@ fun CvSheet(
     Box(Modifier.fillMaxSize()) {
         Scrim(p, open, if (wide) null else rest, if (dismissable) onDismiss else ({}))
         Box(
-            Modifier.fillMaxSize().onSizeChanged { rest.room = it.height.toFloat() }.windowInsetsPadding(if (wide) WindowInsets.safeDrawing.union(ime) else ime).sheetRoom(ime, short, if (wide) 24.dp else 56.dp, if (wide) 24.dp else 0.dp),
-            contentAlignment = if (wide) Alignment.Center else Alignment.BottomCenter,
+            Modifier.fillMaxSize().onSizeChanged { rest.room = it.height.toFloat() }.windowInsetsPadding(if (wide) WindowInsets.safeDrawing.union(ime) else ime).sheetRoom(ime, short, if (wide) dialogTop ?: 24.dp else 56.dp, if (wide) 24.dp else 0.dp),
+            contentAlignment = if (!wide) Alignment.BottomCenter else if (dialogTop != null) Alignment.TopCenter else Alignment.Center,
         ) {
             Column(
                 modifier.onFocusChanged { holds[0] = it.hasFocus }.widthIn(max = if (wide) dialogWidth else 640.dp).fillMaxWidth().then(if (wide) Modifier.padding(horizontal = 24.dp) else Modifier)

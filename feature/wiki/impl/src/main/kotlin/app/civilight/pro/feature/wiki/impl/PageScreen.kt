@@ -78,9 +78,12 @@ import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.FindSheet
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
+import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.LocalShell
+import app.civilight.pro.core.ui.OnFindKey
 import app.civilight.pro.core.ui.Opening
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.RichClipboard
@@ -90,9 +93,11 @@ import app.civilight.pro.core.ui.imeTargetBottom
 import app.civilight.pro.core.ui.isHeld
 import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.pagePadding
+import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
+import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.mindmap.api.NodesKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -146,13 +151,21 @@ internal fun PageDetailScreen(key: PageKey) {
     LaunchedEffect(key.pageId) { if (Opening.take(key.pageId) && edit) calls.start() }
     desk.env.onGraph = { calls.leave(); nav.switchTo(NodesKey(key.projectId, focusPageId = key.pageId)) }
 
+    // ── 찾기 ──
+    var finding by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    val inPane = LocalInPane.current
+    val foundPage = rememberNewPage(LocalAppContainer.current) { made -> calls.away(); nav.go(if (made.isChapter) ChapterKey(made.projectId, made.id) else PageKey(made.projectId, made.id)) }
+    fun find(byKey: Boolean) { writing = calls.aside() || byKey; finding = true }
+    if (!inPane) OnFindKey { find(true) }
+
     PageFrame(
         desk, p, pages, categories, ctx, edit, calls, name = "page:${key.pageId}",
         bar = { named ->
             PageBar(
                 if (named) p.title.ifBlank { "이름 없음" } else "",
                 crumbs = listOf(Crumb(copy.wiki) { calls.leave(); nav.go(WikiKey(key.projectId)) }, Crumb(kind.ifEmpty { "페이지" }) { calls.leave(); nav.go(WikiKey(key.projectId, p.kind)) }, Crumb(p.title.ifBlank { "이름 없음" })),
-            ) { PageBarActions(desk, p, readOnly, edit, named, calls) }
+            ) { PageBarActions(desk, p, readOnly, edit, calls) { find(false) } }
         },
         head = { side ->
             item("~제목") {
@@ -176,6 +189,13 @@ internal fun PageDetailScreen(key: PageKey) {
         },
     )
     PageSheets(desk, p, pages, categories, ctx, tones, edit, calls, tieList)
+    FindSheet(
+        finding, { finding = false }, store, key.pageId, writing,
+        onPage = { finding = false; if (it.id != key.pageId) { calls.away(); nav.go(PageKey(key.projectId, it.id)) } },
+        onChapter = { finding = false; calls.away(); nav.go(ChapterKey(key.projectId, it.id)) },
+        onMake = if (readOnly) null else ({ name -> finding = false; foundPage.open(key.projectId, title = name) }),
+        onBody = { finding = false; calls.away(); nav.go(SearchKey(key.projectId, it)) },
+    )
 }
 
 /** 지운 페이지는 화면이 물러나는 동안 마지막 모습을 그대로 둔다. 그래도 남아 있으면(다른 곳에서 지움) null. */

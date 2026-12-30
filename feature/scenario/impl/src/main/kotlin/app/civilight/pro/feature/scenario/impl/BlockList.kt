@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,10 +42,12 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvMenu
 import app.civilight.pro.core.designsystem.CvMotion
+import app.civilight.pro.core.designsystem.EdgeAlign
 import app.civilight.pro.core.designsystem.Ic
-import app.civilight.pro.core.designsystem.LocalNotice
+import app.civilight.pro.core.designsystem.IconBtn
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.MenuPlace
+import app.civilight.pro.core.designsystem.QuietButton
 import app.civilight.pro.core.designsystem.Reorder
 import app.civilight.pro.core.designsystem.floating
 import app.civilight.pro.core.designsystem.page
@@ -69,7 +72,11 @@ internal class ChapterUi {
     var more by mutableStateOf(false)
     var ordering by mutableStateOf(false)
     var linking by mutableStateOf(false)
-    var side by mutableStateOf(false)
+    /** 「페이지와 장 찾기」. [byKey] = 자판으로 열었다(화면 자판이 없어도 바로 적게). */
+    var finding by mutableStateOf(false)
+    var byKey = false
+    /** 시트에서 다른 화면으로 갔다: 쓰던 자리로 커서를 돌리지 않는다. */
+    var gone = false
     /** 다른 장으로 보낼 블록(장 고르기 시트). */
     var sending by mutableStateOf<String?>(null)
     var rename by mutableStateOf<Chapter?>(null)
@@ -82,7 +89,7 @@ internal class ChapterUi {
         private set
     var dropped: String? = null
     /** 입력란을 덮는 시트가 떠 있는가. */
-    val sheet: Boolean get() = speakers != null || linking || side || ordering || sending != null || rename != null
+    val sheet: Boolean get() = speakers != null || linking || finding || ordering || sending != null || rename != null
     /** 쓰던 중에 연 시트: 키보드를 띄운 채 초점만 시트의 검색란으로 옮긴다. */
     var find by mutableStateOf(false)
     /** 메뉴를 열기 직전에 키보드로 쓰고 있었는지. */
@@ -106,6 +113,7 @@ internal class ChapterUi {
 internal fun BlockListPane(
     modifier: Modifier, lines: List<Line>, order: List<String>?, list: LazyListState, follow: Follow, reorder: Reorder, writer: Writer, ui: ChapterUi, cast: Cast, links: Links,
     voices: List<String>, chapter: Chapter, index: Int, header: Boolean, edit: Boolean, carry: Carry?, elsewhere: Boolean, onPage: (String) -> Unit, onBegin: (Block, Int?) -> Unit, onAfter: (Block) -> Unit, onDelete: (Block) -> Unit,
+    next: (() -> Unit)?, nextName: String, onNew: (() -> Unit)?,
 ) {
     val pen = writer.pen
     val shown = remember(lines, order) { order?.let { arranged(lines, it) } } ?: lines
@@ -184,12 +192,33 @@ internal fun BlockListPane(
                     },
                 )
             }
-            item("~끝") { Spacer(Modifier.height(14.dp)) }
+            item("~끝") { if (shown.isEmpty()) Spacer(Modifier.height(14.dp)) else ChapterEnd(next, nextName, onNew, ui.moving == null) }
         }
         if (shown.isEmpty()) EmptyChapter(chapterName(chapter.title).ifEmpty { chapterLabel(index, "") }, edit, header)
         if (carry != null) Carried(carry, cast, links)
         ToEnd(list, Modifier.align(Alignment.BottomEnd)) { pen.insertAfter(null); follow.toEnd() }
     }
+}
+
+/** 다른 종류로 바꾸는 줄의 그림. */
+private fun BlockType.icon() = when (this) { BlockType.Dialogue -> Ic.User; BlockType.Direction -> Ic.Text; BlockType.Scene -> Ic.Lines }
+
+/** 편집 막대의 더 보기: 고치던 줄에 바로 하는 일. 화자를 바꿔도 고치던 글과 편집은 이어지고, 나머지는 고친 글을 먼저 저장한다. */
+@Composable
+internal fun EditMore(b: Block, ui: ChapterUi, writer: Writer, onLink: () -> Unit, onDelete: (Block) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    IconBtn(Ic.More, "블록 더 보기", { open = true })
+    CvMenu(open, { open = false }, buildList {
+        if (b.type == BlockType.Dialogue) add(MenuItem("화자 변경", Ic.User) { ui.speakers = "" })
+        // 지침을 쓸 때 이 자리에 있던 페이지 링크. 고치는 동안에는 여기로 온다.
+        if (b.type == BlockType.Direction) add(MenuItem("페이지 링크 추가", Ic.Clip, onClick = onLink))
+        for (t in BlockType.entries) if (t != b.type) add(MenuItem("${t.label().ro()} 전환", t.icon()) { writer.turn(b, t) })
+        add(MenuItem("옮기기", Ic.Swap) {
+            writer.leaveEdit()
+            if (writer.pen.editing == null) writer.indexOf(b.id).let { if (it >= 0) ui.moving = Moving(b.id, it) }
+        })
+        add(MenuItem("삭제", Ic.Trash, danger = true) { onDelete(b) })
+    }, title = "블록 더 보기")
 }
 
 /** 블록에 붙는 두 메뉴. 처음 열 때부터만 자리를 잡는다(스크롤하는 줄마다 메뉴를 두지 않게). */
@@ -207,7 +236,7 @@ private fun BoxScope.Menus(b: Block, ui: ChapterUi, writer: Writer, voices: List
             who?.let { add(MenuItem("화자 페이지 보기", Ic.Book) { onPage(it) }) }
         }
         val t = b.type.next()
-        add(MenuItem("${t.label().ro()} 전환", when (t) { BlockType.Dialogue -> Ic.User; BlockType.Direction -> Ic.Text; BlockType.Scene -> Ic.Lines }) { writer.turn(b, t) })
+        add(MenuItem("${t.label().ro()} 전환", t.icon()) { writer.turn(b, t) })
         add(MenuItem("아래에 추가", Ic.Plus) { onAfter(b) })
         add(MenuItem("옮기기", Ic.Swap) { writer.indexOf(b.id).let { if (it >= 0) ui.moving = Moving(b.id, it) } })
         if (elsewhere) add(MenuItem("다른 장으로 옮기기", Ic.Right) { ui.sending = b.id })
@@ -238,6 +267,13 @@ private fun EmptyChapter(name: String, edit: Boolean, header: Boolean) = Column(
     if (edit) Text("아래에 첫 줄 입력 · 얼굴을 눌러 화자 전환", style = Cv.type.input, color = Cv.colors.sub)
 }
 
+/** 장의 맨 끝: 다음 장으로, 마지막 장이면 새 장. 읽기 전용인 마지막 장에는 아무것도 없다. 줄의 아래 여백까지 더해 늘 같은 높이다. */
+@Composable
+private fun ChapterEnd(next: (() -> Unit)?, name: String, onNew: (() -> Unit)?, enabled: Boolean) = Box(Modifier.page().padding(vertical = 8.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+    if (next != null) QuietButton("다음 장 · $name", next, icon = Ic.Right, edge = EdgeAlign.Start, enabled = enabled)
+    else if (onNew != null) QuietButton("새 장", onNew, icon = Ic.Plus, edge = EdgeAlign.Start, enabled = enabled)
+}
+
 /** 한 화면 넘게 올라가 있을 때만: 맨 아래로. */
 @Composable
 private fun ToEnd(list: LazyListState, modifier: Modifier, go: suspend () -> Unit) {
@@ -251,9 +287,8 @@ private fun ToEnd(list: LazyListState, modifier: Modifier, go: suspend () -> Uni
     }
     val scope = rememberCoroutineScope()
     if (!far) return
-    // 알림(높이 56)이 뜨면 그 위로 비킨다.
-    val up = if (LocalNotice.current.shown) 64.dp else 0.dp
-    Box(modifier.padding(end = Cv.gutter - 8.dp, bottom = 12.dp + up).size(48.dp).floating(CircleShape, Cv.colors.menu).tap(CircleShape, { scope.launch { go() } }).semantics { contentDescription = "맨 아래로" }, contentAlignment = Alignment.Center) {
+    // 알림(높이 56)이 뜨는 자리 위에 늘 있다. 누르려는 순간 알림이 떠도 달아나지 않는다.
+    Box(modifier.padding(end = Cv.gutter - 8.dp, bottom = 76.dp).size(48.dp).floating(CircleShape, Cv.colors.menu).tap(CircleShape, { scope.launch { go() } }).semantics { contentDescription = "맨 아래로" }, contentAlignment = Alignment.Center) {
         Icon(Ic.Down, null, Modifier.size(22.dp), tint = Cv.colors.on)
     }
 }

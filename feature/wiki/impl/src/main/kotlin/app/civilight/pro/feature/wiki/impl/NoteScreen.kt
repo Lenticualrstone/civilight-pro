@@ -113,7 +113,8 @@ internal fun NoteDetailScreen(key: NoteKey) {
             val name = p.title.ifBlank { "제목 없음" }
             PageBar(if (named) name else "", crumbs = listOf(Crumb(copy.notes) { calls.leave(); nav.back() }, Crumb(name))) {
                 if (!readOnly) SaveSlot(store)
-                if (!readOnly && desk.draft.canUndo) IconBtn(Ic.Undo, "되돌리기", { desk.draft.undo() })
+                // 자리를 지키고, 할 수 없으면 흐리게만.
+                if (!readOnly) IconBtn(Ic.Undo, "되돌리기", { desk.draft.undo() }, enabled = desk.draft.canUndo)
                 if (!readOnly) IconBtn(Ic.Tack, if (p.favorite) "상단 고정 해제" else "상단에 고정", { desk.draft.flag { it.copy(favorite = !it.favorite) } }, tint = if (p.favorite) Cv.colors.accent else Cv.colors.on, on = p.favorite)
                 Box {
                     IconBtn(Ic.More, "더 보기", { more = true })

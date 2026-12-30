@@ -31,7 +31,7 @@ internal class Follow(val list: LazyListState) {
 
     val atEnd: Boolean get() = !list.canScrollForward
     /** 끝의 빈칸이 조금 가렸어도 마지막 블록이 다 보이면 맨 아래를 보는 것으로 친다. */
-    private val seesEnd: Boolean get() = atEnd || list.layoutInfo.let { i -> i.visibleItemsInfo.lastOrNull()?.index == i.totalItemsCount - 1 }
+    val seesEnd: Boolean get() = atEnd || list.layoutInfo.let { i -> i.visibleItemsInfo.lastOrNull()?.index == i.totalItemsCount - 1 }
     private val last: Int get() = (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
 
     /** 화면을 짤 때마다, 놓기 전에 부른다. [now] = 창의 틀과 글자 크기. */

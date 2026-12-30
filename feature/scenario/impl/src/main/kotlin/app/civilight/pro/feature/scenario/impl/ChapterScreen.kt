@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,16 +56,18 @@ import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.FindSheet
+import app.civilight.pro.core.ui.FlightSlot
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
+import app.civilight.pro.core.ui.OnFindKey
 import app.civilight.pro.core.ui.OnFlush
 import app.civilight.pro.core.ui.Opening
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ReadOnlyStrip
 import app.civilight.pro.core.ui.RichClipboard
-import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.SaveStrip
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterName
@@ -80,6 +83,7 @@ import app.civilight.pro.core.ui.rememberTextSender
 import app.civilight.pro.core.ui.rememberTones
 import app.civilight.pro.core.ui.rememberTrasher
 import app.civilight.pro.core.ui.webEditing
+import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -171,7 +175,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (!it) look() } }
     OnFlush { writer.saveEdit(); writer.remember(); look() }
     DisposableEffect(writer) { onDispose { writer.leaveEdit() } }
-    writer.atEnd = { follow.atEnd }
+    writer.atEnd = { follow.seesEnd }
 
     // ── 고르는 중인 것 ──
     val ui = remember { ChapterUi() }
@@ -204,12 +208,13 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         var back = false
         snapshotFlow { ui.sheet }.collect { open ->
             if (open) {
-                back = typing()
+                back = typing() || ui.finding && ui.byKey
+                ui.gone = false
                 val (tall, some) = searchable
-                ui.find = back && tall && (ui.linking || ui.side || ui.speakers != null && some)
+                ui.find = back && tall && (ui.linking || ui.finding || ui.speakers != null && some) || ui.finding && ui.byKey
                 // 이름 시트의 칸은 스스로 초점을 받는다.
                 if (!ui.find && ui.rename == null) { focuser.clearFocus(); keyboard?.hide() }
-            } else { ui.find = false; if (back) { back = false; write() } }
+            } else { ui.find = false; if (back) { back = false; if (!ui.gone) write() } }
         }
     }
     LaunchedEffect(pen.editing?.id, pen.after) { follow.hold = pen.editing?.id ?: pen.after }
@@ -247,6 +252,11 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     val export = rememberTextSender()
     val newPage = rememberNewPage(app) { made -> ui.pick(made.id, writer) }
     val newChapter = rememberNewChapter(store, { nav.replace(ChapterKey(key.projectId, it)) }) { gone -> if ((nav.current as? ChapterKey)?.chapterId == gone) nav.replace(ChapterKey(key.projectId, cid)) }
+    // 찾기에서 만든 페이지는 쓰던 장을 두고 옆에서 본다.
+    val foundPage = rememberNewPage(app) { made -> if (made.isChapter) nav.replace(ChapterKey(key.projectId, made.id)) else shell.peek(PageKey(key.projectId, made.id)) }
+    fun delete(b: Block) { writer.saveEdit(); trash.block(store, cid, writer.block(b.id) ?: b) { restore -> writer.deleted(b.id, restore) } }
+    fun find(byKey: Boolean) { ui.typing = typing() || byKey; ui.byKey = byKey; ui.finding = true }
+    OnFindKey { find(byKey = true) }
     fun open(c: Chapter) { if (ui.typing) Opening.mark(c.id); nav.replace(ChapterKey(key.projectId, c.id)) }
     val next = live.getOrNull(live.indexOfFirst { it.id == cid } + 1)?.takeIf { it.id != cid && live.any { l -> l.id == cid } }
 
@@ -261,10 +271,11 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                 onTitle = { ui.typing = typing(); ui.chapters = true }, titleLabel = "장 목록", titleOpen = ui.chapters,
             ) {
                 val chars = remember(blocks, links) { charsOf(blocks, links::title) }
-                if (blocks.isNotEmpty()) SaveSlot(store, prefix = if (roomy) "${chars.comma()}자 · " else "")
+                if (blocks.isNotEmpty() && roomy) Text("${chars.comma()}자", Modifier.padding(horizontal = 8.dp), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1)
+                FlightSlot(store)
                 // 자리를 지키고, 할 수 없으면 흐리게만.
                 if (!readOnly) IconBtn(Ic.Undo, "되돌리기", { writer.undo() }, enabled = writer.canUndo && ui.moving == null)
-                if (header) IconBtn(Ic.Panel, "사이드 보기", { if (shell.peek != null) shell.peek(null) else ui.side = true }, on = shell.peek != null)
+                IconBtn(Ic.Search, "페이지와 장 찾기", { find(byKey = false) })
                 Box {
                     IconBtn(Ic.More, "더 보기", { ui.typing = typing(); ui.more = true })
                     val door = LocalLinkDoor.current
@@ -296,8 +307,10 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
             // 사이드바가 나란히 보이는 화면에서만 끌어 보낸다. 접은 화면은 메뉴로.
             carry = carry.takeIf { Cv.frame.wide && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
             onPage = { shell.peek(PageKey(key.projectId, it)) }, onBegin = { b, at -> writer.begin(b, at); write() }, onAfter = { if (pen.editing != null) writer.leaveEdit(); pen.insertAfter(it.id); write() },
+            next = next?.let { n -> { ui.typing = typing(); open(n) } }, nextName = next?.let { n -> chapterName(n.title).ifEmpty { chapterLabel(live.indexOf(n), "") } }.orEmpty(),
+            onNew = newChapter.takeIf { !readOnly && !chapter.archived },
             // 고치던 글도 휴지통에 함께 담기게 먼저 저장한다. 확인 창에서 그만두면 편집은 이어진다.
-            onDelete = { writer.saveEdit(); trash.block(store, cid, writer.block(it.id) ?: it) { restore -> writer.deleted(it.id, restore) } },
+            onDelete = ::delete,
         )
         // 막대가 바뀌어도 본문과의 선은 한 줄로 그대로 있다. 띠만 있는 자리에서는 아래에 글이 더 남았을 때만 보인다.
         val more by remember(list) { derivedStateOf { list.canScrollForward } }
@@ -313,7 +326,9 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                 }
                 // 복사한 글에 링크의 기호가 나가지 않고, 앱에서 복사한 링크는 붙여도 링크로 남는다.
                 else -> RichClipboard(null, { links.title(it) }, literal = true) {
-                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }, { writer.canUndo.also { if (it) writer.undo() } }) })
+                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }, { writer.canUndo.also { if (it) writer.undo() } }) }) {
+                        pen.editing?.let { b -> EditMore(b, ui, writer, onLink = { ui.linking = true }, onDelete = ::delete) }
+                    }
                 }
             }
         }
@@ -324,7 +339,14 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         newPage.open(key.projectId, Category.Character, fixed = true, title = name)
     }
     PageSheet(ui.linking, { ui.linking = false }, "페이지 링크", store, tones, pages, ui.find) { ui.linking = false; pen.insert(WikiText.linkToken(it.id)) }
-    PageSheet(ui.side, { ui.side = false }, "사이드 보기", store, tones, pages, ui.find) { ui.side = false; shell.peek(PageKey(key.projectId, it.id)) }
+    FindSheet(
+        ui.finding, { ui.finding = false }, store, cid, ui.find, remember(people2, blocks) { people2.filter { p -> blocks.any { it.speaker == p.id } } },
+        // 페이지는 쓰던 장을 두고 옆에서. 닫으면 쓰던 자리로 돌아온다.
+        onPage = { ui.finding = false; shell.peek(PageKey(key.projectId, it.id)) },
+        onChapter = { ui.finding = false; if (it.id != cid) { ui.gone = true; open(it) } },
+        onMake = if (readOnly) null else ({ name -> ui.finding = false; foundPage.open(key.projectId, title = name) }),
+        onBody = { ui.gone = true; ui.finding = false; nav.go(SearchKey(key.projectId, it)) },
+    )
     SendSheet(ui.sending != null, { ui.sending = null }, live, cid) { c ->
         val id = ui.sending
         ui.sending = null

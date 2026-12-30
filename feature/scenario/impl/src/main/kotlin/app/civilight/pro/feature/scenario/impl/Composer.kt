@@ -88,7 +88,7 @@ private fun fieldKeys(e: KeyEvent, pen: ComposerState, acts: ComposerActs): Bool
  * 낮은 창에서는 같은 네 조각을 한 줄로 놓는다(입력란은 하나뿐이라 접고 펴도 키보드와 글이 이어진다).
  */
 @Composable
-internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs) {
+internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs, more: @Composable () -> Unit = {}) {
     val short = Cv.frame.short
     val editing = pen.editing != null
     val lineHeight = Cv.type.input.lineHeight
@@ -112,7 +112,8 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
             } else Box(Modifier.bleed(10.dp, 0.dp).horizontalScroll(rememberScrollState())) {
                 Box(Modifier.padding(start = 10.dp)) { CvModes(Modes.map { it.label() }, Modes.indexOf(pen.mode), { pen.turn(Modes[it]) }) }
             }
-            when (pen.mode) {
+            // 고치는 동안에는 옆 얼굴 대신 더 보기가 앉는다. 화자는 그 안에서 바꾼다.
+            if (editing) Box { more() } else when (pen.mode) {
                 BlockType.Dialogue -> Faces(row, pen.speaker, slide, cast, acts, end = if (short) 0.dp else 6.dp)
                 BlockType.Direction -> Box(Modifier.bleed(0.dp, if (short) 0.dp else 13.dp)) { IconBtn(Ic.Clip, "페이지 링크 추가", acts.link, tint = Cv.colors.sub) }
                 BlockType.Scene -> Spacer(Modifier.height(48.dp))
