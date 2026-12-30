@@ -75,6 +75,9 @@ internal class ChapterUi {
     /** 「페이지와 장 찾기」. [byKey] = 자판으로 열었다(화면 자판이 없어도 바로 적게). */
     var finding by mutableStateOf(false)
     var byKey = false
+    /** 입력란에 커서가 있는지, 찾기를 열 때 있었는지. 읽기만 하던 중이었으면 닫은 뒤에도 입력란을 건드리지 않는다. */
+    var inField = false
+    var held = false
     /** 시트에서 다른 화면으로 갔다: 쓰던 자리로 커서를 돌리지 않는다. */
     var gone = false
     /** 다른 장으로 보낼 블록(장 고르기 시트). */

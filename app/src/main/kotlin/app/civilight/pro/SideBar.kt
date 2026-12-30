@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +39,7 @@ import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
+import app.civilight.pro.core.ui.NewPageDoor
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterSeat
 import app.civilight.pro.core.ui.dropSeat
@@ -59,6 +61,7 @@ import app.civilight.pro.feature.mindmap.api.NoteMapKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
 import app.civilight.pro.feature.scenario.impl.SideChapterMenu
+import app.civilight.pro.feature.scenario.impl.SideChapters
 import app.civilight.pro.feature.scenario.impl.rememberSideChapters
 import app.civilight.pro.feature.settings.api.SettingsKey
 import app.civilight.pro.feature.wiki.api.NoteKey
@@ -67,18 +70,46 @@ import app.civilight.pro.feature.wiki.api.WikiKey
 
 /** 사이드바. 프로젝트 안이면 그 프로젝트의 것, 아니면 메인 홈의 것. [onGone] = 줄을 눌러 옮겨 간 뒤(서랍 닫기). */
 @Composable
-internal fun SideBar(stack: List<NavKey>, nav: StackNavigator, onGone: () -> Unit) {
+internal fun SideBar(stack: List<NavKey>, nav: StackNavigator, doors: SideDoors?, onGone: () -> Unit) {
     val top = stack.last()
     val low = when { top is NotesKey || top is NoteKey || top is NoteMapKey -> NotesKey; top is TrashKey || isSettings(top) -> SettingsKey; else -> null }
     val lowSlide = rememberPickSlide()
     val at = project(stack)
     Column(Modifier.fillMaxSize()) {
         // 프로젝트를 바꾸면 줄도 스크롤도 새것이다.
-        key(at) { Box(Modifier.weight(1f).fillMaxWidth()) { if (at == null) HomeSide(top, nav, onGone) else ProjectSide(at, top, nav, onGone) } }
+        key(at) { Box(Modifier.weight(1f).fillMaxWidth()) { if (at == null || doors == null) HomeSide(top, nav, onGone) else ProjectSide(at, top, nav, doors, onGone) } }
         // 메모와 설정은 메인 홈과 프로젝트를 오가도 그대로 있다.
         // 줄이 늘어난 만큼 한 줄에 나란히. 글자가 아주 크면 두 줄로 내려앉는다.
         FlowRow(Modifier.fillMaxWidth().pickSlide(lowSlide, low)) { LowRows(low, lowSlide) { nav.switchTo(it); onGone() } }
     }
+}
+
+/**
+ * 사이드바의 줄에서 여는 것들. 사이드바는 접거나 사이드 보기가 열리거나 기기를 접고 펴면 통째로 사라지므로,
+ * 떠 있는 시트와 적던 이름이 남게 뿌리([Places])가 들고 있는다.
+ */
+internal class SideDoors(val newPage: NewPageDoor, val newChapter: () -> Unit, val chapters: SideChapters, all: MutableState<Boolean>) {
+    /** 즐겨찾기를 다섯 너머까지 펼쳤는지. */
+    var allStars by all
+}
+
+@Composable
+internal fun rememberSideDoors(project: String, nav: StackNavigator, onGone: () -> Unit): SideDoors {
+    val app = LocalAppContainer.current
+    val store = rememberProjectStore(project)
+    val chapters by store.chapters.collectAsState()
+    val live = remember(chapters) { chapters.filter { !it.archived }.sortedBy { it.index } }
+    fun go(k: NavKey) { nav.switchTo(k); onGone() }
+    // 서랍은 만들 때까지 뒤에 그대로 있다 — 그만두면 있던 자리로.
+    val newPage = rememberNewPage(app) { p -> go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
+    // 되돌리면 새 장을 만들기 전에 쓰던 장으로.
+    val before = remember { arrayOfNulls<ChapterKey>(1) }
+    val newChapter = rememberNewChapter(store, { before[0] = nav.current as? ChapterKey; go(ChapterKey(project, it)) }) { gone ->
+        if ((nav.current as? ChapterKey)?.chapterId == gone) before[0]?.let(nav::replace) ?: nav.back()
+    }
+    val menu = rememberSideChapters(store, live)
+    val all = rememberSaveable { mutableStateOf(false) }
+    return remember(newPage, newChapter, menu, all) { SideDoors(newPage, newChapter, menu, all) }
 }
 
 /** 이름 줄([head])은 맨 위에 붙어 있고 가운데만 넘긴다. */
@@ -130,7 +161,7 @@ private fun HomeSide(top: NavKey, nav: StackNavigator, onGone: () -> Unit) {
 }
 
 @Composable
-private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, onGone: () -> Unit) {
+private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, doors: SideDoors, onGone: () -> Unit) {
     val app = LocalAppContainer.current
     val copy = LocalAppCopy.current
     val store = rememberProjectStore(project)
@@ -145,8 +176,7 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, onGon
     val counts = remember(pages) { pages.filter { !it.archived }.groupingBy { it.kind }.eachCount() }
     val total = counts.values.sum()
     val stars = remember(pages, meta?.starOrder) { starPages(pages, meta?.starOrder.orEmpty()) }
-    var allStars by rememberSaveable { mutableStateOf(false) }
-    val shownStars = sideStars(stars, allStars)
+    val shownStars = sideStars(stars, doors.allStars)
     val openCh = settings.sideChapters
     val openWiki = settings.sideWiki
     val openStars = settings.sideStars
@@ -165,14 +195,6 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, onGon
         else -> if (isSettings(top)) SettingsKey else "home"
     }
     fun go(k: NavKey) { nav.switchTo(k); onGone() }
-    // 서랍은 만들 때까지 뒤에 그대로 있다 — 그만두면 있던 자리로.
-    val newPage = rememberNewPage(app) { p -> go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
-    // 되돌리면 새 장을 만들기 전에 쓰던 장으로.
-    val before = remember { arrayOfNulls<ChapterKey>(1) }
-    val newChapter = rememberNewChapter(store, { before[0] = nav.current as? ChapterKey; go(ChapterKey(project, it)) }) { gone ->
-        if ((nav.current as? ChapterKey)?.chapterId == gone) before[0]?.let(nav::replace) ?: nav.back()
-    }
-    val chapterMenu = rememberSideChapters(store, live)
 
     SideFrame(slide, sel, head = { ProjectSwitch(project, meta?.title.orEmpty(), nav, onGone) }) {
         SideRow("검색", { nav.go(SearchKey(project)); onGone() }, icon = Ic.Search, selected = sel == "search", slide = slide, slideKey = "search")
@@ -182,29 +204,29 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, onGon
             SideRow(copy.favorites, fold, icon = Ic.Star, count = "${stars.size}", fold = openStars, onFold = fold, slide = slide, slideKey = "stars")
             if (openStars) {
                 shownStars.forEach { p -> key(p.id) { SideRow(p.title.ifBlank { "이름 없음" }, { go(PageKey(project, p.id)) }, indent = true, selected = sel == "s" + p.id, slide = slide, slideKey = "s" + p.id) } }
-                if (stars.size > SideStars) SideRow(if (allStars) "적게 보기" else "모두 보기", { allStars = !allStars }, indent = true, slide = slide, slideKey = "stars-all")
+                if (stars.size > SideStars) SideRow(if (doors.allStars) "적게 보기" else "모두 보기", { doors.allStars = !doors.allStars }, indent = true, slide = slide, slideKey = "stars-all")
             }
         }
         SideRow(
             copy.manuscript, { go(ManuscriptKey(project)) }, Modifier.dropSeat(GivePlace.Manuscript), icon = Ic.Pen, selected = sel == "chapters", count = live.size.takeIf { it > 0 }?.toString(),
             fold = openCh.takeIf { live.isNotEmpty() }, onFold = { app.settings.update { it.copy(sideChapters = !it.sideChapters) } }, folds = true,
-            action = if (readOnly) null else SideAction(Ic.Plus, "새 장", newChapter), slide = slide, slideKey = "chapters",
+            action = if (readOnly) null else SideAction(Ic.Plus, "새 장", doors.newChapter), slide = slide, slideKey = "chapters",
         )
         if (openCh) live.forEachIndexed { i, c ->
             key(c.id) {
                 Box {
                     SideRow(
                         chapterLabel(i, c.title), { go(ChapterKey(project, c.id)) }, Modifier.dropSeat(chapterSeat(c.id)), indent = true, selected = sel == "c" + c.id, slide = slide, slideKey = "c" + c.id,
-                        onLongClick = if (readOnly) null else ({ chapterMenu.open(c) }), longLabel = "장 메뉴",
+                        onLongClick = if (readOnly) null else ({ doors.chapters.open(c) }), longLabel = "장 메뉴",
                     )
-                    if (!readOnly) SideChapterMenu(chapterMenu, store, live, c) { if ((nav.current as? ChapterKey)?.chapterId == c.id) nav.back() }
+                    if (!readOnly) SideChapterMenu(doors.chapters, store, live, c) { if ((nav.current as? ChapterKey)?.chapterId == c.id) nav.back() }
                 }
             }
         }
         SideRow(
             copy.wiki, { go(WikiKey(project)) }, Modifier.dropSeat(GivePlace.Wiki), icon = Ic.Book, selected = sel == "wiki", count = total.takeIf { it > 0 }?.toString(),
             fold = openWiki.takeIf { total > 0 }, onFold = { app.settings.update { it.copy(sideWiki = !it.sideWiki) } }, folds = true,
-            action = if (readOnly) null else SideAction(Ic.Plus, "새 페이지") { newPage.open(project) }, slide = slide, slideKey = "wiki",
+            action = if (readOnly) null else SideAction(Ic.Plus, "새 페이지") { doors.newPage.open(project) }, slide = slide, slideKey = "wiki",
         )
         if (openWiki) {
             meta?.categories.orEmpty().filter { (counts[it.id] ?: 0) > 0 }.forEach { k: Category ->

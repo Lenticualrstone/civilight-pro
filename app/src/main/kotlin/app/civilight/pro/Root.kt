@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -186,7 +187,8 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                         Key.N -> { hot.newPage?.invoke(); true }
                         Key.LeftBracket -> { hot.back?.invoke(); true }
                         Key.Backslash -> {
-                            if (!wide) { if (drawer.opened) drawer.close() else drawer.open() }
+                            if (!hot.free) Unit
+                            else if (!wide) { if (drawer.opened) drawer.close() else drawer.open() }
                             // 사이드 보기가 떠 있으면 먼저 그것을 닫는다.
                             else if (peek != null) peek = null
                             else container.settings.update { it.copy(sideShut = !it.sideShut) }
@@ -197,9 +199,10 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
                 },
         ) {
             Hot(container, stack, nav, hot, ready)
+            val doors = here?.let { key(it) { rememberSideDoors(it, nav) { drawer.close() } } }
             Frame(
                 drawer, light, drag = canSwipe(top), shut = shell.shut, floatRoom = door.room,
-                side = { PeekSide(peek.takeIf { wide }, onOpen = { peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav) { drawer.close() } } },
+                side = { PeekSide(peek.takeIf { wide }, onOpen = { peek = null; nav.go(it) }, onClose = { peek = null }) { SideBar(stack, nav, doors) { drawer.close() } } },
                 float = { with(door) { Float() } },
             ) { if (ready) Screens(stack, nav) { drawer.at.value > 0f } }
             PeekSheet(peek.takeIf { !wide }) { peek = null }
@@ -221,7 +224,7 @@ private fun Places(container: AppContainer, pendingOpen: DocRef?, onOpenHandled:
 }
 
 /** 단축키가 부르는 일. 할 수 없을 때는 null. */
-private class HotKeys { var find: (() -> Unit)? = null; var newPage: (() -> Unit)? = null; var back: (() -> Unit)? = null }
+private class HotKeys { var free = false; var find: (() -> Unit)? = null; var newPage: (() -> Unit)? = null; var back: (() -> Unit)? = null }
 
 @Composable
 private fun Hot(container: AppContainer, stack: List<NavKey>, nav: StackNavigator, hot: HotKeys, ready: Boolean) {
@@ -231,6 +234,7 @@ private fun Hot(container: AppContainer, stack: List<NavKey>, nav: StackNavigato
     val find = LocalFindDoor.current
     SideEffect {
         val free = ready && !overlay.open
+        hot.free = free
         hot.find = if (free) ({ find.open?.let { it() } ?: run { if (nav.current !is SearchKey) nav.go(SearchKey(project(stack))) } }) else null
         hot.newPage = if (free) ({ door.open(project(stack)) }) else null
         hot.back = if (ready) press else null

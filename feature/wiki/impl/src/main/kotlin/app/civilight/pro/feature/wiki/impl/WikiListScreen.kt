@@ -146,7 +146,7 @@ private fun WikiKind(projectId: String, kind: String) {
     val pane = LocalDetailPane.current
     val roomy = LocalShell.current.wide && pane != null
     val split = roomy && items.isNotEmpty()
-    CarryOver(split, selected?.takeIf { id -> items.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
+    CarryOver(split, selected?.takeIf { id -> listed.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
     // 새로 만든 것이 거른 목록에 가려지지 않게 태그를 푼다.
     // 넓은 화면에서는 새로 만든 것도 옆 칸에서 연다 — 두 칸 보기를 떠나지 않는다. 타임라인은 접은 화면에서도 머물고, 새 사건이 연도 순서의 제자리에 앉는다.
     val door = rememberNewPage(app) { p -> picked = null; if (roomy) selected = p.id; if (roomy || timeline) made = p.id else nav.go(PageKey(p.projectId, p.id)) }

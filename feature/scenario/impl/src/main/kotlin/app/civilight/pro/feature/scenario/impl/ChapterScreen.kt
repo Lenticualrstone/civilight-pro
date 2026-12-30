@@ -208,7 +208,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         var back = false
         snapshotFlow { ui.sheet }.collect { open ->
             if (open) {
-                back = typing() || ui.finding && ui.byKey
+                back = typing() || ui.finding && ui.byKey && ui.held
                 ui.gone = false
                 val (tall, some) = searchable
                 ui.find = back && tall && (ui.linking || ui.finding || ui.speakers != null && some) || ui.finding && ui.byKey
@@ -255,7 +255,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     // 찾기에서 만든 페이지는 쓰던 장을 두고 옆에서 본다.
     val foundPage = rememberNewPage(app) { made -> if (made.isChapter) nav.replace(ChapterKey(key.projectId, made.id)) else shell.peek(PageKey(key.projectId, made.id)) }
     fun delete(b: Block) { writer.saveEdit(); trash.block(store, cid, writer.block(b.id) ?: b) { restore -> writer.deleted(b.id, restore) } }
-    fun find(byKey: Boolean) { ui.typing = typing() || byKey; ui.byKey = byKey; ui.finding = true }
+    fun find(byKey: Boolean) { ui.held = ui.inField; ui.typing = typing() || ui.inField; ui.byKey = byKey; ui.finding = true }
     OnFindKey { find(byKey = true) }
     fun open(c: Chapter) { if (ui.typing) Opening.mark(c.id); nav.replace(ChapterKey(key.projectId, c.id)) }
     val next = live.getOrNull(live.indexOfFirst { it.id == cid } + 1)?.takeIf { it.id != cid && live.any { l -> l.id == cid } }
@@ -326,7 +326,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                 }
                 // 복사한 글에 링크의 기호가 나가지 않고, 앱에서 복사한 링크는 붙여도 링크로 남는다.
                 else -> RichClipboard(null, { links.title(it) }, literal = true) {
-                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }, { writer.canUndo.also { if (it) writer.undo() } }) }) {
+                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }, { writer.canUndo.also { if (it) writer.undo() } }) }, { ui.inField = it }) {
                         pen.editing?.let { b -> EditMore(b, ui, writer, onLink = { ui.linking = true }, onDelete = ::delete) }
                     }
                 }

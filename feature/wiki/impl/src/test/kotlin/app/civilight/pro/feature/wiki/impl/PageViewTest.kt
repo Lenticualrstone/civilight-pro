@@ -11,7 +11,6 @@ import app.civilight.pro.core.model.NodeInfo
 import app.civilight.pro.core.model.NodeMap
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
-import kotlin.test.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -92,10 +91,10 @@ class PageViewTest {
 
     @Test fun `사이드 보기는 빈 글만 빼고 본문을 모두 보인다`() {
         val p = WikiPage("p", Category.Character, "하늬", blocks = listOf(
-            PageBlock("a", PageBlock.Section, text = "소개"), PageBlock("b", PageBlock.Paragraph), PageBlock("c", PageBlock.Paragraph, text = "북항의 견습."),
+            PageBlock("a", PageBlock.Section, text = "소개"), PageBlock("b", PageBlock.Paragraph), PageBlock("c", PageBlock.Paragraph, text = "북항의 **견습**[^1][^2]. [[page:a|등]]"),
             PageBlock("d", PageBlock.Image, image = "x.webp"), PageBlock("e", PageBlock.Quote, text = "불은 꺼지지 않는다."),
         ))
         assertEquals(listOf("a", "c", "d", "e"), peekBlocks(p).map { it.id })
-        assertEquals("북항의 견습.", peekBlocks(p)[1].text)
+        assertEquals("각주 번호만 빠지고 서식과 링크는 남는다", "북항의 **견습**. [[page:a|등]]", peekBlocks(p)[1].text)
     }
 }

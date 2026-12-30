@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -88,7 +89,7 @@ private fun fieldKeys(e: KeyEvent, pen: ComposerState, acts: ComposerActs): Bool
  * 낮은 창에서는 같은 네 조각을 한 줄로 놓는다(입력란은 하나뿐이라 접고 펴도 키보드와 글이 이어진다).
  */
 @Composable
-internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs, more: @Composable () -> Unit = {}) {
+internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs, onFocus: (Boolean) -> Unit = {}, more: @Composable () -> Unit = {}) {
     val short = Cv.frame.short
     val editing = pen.editing != null
     val lineHeight = Cv.type.input.lineHeight
@@ -119,7 +120,7 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
                 BlockType.Scene -> Spacer(Modifier.height(48.dp))
             }
             val name = if (pen.mode == BlockType.Dialogue) pen.speaker?.let { "${cast.name(it)}의 대사" } ?: "대사" else pen.mode.label()
-            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus).onPreviewKeyEvent { fieldKeys(it, pen, acts) }, maxLines = if (short) 2 else 5, transform = look)
+            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus).onFocusChanged { onFocus(it.hasFocus) }.onPreviewKeyEvent { fieldKeys(it, pen, acts) }, maxLines = if (short) 2 else 5, transform = look)
             RoundAction(if (editing) Ic.Check else Ic.Send, if (editing) "편집 완료" else "보내기", acts.send, enabled = pen.input.text.isNotBlank())
         },
     ) { (head, side, field, send), c ->
