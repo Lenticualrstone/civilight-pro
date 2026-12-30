@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +86,7 @@ internal fun SideBar(stack: List<NavKey>, nav: StackNavigator, doors: SideDoors?
  * 사이드바의 줄에서 여는 것들. 사이드바는 접거나 사이드 보기가 열리거나 기기를 접고 펴면 통째로 사라지므로,
  * 떠 있는 시트와 적던 이름이 남게 뿌리([Places])가 들고 있는다.
  */
-internal class SideDoors(val newPage: NewPageDoor, val newChapter: () -> Unit, val chapters: SideChapters, all: MutableState<Boolean>) {
-    /** 즐겨찾기를 다섯 너머까지 펼쳤는지. */
-    var allStars by all
-}
+internal class SideDoors(val newPage: NewPageDoor, val newChapter: () -> Unit, val chapters: SideChapters)
 
 @Composable
 internal fun rememberSideDoors(project: String, nav: StackNavigator, onGone: () -> Unit): SideDoors {
@@ -108,8 +103,7 @@ internal fun rememberSideDoors(project: String, nav: StackNavigator, onGone: () 
         if ((nav.current as? ChapterKey)?.chapterId == gone) before[0]?.let(nav::replace) ?: nav.back()
     }
     val menu = rememberSideChapters(store, live)
-    val all = rememberSaveable { mutableStateOf(false) }
-    return remember(newPage, newChapter, menu, all) { SideDoors(newPage, newChapter, menu, all) }
+    return remember(newPage, newChapter, menu) { SideDoors(newPage, newChapter, menu) }
 }
 
 /** 이름 줄([head])은 맨 위에 붙어 있고 가운데만 넘긴다. */
@@ -176,7 +170,7 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, doors
     val counts = remember(pages) { pages.filter { !it.archived }.groupingBy { it.kind }.eachCount() }
     val total = counts.values.sum()
     val stars = remember(pages, meta?.starOrder) { starPages(pages, meta?.starOrder.orEmpty()) }
-    val shownStars = sideStars(stars, doors.allStars)
+    val shownStars = sideStars(stars)
     val openCh = settings.sideChapters
     val openWiki = settings.sideWiki
     val openStars = settings.sideStars
@@ -204,7 +198,7 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, doors
             SideRow(copy.favorites, fold, icon = Ic.Star, count = "${stars.size}", fold = openStars, onFold = fold, slide = slide, slideKey = "stars")
             if (openStars) {
                 shownStars.forEach { p -> key(p.id) { SideRow(p.title.ifBlank { "이름 없음" }, { go(PageKey(project, p.id)) }, indent = true, selected = sel == "s" + p.id, slide = slide, slideKey = "s" + p.id) } }
-                if (stars.size > SideStars) SideRow(if (doors.allStars) "적게 보기" else "모두 보기", { doors.allStars = !doors.allStars }, indent = true, slide = slide, slideKey = "stars-all")
+                if (stars.size > SideStars) SideRow("모두 보기", { go(OverviewKey(project)) }, indent = true, slide = slide, slideKey = "stars-all")
             }
         }
         SideRow(
@@ -240,8 +234,8 @@ private fun ProjectSide(project: String, top: NavKey, nav: StackNavigator, doors
 /** 사이드바에 먼저 보이는 즐겨찾기의 수. 원고와 위키가 첫 화면에서 밀려나지 않게. */
 internal const val SideStars = 5
 
-/** 즐겨찾기 가운데 사이드바에 보일 것. [all]이면 모두. */
-internal fun <T> sideStars(stars: List<T>, all: Boolean): List<T> = if (all) stars else stars.take(SideStars)
+/** 즐겨찾기 가운데 사이드바에 보일 것. 나머지는 프로젝트 홈에서. */
+internal fun <T> sideStars(stars: List<T>): List<T> = stars.take(SideStars)
 
 /** 맨 위 프로젝트 이름: 누르면 다른 프로젝트로. */
 @Composable
