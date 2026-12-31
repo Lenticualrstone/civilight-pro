@@ -85,9 +85,13 @@ internal interface FieldActs {
     fun write(text: String)
     /** 줄바꿈이 들어와 나눔. 이 칸에 남은 글을 돌려준다. null = 줄바꿈을 받지 않는 칸(빈칸으로 바꾼다). */
     fun split(broken: Broken): String? = null
+    /** 줄 머리에 기호([typed])를 적어 블록의 종류를 [type]으로 바꾼다. 받았으면 true, 이 칸에는 [rest]만 남는다. */
+    fun turn(type: String, typed: String, rest: String): Boolean = false
     /** 맨 앞에서 지우기. 한 일이 있으면 true. */
     fun join(): Boolean = false
-    /** 물리 키보드의 위 · 아래: 이웃 칸으로. 갔으면 true. */
+    /** 물리 키보드로 맨 끝에서 Delete: 다음 블록을 끌어와 합친다. 한 일이 있으면 true. */
+    fun pull(): Boolean = false
+    /** 물리 키보드의 위 · 아래, 맨 앞의 왼쪽 · 맨 끝의 오른쪽: 이웃 칸으로. 갔으면 true. */
     fun step(by: Int): Boolean = false
     /** 키보드의 「완료」 · 「다음」. null이면 줄바꿈 키 그대로. */
     val done: (() -> Unit)? get() = null
@@ -124,7 +128,7 @@ internal fun RichField(
     var tfv by remember(field) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     var focused by remember { mutableStateOf(false) }
     var seen by remember { mutableIntStateOf(rewound) }
-    if ((!focused || seen != rewound) && tfv.text != value) tfv = TextFieldValue(value, TextRange(tfv.selection.end.coerceIn(0, value.length)))
+    if ((!focused || seen != rewound) && tfv.text != value) tfv = TextFieldValue(value, TextRange(followCursor(tfv.text, value, tfv.selection.end)))
     if (seen != rewound) seen = rewound
 
     val view = remember(ctx, focused, shown) { RichTransformation(ctx, if (focused) null else shown) }
@@ -158,6 +162,9 @@ internal fun RichField(
         if (!tfv.selection.collapsed && (v.text != old || v.selection.collapsed)) ed.lastPicked = tfv
         var next = v
         if (v.text != old) {
+            // 이름 후보가 떠 있을 때 화면 키보드의 줄바꿈은 첫 후보를 고른다.
+            val end = v.selection.end
+            if (!soft && ed.asking != null && end > 0 && v.text.getOrNull(end - 1) == '\n' && v.text.removeRange(end - 1, end) == old && ed.choose()) return
             val broken = if (soft) null else splitLines(old, v.text, picked?.min ?: -1, picked?.max ?: -1, v.selection.end)
             if (broken != null) {
                 val left = act.split(broken)
@@ -165,6 +172,10 @@ internal fun RichField(
                 next = broken.lines.joinToString(" ").let { TextFieldValue(it, TextRange((v.selection.end).coerceAtMost(it.length))) }
             }
             if (picked != null) WikiText.normalizeEdit(old, next.text, picked.min, picked.max, next.selection.end)?.let { (t, at) -> next = TextFieldValue(t, TextRange(at)) }
+        }
+        // 한글을 조합하는 중에는 바꾸지 않는다.
+        if (!soft && next.composition == null && next.selection.collapsed) headMark(old, next.text, next.selection.end)?.let { (type, rest) ->
+            if (act.turn(type, next.text, rest)) { tfv = TextFieldValue(rest, TextRange(0)); ed.asking = null; return }
         }
         tfv = next
         if (next.text != old) act.write(next.text)
@@ -181,17 +192,24 @@ internal fun RichField(
     val slack = with(LocalDensity.current) { NoteReach.toPx() to 2.dp.toPx() }
     /** 글자 위를 눌렀을 때만(줄 끝의 빈자리는 커서). 이 칸에 커서가 있으면 번호 옆의 글자를 짚기 쉽게 번호의 자리를 좁힌다. */
     fun spotAt(p: Offset): Spot? = layout?.let { l -> pickSpot(spotBoxes(look.view(tfv.text), l), p, if (focused) slack.first / 3 else slack.first, slack.second) }
+    // 숨은 서식 기호는 세지 않는다: 보이는 글의 맨 앞 · 맨 끝.
+    fun atStart() = look.view(tfv.text).mapping.originalToTransformed(tfv.selection.end) == 0
+    fun atEnd() = look.view(tfv.text).let { it.mapping.originalToTransformed(tfv.selection.end) >= it.text.length }
     fun keys(e: KeyEvent): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
         val sel = tfv.selection
         val hot = e.isCtrlPressed || e.isMetaPressed
         return when {
             e.key == Key.Backspace && !hot && sel.collapsed && sel.end == 0 && tfv.composition == null -> act.join()
+            (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed && ed.asking != null && ed.choose() -> true
             (e.key == Key.Enter || e.key == Key.NumPadEnter) && act.done != null -> { act.done?.invoke(); true }
             (e.key == Key.Enter || e.key == Key.NumPadEnter) && e.isShiftPressed -> { accept(TextFieldValue(tfv.text.replaceRange(sel.min, sel.max, "\n"), TextRange(sel.min + 1)), soft = true); true }
             hot && e.key == Key.B -> { ed.toggle(Mark.Bold); true }
             hot && e.key == Key.I -> { ed.toggle(Mark.Italic); true }
             hot || e.isShiftPressed || e.isAltPressed || !sel.collapsed || ed.asking != null -> false
+            e.key == Key.Delete && atEnd() && tfv.composition == null -> act.pull()
+            e.key == Key.DirectionLeft -> atStart() && act.step(-1)
+            e.key == Key.DirectionRight -> atEnd() && act.step(1)
             e.key == Key.DirectionUp -> line0(layout, cursor(), first = true) && act.step(-1)
             e.key == Key.DirectionDown -> line0(layout, cursor(), first = false) && act.step(1)
             else -> false
@@ -233,7 +251,7 @@ internal fun RichField(
                     if (it.isFocused == focused) return@onFocusChanged
                     focused = it.isFocused
                     line = -1
-                    if (it.isFocused) { ed.active = field; watch(tfv) }
+                    if (it.isFocused) { ed.active = field; if (ed.typed?.first?.id != field) ed.typed = null; watch(tfv) }
                     else if (ed.active == field) { ed.active = null; ed.asking = null }
                 }
                 .onPreviewKeyEvent { keys(it) }

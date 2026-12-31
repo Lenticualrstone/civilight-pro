@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.format.WikiText.Mark
+import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.ui.imeTargetBottom
 import kotlinx.coroutines.delay
 
@@ -56,7 +57,13 @@ internal class Want(val field: String, val at: Int?)
 @Stable
 internal class EditorState {
     var active by mutableStateOf<String?>(null)
+    /** 방금 줄 머리의 기호로 바꾼 블록: 바꾸기 전(적은 기호까지)과 커서. 글을 치거나 다른 칸으로 가면 잊는다. */
+    internal var typed: Pair<PageBlock, Int>? = null
     var want by mutableStateOf<Want?>(null)
+    /** 되돌리기를 여기서 끊는다. 페이지가 채운다. */
+    internal var seal: () -> Unit = {}
+    /** 이름 후보의 첫 줄을 고른다. 고를 것이 없으면 false. 후보 카드가 채운다. */
+    internal var choose: () -> Boolean = { false }
     /** 마지막으로 커서를 놓은 때. */
     internal var landed = 0L
     /** 쓰던 칸이 방금 사라진 자리. 접고 펴며 속성이 다른 자리로 옮겨 가면 새 칸이 이것을 보고 이어받는다. */
@@ -139,7 +146,10 @@ internal class EditorState {
         val v = h.value()
         if (v.selection.collapsed) return
         val (t, a, b) = WikiText.toggleMark(v.text, v.selection.min, v.selection.max, m)
+        // 앞뒤로 친 글과 따로 되돌린다.
+        seal()
         h.set(TextFieldValue(t, TextRange(a, b)), null)
+        seal()
     }
 }
 

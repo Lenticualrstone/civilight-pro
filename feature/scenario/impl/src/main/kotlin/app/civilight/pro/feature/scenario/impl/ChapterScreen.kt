@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.scenario.impl
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,10 +28,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import app.civilight.pro.core.data.Draft
 import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.designsystem.Crumb
 import app.civilight.pro.core.designsystem.Cv
@@ -47,24 +54,30 @@ import app.civilight.pro.core.designsystem.noticeAbove
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.rememberReorder
 import app.civilight.pro.core.format.WikiText
+import app.civilight.pro.core.model.Block
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.Chapter
 import app.civilight.pro.core.navigation.LocalNavigator
+import app.civilight.pro.core.ui.FindSheet
+import app.civilight.pro.core.ui.FlightSlot
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalShell
-import app.civilight.pro.core.ui.NewChapter
+import app.civilight.pro.core.ui.OnFindKey
 import app.civilight.pro.core.ui.OnFlush
+import app.civilight.pro.core.ui.Opening
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ReadOnlyStrip
 import app.civilight.pro.core.ui.RichClipboard
-import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.SaveStrip
 import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.chapterName
 import app.civilight.pro.core.ui.chapterSeat
 import app.civilight.pro.core.ui.comma
+import app.civilight.pro.core.ui.isHeld
+import app.civilight.pro.core.ui.isUndo
+import app.civilight.pro.core.ui.rememberNewChapter
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
@@ -72,6 +85,7 @@ import app.civilight.pro.core.ui.rememberTextSender
 import app.civilight.pro.core.ui.rememberTones
 import app.civilight.pro.core.ui.rememberTrasher
 import app.civilight.pro.core.ui.webEditing
+import app.civilight.pro.feature.home.api.SearchKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.scenario.api.ManuscriptKey
 import app.civilight.pro.feature.wiki.api.PageKey
@@ -99,9 +113,6 @@ internal fun ChapterContent(key: ChapterKey) {
     }
 }
 
-/** 쓰던 중에 넘어가는 장: 새 화면이 키보드를 이어받는다. */
-private var typingTo: String? = null
-
 /** 「옮기기」로 고르는 중인 블록과 갈 자리. */
 internal data class Moving(val id: String, val to: Int)
 
@@ -128,7 +139,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         voicesOf(blocks, chapter.speakers, alive::contains).ifEmpty { (live.flatMap { it.speakers }.filter(alive::contains) + people.map { it.id }).distinct().take(3) }
     }
 
-    val writer = remember { Writer(store, app.session, cid, tell = { notice.show(it) }) { text, undo -> notice.show(text, "되돌리기", undo) }.apply { restore() } }
+    val writer = remember { Writer(store, app.session, cid, tell = { notice.show(it) }, hush = { notice.clear(it) }) { text, undo -> notice.show(text, "되돌리기", undo) }.apply { restore() } }
     val pen = writer.pen
     val readOnly = rememberReadOnly(store)
     val web = webEditing()
@@ -137,7 +148,14 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     // 다른 곳(웹 등)에서 바뀐 것을 쥔 편집에 맞춘다. 잠겨서 넣지 못한 글은 풀리면 다시.
     LaunchedEffect(blocks, chapter.order, readOnly) { writer.tidy() }
     // 글자를 칠 때마다 쓰던 글을 남긴다. 목록은 이 값을 읽지 않는다.
-    LaunchedEffect(Unit) { snapshotFlow { pen.draft() to pen.editing }.distinctUntilChanged().collect { writer.remember() } }
+    LaunchedEffect(Unit) {
+        var was: Pair<Draft, Block?>? = null
+        snapshotFlow { pen.draft() to pen.editing }.distinctUntilChanged().collect { now ->
+            writer.remember()
+            if (was?.let { it.first.editing == now.first.editing && it.first.text != now.first.text } == true) writer.typed()
+            was = now
+        }
+    }
     LaunchedEffect(cid) { app.session.touchRecent(key.projectId, "chapter", cid) }
 
     // ── 보던 자리 ──
@@ -159,7 +177,8 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (!it) look() } }
     OnFlush { writer.saveEdit(); writer.remember(); look() }
     DisposableEffect(writer) { onDispose { writer.leaveEdit() } }
-    writer.atEnd = { follow.atEnd }
+    writer.atEnd = { follow.seesEnd }
+    writer.below = { text -> notice.show(text, "보기") { scope.launch { follow.toEnd() } } }
 
     // ── 고르는 중인 것 ──
     val ui = remember { ChapterUi() }
@@ -179,11 +198,14 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
             keyboard?.show()
         }
     }
-    // 쓰던 중에 다른 장으로 넘어왔으면 키보드를 내리지 않고 이어 쓴다.
+    // 막 만든 장이거나 쓰던 중에 넘어왔으면 입력란에 커서를 두고 키보드를 잇는다.
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    fun typing() = ime.getBottom(density) > 0
-    LaunchedEffect(Unit) { if (typingTo == cid) { typingTo = null; write() } }
+    val config = LocalConfiguration.current
+    val keys by rememberUpdatedState(config.keyboard == Configuration.KEYBOARD_QWERTY && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO)
+    // 물리 키보드로 쓰면 화면 자판이 없으므로 입력란의 커서를 본다.
+    fun typing() = ime.getBottom(density) > 0 || keys && ui.inField
+    LaunchedEffect(Unit) { if (Opening.take(cid) && !readOnly) write() }
     // 시트가 뜨면 뒤의 입력란은 초점을 놓는다 — 시트를 보며 친 글이 뒤의 대사로 들어가지 않게.
     // 쓰던 중이었고 시트에 검색란이 있으면 키보드를 띄운 채 초점만 그리로 옮기고, 없거나 낮은 창이면 키보드를 내린다. 닫히면 쓰던 자리로.
     val focuser = LocalFocusManager.current
@@ -192,12 +214,13 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         var back = false
         snapshotFlow { ui.sheet }.collect { open ->
             if (open) {
-                back = typing()
+                back = typing() || ui.finding && ui.byKey && ui.held
+                ui.gone = false
                 val (tall, some) = searchable
-                ui.find = back && tall && (ui.linking || ui.side || ui.speakers != null && some)
+                ui.find = back && tall && (ui.linking || ui.finding || ui.speakers != null && some) || ui.finding && ui.byKey
                 // 이름 시트의 칸은 스스로 초점을 받는다.
                 if (!ui.find && ui.rename == null) { focuser.clearFocus(); keyboard?.hide() }
-            } else { ui.find = false; if (back) { back = false; write() } }
+            } else { ui.find = false; if (back) { back = false; if (!ui.gone) write() } }
         }
     }
     LaunchedEffect(pen.editing?.id, pen.after) { follow.hold = pen.editing?.id ?: pen.after }
@@ -233,11 +256,18 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
 
     val trash = rememberTrasher(app)
     val export = rememberTextSender()
-    val newPage = rememberNewPage(app) { made -> if (made.isChapter) nav.replace(ChapterKey(made.projectId, made.id)) else ui.pick(made.id, writer) }
-    fun open(c: Chapter) { typingTo = c.id.takeIf { ui.typing }; nav.replace(ChapterKey(key.projectId, c.id)) }
+    val newPage = rememberNewPage(app) { made -> ui.pick(made.id, writer) }
+    val newChapter = rememberNewChapter(store, { nav.replace(ChapterKey(key.projectId, it)) }) { gone -> if ((nav.current as? ChapterKey)?.chapterId == gone) nav.replace(ChapterKey(key.projectId, cid)) }
+    // 찾기에서 만든 페이지는 쓰던 장을 두고 옆에서 본다.
+    val foundPage = rememberNewPage(app) { made -> if (made.isChapter) nav.replace(ChapterKey(key.projectId, made.id)) else shell.peek(PageKey(key.projectId, made.id)) }
+    fun delete(b: Block) { writer.saveEdit(); trash.block(store, cid, writer.block(b.id) ?: b) { restore -> writer.deleted(b.id, restore) } }
+    fun find(byKey: Boolean) { ui.held = ui.inField; ui.typing = typing() || ui.inField; ui.byKey = byKey; ui.finding = true }
+    OnFindKey { find(byKey = true) }
+    fun open(c: Chapter) { if (ui.typing) Opening.mark(c.id); nav.replace(ChapterKey(key.projectId, c.id)) }
     val next = live.getOrNull(live.indexOfFirst { it.id == cid } + 1)?.takeIf { it.id != cid && live.any { l -> l.id == cid } }
 
-    Column(Modifier.fillMaxSize()) {
+    // 입력란 밖에 초점이 있을 때의 Ctrl + Z. 입력란의 것은 막대가 먼저 받는다.
+    Column(Modifier.fillMaxSize().onKeyEvent { e -> e.isUndo && e.type == KeyEventType.KeyDown && !e.isHeld() && ui.moving == null && writer.canUndo.also { if (it) writer.undo() } }) {
         Box {
             val copy = LocalAppCopy.current
             val roomy = !Cv.frame.compact && LocalDensity.current.fontScale < 1.3f
@@ -247,17 +277,21 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                 onTitle = { ui.typing = typing(); ui.chapters = true }, titleLabel = "장 목록", titleOpen = ui.chapters,
             ) {
                 val chars = remember(blocks, links) { charsOf(blocks, links::title) }
-                if (blocks.isNotEmpty()) SaveSlot(store, prefix = if (roomy) "${chars.comma()}자 · " else "")
-                if (header) IconBtn(Ic.Panel, "사이드 보기", { if (shell.peek != null) shell.peek(null) else ui.side = true }, on = shell.peek != null)
+                if (blocks.isNotEmpty() && roomy) Text("${chars.comma()}자", Modifier.padding(horizontal = 8.dp), style = Cv.type.caption, color = Cv.colors.sub, maxLines = 1)
+                FlightSlot(store)
+                // 자리를 지키고, 할 수 없으면 흐리게만.
+                if (!readOnly) IconBtn(Ic.Undo, "되돌리기", { writer.undo() }, enabled = writer.canUndo && ui.moving == null)
+                IconBtn(Ic.Search, "페이지와 장 찾기", { find(byKey = false) })
                 Box {
                     IconBtn(Ic.More, "더 보기", { ui.typing = typing(); ui.more = true })
                     val door = LocalLinkDoor.current
                     CvMenu(ui.more, { ui.more = false }, buildList {
                         if (door != null) add(MenuItem(door.title, Ic.Globe) { door.start() })
                         if (!readOnly) add(MenuItem("장 이름 변경", Ic.Pen) { ui.rename = chapter })
-                        if (next != null) add(MenuItem("다음 장", Ic.Right) { open(next) })
-                        if (list.canScrollBackward) add(MenuItem("맨 위로", Ic.Up) { scope.launch { follow.toTop() } })
-                        if (blocks.isNotEmpty()) add(MenuItem("내보내기", Ic.Download) { export(chapterText(label, blocks, links::title)) })
+                        // 할 수 없는 줄은 흐리게 둔다. 빠지면 아래의 줄이 올라와 외운 자리에서 다른 것이 눌린다.
+                        add(MenuItem("다음 장", Ic.Right, enabled = next != null) { next?.let(::open) })
+                        add(MenuItem("맨 위로", Ic.Up, enabled = list.canScrollBackward) { scope.launch { follow.toTop() } })
+                        add(MenuItem("내보내기", Ic.Download, enabled = blocks.isNotEmpty()) { export(chapterText(label, blocks, links::title)) })
                         if (!readOnly) {
                             if (chapter.archived) add(MenuItem("복원", Ic.Undo) {
                                 val name = chapterName(chapter.title).ifEmpty { label }
@@ -270,17 +304,19 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
             }
             // 메뉴가 제목 아래에 놓이도록 제목이 놓인 자리만 잡아 준다.
             Box(Modifier.matchParentSize().padding(start = 56.dp, end = 160.dp)) {
-                ChapterMenu(ui.chapters, { ui.chapters = false }, live, cid, !readOnly, { open(it) }, { newPage.open(key.projectId, NewChapter, fixed = true) }) { ui.ordering = true }
+                ChapterMenu(ui.chapters, { ui.chapters = false }, live, cid, !readOnly, { open(it) }, newChapter) { ui.ordering = true }
             }
         }
         SaveStrip(store, Modifier.page().padding(vertical = 8.dp), list)
         BlockListPane(
             Modifier.weight(1f).fillMaxWidth(), lines, order.value, list, follow, reorder, writer, ui, cast, links, voices, chapter, index, header, edit = !readOnly,
             // 사이드바가 나란히 보이는 화면에서만 끌어 보낸다. 접은 화면은 메뉴로.
-            carry = carry.takeIf { Cv.frame.wide && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
-            onBegin = { writer.begin(it); write() }, onAfter = { if (pen.editing != null) writer.leaveEdit(); pen.insertAfter(it.id); write() },
+            carry = carry.takeIf { Cv.frame.wide && !shell.shut && !readOnly && others.isNotEmpty() }, elsewhere = others.isNotEmpty(),
+            onPage = { shell.peek(PageKey(key.projectId, it)) }, onBegin = { b, at -> writer.begin(b, at); write() }, onAfter = { if (pen.editing != null) writer.leaveEdit(); pen.insertAfter(it.id); write() },
+            next = next?.let { n -> { ui.typing = typing(); open(n) } }, nextName = next?.let { n -> chapterName(n.title).ifEmpty { chapterLabel(live.indexOf(n), "") } }.orEmpty(),
+            onNew = newChapter.takeIf { !readOnly && !chapter.archived },
             // 고치던 글도 휴지통에 함께 담기게 먼저 저장한다. 확인 창에서 그만두면 편집은 이어진다.
-            onDelete = { writer.saveEdit(); trash.block(store, cid, writer.block(it.id) ?: it) },
+            onDelete = ::delete,
         )
         // 막대가 바뀌어도 본문과의 선은 한 줄로 그대로 있다. 띠만 있는 자리에서는 아래에 글이 더 남았을 때만 보인다.
         val more by remember(list) { derivedStateOf { list.canScrollForward } }
@@ -296,7 +332,9 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
                 }
                 // 복사한 글에 링크의 기호가 나가지 않고, 앱에서 복사한 링크는 붙여도 링크로 남는다.
                 else -> RichClipboard(null, { links.title(it) }, literal = true) {
-                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }) })
+                    Composer(pen, voices, alive, cast, rememberLinkLook(links), focus, remember { ComposerActs({ writer.send() }, { writer.cancel() }, { pen.speak(it) }, { ui.speakers = "" }, { ui.linking = true }, { writer.canUndo.also { if (it) writer.undo() } }) }, { ui.inField = it }) {
+                        pen.editing?.let { b -> EditMore(b, ui, writer, onLink = { ui.linking = true }, onDelete = ::delete) }
+                    }
                 }
             }
         }
@@ -307,7 +345,14 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
         newPage.open(key.projectId, Category.Character, fixed = true, title = name)
     }
     PageSheet(ui.linking, { ui.linking = false }, "페이지 링크", store, tones, pages, ui.find) { ui.linking = false; pen.insert(WikiText.linkToken(it.id)) }
-    PageSheet(ui.side, { ui.side = false }, "사이드 보기", store, tones, pages, ui.find) { ui.side = false; shell.peek(PageKey(key.projectId, it.id)) }
+    FindSheet(
+        ui.finding, { ui.finding = false }, store, cid, ui.find, remember(people2, blocks) { people2.filter { p -> blocks.any { it.speaker == p.id } } },
+        // 페이지는 쓰던 장을 두고 옆에서. 닫으면 쓰던 자리로 돌아온다.
+        onPage = { ui.finding = false; shell.peek(PageKey(key.projectId, it.id)) },
+        onChapter = { ui.finding = false; if (it.id != cid) { ui.gone = true; open(it) } },
+        onMake = if (readOnly) null else ({ name -> ui.finding = false; foundPage.open(key.projectId, title = name) }),
+        onBody = { ui.gone = true; ui.finding = false; nav.go(SearchKey(key.projectId, it)) },
+    )
     SendSheet(ui.sending != null, { ui.sending = null }, live, cid) { c ->
         val id = ui.sending
         ui.sending = null

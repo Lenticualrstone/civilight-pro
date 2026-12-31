@@ -57,7 +57,7 @@ private val FillY = 8.dp
 
 /** 블록들이 함께 쓰는 것. 화면이 살아 있는 동안 같은 물건이다. */
 @Stable
-internal class BlockEnv(val store: ProjectStore, val draft: PageDraft, val ed: EditorState, val note: Boolean) {
+internal class BlockEnv(val store: ProjectStore, val draft: PageDraft, val ed: EditorState, val note: Boolean, /** 사이드 보기: 읽기만 하는 작은 글(15/24). */ val small: Boolean = false) {
     var onSpot: (String, Spot) -> Unit by mutableStateOf({ _, _ -> })
     var onMenu: (String) -> Unit by mutableStateOf({})
     /** 꾹 눌러 연 메뉴를 접는다: 떼지 않고 끌어 옮기기로 넘어갈 때. */
@@ -78,7 +78,19 @@ internal val UrlOnly = Regex("""^https?://\S+$""")
 /** 블록의 글을 고치는 길: 나누기 · 합치기 · 위아래 이웃으로. */
 private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
     private val blocks get() = env.draft.page?.blocks.orEmpty()
+    override fun turn(type: String, typed: String, rest: String): Boolean {
+        val b = blocks.firstOrNull { it.id == id } ?: return false
+        if (b.shownType != PageBlock.Paragraph || env.note && blocks.first().id == id) return false
+        env.ed.typed = b.copy(text = typed) to typed.length - rest.length
+        put(turned(b, type).copy(text = rest), 0)
+        return true
+    }
+
+    /** 칸이 든 글까지 함께 바꾼다. */
+    private fun put(b: PageBlock, at: Int) { env.draft.block(id) { b }; env.draft.follow(); env.ed.focus(id, at) }
+
     override fun write(text: String) {
+        env.ed.typed = null
         val now = blocks.firstOrNull { it.id == id } ?: return
         if (env.note && now.text.isEmpty() && now.shownType == PageBlock.Paragraph && blocks.firstOrNull()?.id != id && UrlOnly.matches(text.trim())) {
             val below = textBlock()
@@ -95,7 +107,14 @@ private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
     }
 
     override fun join(): Boolean {
-        val cut = joinUp(blocks, id) ?: return blocks.firstOrNull()?.id == id && toText()
+        // 바로 지우기를 누르면 적은 글자로 돌아간다.
+        env.ed.typed?.takeIf { it.first.id == id }?.let { (was, at) ->
+            env.ed.typed = null
+            val b = blocks.firstOrNull { it.id == id }
+            if (b != null && b.shownType != PageBlock.Paragraph && b.text == was.text.drop(at)) { put(was, at); return true }
+        }
+        if (toText()) return true
+        val cut = joinUp(blocks, id) ?: return false
         // 커서를 먼저 옮긴다: 쓰던 칸이 먼저 사라지면 키보드가 내려갔다 올라온다.
         cut.blocks.firstOrNull { it.id == cut.focus }?.let { env.ed.fields[cut.focus]?.land?.invoke(it.text, cut.at) }
         env.draft.blocks { cut.blocks }
@@ -103,11 +122,21 @@ private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
         return true
     }
 
-    /** 첫 블록이 빈 제목 · 인용이면 지우기는 텍스트로 되돌린다. */
+    /** 제목 · 인용 · 콜아웃의 맨 앞에서 지우기는 먼저 텍스트로 되돌린다. 한 번 더 지우면 앞 블록과 합친다. 콜아웃의 이름은 글 앞에 남는다. */
     private fun toText(): Boolean {
-        val b = blocks.first()
-        if (b.shownType == PageBlock.Paragraph || !b.isBare) return false
-        env.draft.block(id) { it.copy(type = PageBlock.Paragraph, kind = null) }
+        val b = blocks.firstOrNull { it.id == id } ?: return false
+        if (b.shownType == PageBlock.Paragraph || !b.isText) return false
+        val next = turned(b, PageBlock.Paragraph)
+        put(next, if (b.shownType == PageBlock.Callout) next.text.length - b.text.length else 0)
+        return true
+    }
+
+    override fun pull(): Boolean {
+        val next = blocks.getOrNull(blocks.indexOfFirst { it.id == id } + 1) ?: return false
+        val cut = joinUp(blocks, next.id)?.takeIf { it.focus == id } ?: return false
+        env.draft.blocks { cut.blocks }
+        env.draft.follow()
+        env.ed.focus(id, cut.at)
         return true
     }
 
@@ -134,7 +163,7 @@ private class LineActs(val id: String, val field: String, val env: BlockEnv, val
 
     /** 빈 출처에서 지우기: 칸을 접고 본문의 끝으로. */
     override fun join(): Boolean {
-        if (field == id) return false
+        if (field == id || field.endsWith(":title")) return false
         env.ed.opened = null
         env.ed.focus(id)
         return true
@@ -177,17 +206,20 @@ internal fun LazyItemScope.BlockItem(
                 // 쓰는 중인 블록은 꾹 누르기가 글 고르기다.
                 .reorderHandle(r, b.id, hold = true, enabled = edit && !writing, onHold = { env.onMenu(b.id) }, onStep = { onStep(b.id, it) }, onPull = { env.onPull(b.id) }),
         ) {
-            when {
-                b.isText -> TextBlock(b, env, ctx, edit, hint, first)
-                b.shownType == PageBlock.Image -> ImageBlock(b, env, ctx, edit)
-                b.shownType == PageBlock.Node -> GraphBlock(b, env, tones)
-                b.shownType == PageBlock.Swatch -> SwatchBlock(b, env, ctx, edit)
-                b.shownType == PageBlock.Link -> UrlBlock(b, env)
-                else -> TextBlock(b, env, ctx, edit, hint, first)
-            }
+            BlockBody(b, env, ctx, edit, hint, first, tones)
             menu()
         }
     }
+}
+
+/** 블록의 속. 화면과 사이드 보기가 함께 쓴다. */
+@Composable
+internal fun BlockBody(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, hint: String?, first: Boolean, tones: Tones) = when (b.shownType) {
+    PageBlock.Image -> ImageBlock(b, env, ctx, edit)
+    PageBlock.Node -> GraphBlock(b, env, tones)
+    PageBlock.Swatch -> SwatchBlock(b, env, ctx, edit)
+    PageBlock.Link -> UrlBlock(b, env)
+    else -> TextBlock(b, env, ctx, edit, hint, first)
 }
 
 /** 글 블록 다섯(텍스트 · 제목 1 · 제목 2 · 인용 · 콜아웃). 종류를 바꿔도 같은 칸이 남아 커서와 키보드가 이어진다. */
@@ -200,14 +232,16 @@ private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, 
     val title = env.note && first
     val quote = kind == PageBlock.Quote
     val callout = kind == PageBlock.Callout
-    val style = if (title) type.title else textStyle(kind, type)
+    // 펼친 화면의 사이드 보기는 바닥이 이미 옅은 회색이다.
+    val ground = if (env.small && Cv.frame.wide) c.bg else c.fill
+    val style = if (title) type.title else textStyle(kind, type, env.small)
     val writing = env.ed.block == b.id
     val rewound = env.draft.rewound
     val acts = if (edit) env.textActs(b.id) else null
     val onSpot = env.onSpot
     Row(
         Modifier.fillMaxWidth()
-            .then(if (callout) Modifier.drawBehind { drawRoundRect(c.fill, cornerRadius = CornerRadius(24.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier)
+            .then(if (callout) Modifier.drawBehind { drawRoundRect(ground, cornerRadius = CornerRadius(24.dp.toPx())) }.padding(horizontal = 20.dp, vertical = 16.dp) else Modifier)
             .then(if (quote) Modifier.drawBehind { drawRoundRect(c.on, size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(2.dp.toPx())) }.padding(start = 15.dp) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -235,11 +269,11 @@ private fun TextBlock(b: PageBlock, env: BlockEnv, ctx: RichCtx, edit: Boolean, 
     }
 }
 
-internal fun textStyle(kind: String, type: CvType): TextStyle = when (kind) {
+internal fun textStyle(kind: String, type: CvType, small: Boolean = false): TextStyle = when (kind) {
     PageBlock.Section -> type.section
-    PageBlock.Subsection -> type.body.copy(fontWeight = FontWeight.Bold)
+    PageBlock.Subsection -> (if (small) type.direction else type.body).copy(fontWeight = FontWeight.Bold)
     PageBlock.Callout -> type.direction
-    else -> type.body
+    else -> if (small) type.direction else type.body
 }
 
 private fun typeHint(kind: String): String = when (kind) {

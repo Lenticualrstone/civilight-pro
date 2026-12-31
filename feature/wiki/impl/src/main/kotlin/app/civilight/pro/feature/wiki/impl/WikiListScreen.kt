@@ -1,6 +1,7 @@
 package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import app.civilight.pro.core.data.ProjectStore
 import app.civilight.pro.core.data.ScrollMark
 import app.civilight.pro.core.designsystem.Crumb
+import app.civilight.pro.core.designsystem.CvClearChip
 import app.civilight.pro.core.designsystem.CvEmpty
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.Ic
@@ -34,6 +37,7 @@ import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.SectionIcon
 import app.civilight.pro.core.designsystem.rowLine
 import app.civilight.pro.core.model.Category
+import app.civilight.pro.core.model.CategoryIcon
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.LocalAppContainer
@@ -130,21 +134,30 @@ private fun WikiKind(projectId: String, kind: String) {
     val new = "새 ${category?.name ?: "페이지"}"
     val items = remember(pages, kind) { pages.filter { it.kind == kind && !it.archived } }
 
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val tags = remember(items, timeline) { if (timeline) emptyList() else tagCounts(items) }
+    // 고른 태그가 어느 페이지에도 없게 되면 저절로 풀린다.
+    val tag = picked?.takeIf { t -> tags.any { it.first == t } }
+    LaunchedEffect(loaded, tag) { if (loaded && tag == null) picked = null }
+    val listed = remember(items, tag) { withTag(items, tag) }
+
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var made by remember { mutableStateOf<String?>(null) }
     val pane = LocalDetailPane.current
     val roomy = LocalShell.current.wide && pane != null
     val split = roomy && items.isNotEmpty()
-    CarryOver(split, selected?.takeIf { id -> items.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
+    CarryOver(split, selected?.takeIf { id -> listed.any { it.id == id } }) { nav.go(PageKey(projectId, it)) }
+    // 새로 만든 것이 거른 목록에 가려지지 않게 태그를 푼다.
     // 넓은 화면에서는 새로 만든 것도 옆 칸에서 연다 — 두 칸 보기를 떠나지 않는다. 타임라인은 접은 화면에서도 머물고, 새 사건이 연도 순서의 제자리에 앉는다.
-    val door = rememberNewPage(app) { p -> if (roomy) selected = p.id; if (roomy || timeline) made = p.id else nav.go(PageKey(p.projectId, p.id)) }
+    val door = rememberNewPage(app) { p -> picked = null; if (roomy) selected = p.id; if (roomy || timeline) made = p.id else nav.go(PageKey(p.projectId, p.id)) }
     val add = { door.open(projectId, kind, fixed = true) }
 
     val sortKey = "wiki-sort:$projectId:$kind"
     // 정렬도 보던 자리의 하나로 함께 남긴다.
     var sort by remember(sortKey) { mutableStateOf(WikiSort.entries.firstOrNull { it.name == app.session.scroll(sortKey)?.itemId } ?: WikiSort.Name) }
-    val groups = remember(items, pages, sort, timeline) { if (timeline) emptyList() else groupPages(items, pages, sort) }
-    val titled = groups.size > 1 || groups.any { it.id != null }
+    val groups = remember(listed, pages, sort, timeline) { if (timeline) emptyList() else groupPages(listed, pages, sort) }
+    // 거르기 전의 묶음으로 정한다: 태그를 골라도 묶음 제목과 +의 자리가 그대로.
+    val titled = remember(items, pages, timeline) { !timeline && groupPages(items, pages, WikiSort.Name).let { g -> g.size > 1 || g.any { it.id != null } } }
     // 펼친 화면의 +는 첫 묶음의 제목 옆에(시안). 묶음 제목이 없으면 위 막대에.
     val addInList = LocalShell.current.wide && titled
 
@@ -156,8 +169,8 @@ private fun WikiKind(projectId: String, kind: String) {
                 if (!readOnly && !addInList) IconBtn(Ic.Plus, new, add)
             }
             WikiMore(projectId, readOnly, if (timeline || items.isEmpty()) emptyList() else WikiSort.entries.map { s ->
-                MenuItem(s.label, checked = s == sort) { sort = s; app.session.setScroll(sortKey, ScrollMark(s.name)) }
-            })
+                MenuItem(s.label, if (s == WikiSort.Name) Ic.Text else Ic.Clock, checked = s == sort) { sort = s; app.session.setScroll(sortKey, ScrollMark(s.name)) }
+            } + tags.map { (t, n) -> MenuItem("$t · ${n.comma()}", Ic.category(CategoryIcon.Generic), checked = t == tag) { picked = if (t == tag) null else t } })
         }
         // 목록의 상태는 읽고 난 뒤에야 생긴다(보던 자리를 찾으려면 줄이 있어야 한다) → 목록이 스스로 알린다.
         val list = remember { mutableStateOf<ScrollableState?>(null) }
@@ -173,28 +186,32 @@ private fun WikiKind(projectId: String, kind: String) {
         }
         val ordered = remember(items) { if (timeline) timelineOrder(items) else emptyList() }
         val first = if (timeline) ordered.first().id else groups.first().pages.first().id
-        val shown = if (split) selected?.takeIf { id -> items.any { it.id == id } } ?: first else null
+        val shown = if (split) selected?.takeIf { id -> (if (timeline) items else listed).any { it.id == id } } ?: first else null
         val pick: (WikiPage) -> Unit = { if (split) selected = it.id else nav.go(PageKey(projectId, it.id)) }
         ListAndDetail(split, shown, { id -> pane?.invoke(PageKey(projectId, id)) }) {
             if (timeline) Timeline(store, name, ordered, pages, shown, readOnly, made, { made = null }, pick, add.takeIf { !readOnly && !LocalShell.current.wide }) { list.value = it }
-            else KindList(store, "wiki:$projectId:$kind", name, groups.takeIf { titled } ?: groups.take(1), titled, sort, shown, readOnly, made, { made = null }, pick, add.takeIf { addInList && !readOnly }, new) { list.value = it }
+            else KindList(store, "wiki:$projectId:$kind", name, groups.takeIf { titled } ?: groups.take(1), titled, sort, tag, { picked = null }, shown, readOnly, made, { made = null }, pick, add.takeIf { addInList && !readOnly }, new) { list.value = it }
         }
     }
 }
 
 @Composable
 private fun KindList(
-    store: ProjectStore, place: String, name: String, groups: List<PageGroup>, titled: Boolean, sort: WikiSort, selected: String?, readOnly: Boolean,
+    store: ProjectStore, place: String, name: String, groups: List<PageGroup>, titled: Boolean, sort: WikiSort, tag: String?, onClear: () -> Unit, selected: String?, readOnly: Boolean,
     made: String?, onShown: () -> Unit, onOpen: (WikiPage) -> Unit, onAdd: (() -> Unit)?, addLabel: String, onList: (LazyListState) -> Unit,
 ) {
     val tones = rememberTones(store)
     val actions = rememberPageActions(store, readOnly)
-    val keys = remember(groups, titled) { listOf("title") + groups.flatMap { g -> (if (titled) listOf(g.key) else emptyList()) + g.pages.map { it.id } } }
+    val keys = remember(groups, titled, tag) { listOfNotNull("title", "tag".takeIf { tag != null }) + groups.flatMap { g -> (if (titled) listOf(g.key) else emptyList()) + g.pages.map { it.id } } }
     val list = rememberKeptList(place, keys)
     SideEffect { onList(list) }
     Reveal(list, keys, made, onShown)
+    // 고르면 고른 태그가 보이는 맨 위로.
+    val was = remember { arrayOf(tag) }
+    LaunchedEffect(tag) { if (was[0] != tag) { was[0] = tag; if (tag != null) list.scrollToItem(0) } }
     LazyColumn(Modifier.fillMaxSize(), list, pagePadding()) {
         item("title", "title") { PageTitle(name, Modifier.padding(bottom = 16.dp)) }
+        if (tag != null) item("tag", "tag") { Box(Modifier.padding(bottom = 16.dp)) { CvClearChip(tag, "태그 거르기 해제", onClear) } }
         groups.forEachIndexed { gi, g ->
             if (titled) item(g.key, "section") {
                 Section(g.title, Modifier.padding(top = if (gi == 0) 0.dp else 16.dp), action = if (gi == 0 && onAdd != null) ({ SectionIcon(Ic.Plus, addLabel, onAdd) }) else null)

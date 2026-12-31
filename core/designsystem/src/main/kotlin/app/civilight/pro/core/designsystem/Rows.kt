@@ -102,7 +102,7 @@ fun SectionIcon(icon: ImageVector, label: String, onClick: () -> Unit, enabled: 
 /**
  * 목록의 줄 하나. 홈 · 위키 · 메모 · 설정 · 검색이 모두 이 부품이다.
  * 글과 아이콘은 칸의 끝에 맞고, 고르거나 누른 면만 좌우 12 밖으로 나간다.
- * [line] = 이 줄 위의 선([rowLine]). 높이: 한 줄 56(설정 · 사이드바 밖의 짧은 목록 48), 두 줄 64.
+ * [line] = 이 줄 위의 선([rowLine]). 높이: 한 줄도 두 줄도 56(22 + 18 + 위아래 8), 설정 · 사이드바 밖의 짧은 목록 48.
  * [clickLabel] = 누르면 하는 일(읽어 주기). 여는 것이 아닐 때만 적는다. [marks] · [descMarks] = 검색에서 맞은 글자의 자리.
  * [titleModifier] = 이름 글에만. [name] = 이름 글을 손수 그릴 때(장 번호). 글자 모양은 같게.
  */
@@ -117,7 +117,7 @@ fun CvRow(
     end: (@Composable RowScope.() -> Unit)? = null,
     selected: Boolean = false,
     line: Boolean = false,
-    minHeight: Dp = if (desc != null) 64.dp else 56.dp,
+    minHeight: Dp = 56.dp,
     onLongClick: (() -> Unit)? = null,
     longLabel: String? = null,
     enabled: Boolean = true,

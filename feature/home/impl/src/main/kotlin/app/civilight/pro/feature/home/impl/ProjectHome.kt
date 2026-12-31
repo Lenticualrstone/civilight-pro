@@ -41,15 +41,16 @@ import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.LocalPaperBottom
-import app.civilight.pro.core.ui.NewChapter
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.ReadOnlyStrip
 import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.SaveStrip
+import app.civilight.pro.core.ui.rememberNewChapter
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberReadOnly
 import app.civilight.pro.core.ui.rememberTones
+import app.civilight.pro.core.ui.starPages
 import app.civilight.pro.core.ui.webEditing
 import app.civilight.pro.feature.home.api.ArchiveKey
 import app.civilight.pro.feature.home.api.OverviewKey
@@ -77,6 +78,7 @@ internal fun ProjectHome(key: OverviewKey) {
     val readOnly = rememberReadOnly(store)
     val web = webEditing()
     val maker = rememberNewPage(app) { p -> nav.go(if (p.isChapter) ChapterKey(p.projectId, p.id) else PageKey(p.projectId, p.id)) }
+    val newChapter = rememberNewChapter(store, { nav.go(ChapterKey(key.projectId, it)) }) { gone -> if ((nav.current as? ChapterKey)?.chapterId == gone) nav.back() }
     // 최근 프로젝트의 차례는 연 때를 따른다.
     LaunchedEffect(store, loaded) { if (loaded) store.markOpened() }
 
@@ -102,7 +104,7 @@ internal fun ProjectHome(key: OverviewKey) {
         val stars = order.shown(starred)
         val acts = rememberRowActs(store)
         val tones = rememberTones(store)
-        val openPart: (@Composable (Modifier) -> Unit) = { ChapterGroup(live, store, m.lastChapterId, two, it, if (readOnly) null else ({ i, c -> acts.chapter(live, i, c) }), { id -> nav.go(ChapterKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id, NewChapter, fixed = true) })) }
+        val openPart: (@Composable (Modifier) -> Unit) = { ChapterGroup(live, store, m.lastChapterId, two, it, if (readOnly) null else ({ i, c -> acts.chapter(live, i, c) }), { id -> nav.go(ChapterKey(m.id, id)) }, if (readOnly) null else newChapter) }
         val wikiPart: (@Composable (Modifier) -> Unit) = { KindGroup(kinds, it, { id -> nav.go(WikiKey(m.id, id)) }, if (readOnly) null else ({ maker.open(m.id) })) }
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(bottom = 48.dp + LocalPaperBottom.current)) {
             // 띠가 있으면 띠의 위아래가 같도록 8, 없으면 12.
@@ -114,7 +116,7 @@ internal fun ProjectHome(key: OverviewKey) {
                 }
             }
             item("head", "head") { ProjectTitle(m, store, readOnly, Modifier.page().padding(top = if (Cv.frame.compact) 4.dp else 12.dp)) }
-            item("resume", "resume") { ResumePart(m, live, readOnly, two, Modifier.page().padding(top = gap)) { id -> if (id != null) nav.go(ChapterKey(m.id, id)) else maker.open(m.id, NewChapter, fixed = true) } }
+            item("resume", "resume") { ResumePart(m, live, readOnly, two, Modifier.page().padding(top = gap)) { id -> if (id != null) nav.go(ChapterKey(m.id, id)) else newChapter() } }
             if (two) item("parts", "parts") {
                 Row(Modifier.page().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(32.dp)) { openPart(Modifier.weight(1f)); wikiPart(Modifier.weight(1f)) }
             } else {

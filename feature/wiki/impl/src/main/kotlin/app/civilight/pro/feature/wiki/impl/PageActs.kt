@@ -24,22 +24,21 @@ import app.civilight.pro.core.designsystem.CvTip
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
 import app.civilight.pro.core.designsystem.LocalNotice
+import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.designsystem.MenuItem
 import app.civilight.pro.core.designsystem.MenuPlace
 import app.civilight.pro.core.format.WikiText
-import app.civilight.pro.core.designsystem.LocalOverlay
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.PageBlock
 import app.civilight.pro.core.model.WikiPage
 import app.civilight.pro.core.navigation.LocalNavigator
 import app.civilight.pro.core.ui.AppCopy
+import app.civilight.pro.core.ui.FlightSlot
 import app.civilight.pro.core.ui.LocalAppContainer
 import app.civilight.pro.core.ui.LocalAppCopy
 import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.LocalLinkDoor
-import app.civilight.pro.core.ui.LocalShell
 import app.civilight.pro.core.ui.ReadOnlyStrip
-import app.civilight.pro.core.ui.SaveSlot
 import app.civilight.pro.core.ui.imeTargetBottom
 import app.civilight.pro.core.ui.rememberNewPage
 import app.civilight.pro.core.ui.rememberReadOnly
@@ -65,6 +64,9 @@ internal class EditorCalls(
         desk.ed.focus(b.id, 0)
     }
 
+    /** 막 만든 페이지: 첫 빈칸으로(틀이 있으면 첫 제목 아래). */
+    fun start() { desk.page?.blocks?.firstOrNull { it.isText && it.isBare }?.let { desk.ed.focus(it.id, 0) } ?: toFirst() }
+
     val props = PropActs({ desk.propEdit = it }, { desk.time = true }, {
         desk.line = LineAsk("태그", "태그", "쉼표로 구분", desk.page?.tags.orEmpty().joinToString(", ")) { v -> desk.draft.edit { it.copy(tags = parseTags(v)) } }
     }) { desk.propAdd = true }
@@ -79,6 +81,10 @@ internal class EditorCalls(
 
     /** 새 페이지를 만들지 않고 닫으면 커서가 돌아갈 자리. */
     internal var asked: Seat? = null
+    /** 찾기를 열기 직전: 고르지 않고 닫으면 쓰던 자리로 돌아온다. 커서가 있었으면 true. */
+    fun aside(): Boolean { asked = desk.ed.seat(); return asked != null }
+    /** 시트에서 다른 화면으로 간다: 쓰던 자리로 돌아오지 않는다. */
+    fun away() { asked = null; leave() }
 
     /** `[[`에 적던 글을 고른 페이지의 링크로 바꾼다. */
     fun fill(ask: Asking, p: WikiPage) { if (desk.ed.asking != null) desk.ed.active?.let { f -> desk.ed.asking = null; desk.put(Seat(f, TextRange(ask.start, ask.end)), WikiText.linkToken(p.id)) } }
@@ -125,6 +131,7 @@ internal fun rememberEditorCalls(desk: PageDesk, openPage: (String) -> Unit): Ed
     }
     remember(desk) {
         desk.end = { focus.clearFocus(); keyboard?.hide() }
+        desk.ed.seal = desk.draft::seal
         desk.env.onSpot = { field, s ->
             when (s) {
                 is Spot.Page -> calls.open(s.id)
@@ -165,24 +172,23 @@ internal fun PageStrips(desk: PageDesk, p: WikiPage, at: Modifier) {
     if (p.archived) CvStrip(Ic.Book, "보관된 페이지", at, action = "복원".takeIf { !readOnly }) { desk.restore() }
 }
 
-/** 위 막대의 오른쪽: 저장 상태 · 되돌리기 · 잠금 · 더 보기. 잠그면 저장 상태와 되돌리기가 사라진다. */
+/** 위 막대의 오른쪽 세 칸: 되돌리기(잠갔으면 그 자리에 자물쇠) · 찾기 · 더 보기. 할 수 없는 것도 흐린 채 자리를 지킨다. 저장은 실패했을 때만 띠로 알린다. */
 @Composable
-internal fun PageBarActions(desk: PageDesk, p: WikiPage, readOnly: Boolean, edit: Boolean, named: Boolean, calls: EditorCalls) {
+internal fun PageBarActions(desk: PageDesk, p: WikiPage, readOnly: Boolean, edit: Boolean, calls: EditorCalls, onFind: () -> Unit) {
     val copy = LocalAppCopy.current
     val nav = LocalNavigator.current
     val inPane = LocalInPane.current
     val trasher = rememberTrasher(LocalAppContainer.current)
-    val narrow = !LocalShell.current.wide && named
     val door = LocalLinkDoor.current
     var more by remember { mutableStateOf(false) }
-    if (edit) SaveSlot(desk.store)
-    if (edit && desk.draft.canUndo) IconBtn(Ic.Undo, "되돌리기", { desk.draft.undo() })
+    if (edit) FlightSlot(desk.store)
     fun lock() { calls.leave(); desk.draft.flag { it.copy(locked = !it.locked) } }
-    // 접은 화면에서 이름이 막대에 뜨면 자리를 아끼려고 잠금은 「더 보기」로 옮긴다.
-    if (!readOnly && (p.locked || !narrow)) Box {
-        IconBtn(if (p.locked) Ic.Lock else Ic.Unlock, if (p.locked) "페이지 잠금 해제" else "페이지 잠금", { lock() })
+    if (!readOnly) Box {
+        if (p.locked) IconBtn(Ic.Lock, "페이지 잠금 해제", { lock() })
+        else IconBtn(Ic.Undo, "되돌리기", { desk.undo() }, enabled = desk.draft.canUndo)
         key(p.id) { CvTip(if (p.locked) "페이지 잠금" else "잠금 해제") }
     }
+    IconBtn(Ic.Search, "페이지와 장 찾기", onFind)
     Box {
         IconBtn(Ic.More, "더 보기", { more = true })
         CvMenu(more, { more = false }, buildList {
@@ -196,7 +202,7 @@ internal fun PageBarActions(desk: PageDesk, p: WikiPage, readOnly: Boolean, edit
                 if (p.isEvent) add(MenuItem("관계 추가", Ic.Link) { desk.pick = PagePick("관계 추가", tie = true) })
                 add(MenuItem("페이지 종류 변경", Ic.Swap) { desk.type = true })
             }
-            if (narrow && !p.locked) add(MenuItem("페이지 잠금", Ic.Lock) { lock() })
+            if (!p.locked) add(MenuItem("페이지 잠금", Ic.Lock) { lock() })
             if (p.archived) add(MenuItem("복원", Ic.Undo) { calls.leave(); desk.restore() }) else add(MenuItem("${copy.archived}으로 이동", Ic.Book) { calls.leave(); desk.archive() })
             add(MenuItem("삭제", Ic.Trash, danger = true) { calls.leave(); trasher.page(desk.store, p) { if (!inPane && (nav.current as? PageKey)?.pageId == p.id) nav.back() } })
         }, title = "더 보기")

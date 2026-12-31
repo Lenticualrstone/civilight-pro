@@ -92,4 +92,13 @@ class LinesTest {
         assertEquals(text.length - 1, m.transformedToOriginal(3))
         for (i in 0..text.length) assertEquals(true, m.originalToTransformed(i) in 0..5)
     }
+
+    @Test fun `링크가 든 글에서 누른 자리는 원문의 자리로 옮겨진다`() {
+        val raw = "그가 [[page:pg_a]]를 봤다"
+        val name = { id: String -> if (id == "pg_a") "하늬" else null }
+        assertEquals(2, rawOffset(raw, 2, name))
+        assertEquals(raw.indexOf("를"), rawOffset(raw, 5, name))
+        assertEquals(raw.length, rawOffset(raw, 99, name))
+        assertEquals(3, rawOffset("그냥 글", 3, name))
+    }
 }

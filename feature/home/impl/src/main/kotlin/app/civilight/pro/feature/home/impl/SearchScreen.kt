@@ -205,7 +205,7 @@ private fun LazyListScope.group(id: String, name: String, rows: List<FindRow>, f
     itemsIndexed(rows, { _, r -> r.key }, { _, _ -> "row" }) { i, r ->
         Paged {
             val desc = if (r.project != null) countsLine(rememberSummaries()[r.projectId], LocalAppCopy.current) else r.desc
-            CvRow(r.title.ifBlank { "제목 없음" }, onClick = { open(r) }, lead = { FindMark(r) }, desc = desc, line = i > 0, minHeight = 64.dp, marks = r.marks, descMarks = r.descMarks)
+            CvRow(r.title.ifBlank { "제목 없음" }, onClick = { open(r) }, lead = { FindMark(r) }, desc = desc, line = i > 0, marks = r.marks, descMarks = r.descMarks)
         }
     }
 }

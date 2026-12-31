@@ -158,7 +158,15 @@ internal fun PageProps(p: WikiPage, pages: List<WikiPage>, env: BlockEnv, ctx: R
 
 private fun freshLabel(kind: String): String? = if (kind == Category.Character) "역할" else null
 
-private class ValueActs(val env: BlockEnv, val i: Int, val blank: () -> String?, val title: (String) -> String?, override val done: () -> Unit) : FieldActs {
+private class ValueActs(val env: BlockEnv, val i: Int, val blank: () -> String?, val title: (String) -> String?, val end: () -> Unit) : FieldActs {
+    /** 다음 속성의 값으로. 마지막이면 쓰기를 마친다. */
+    override val done: () -> Unit = { if (!step(1)) end() }
+    override fun step(by: Int): Boolean {
+        if (i + by !in env.draft.page?.infobox.orEmpty().indices) return false
+        env.ed.focus("@prop:${i + by}")
+        return true
+    }
+
     override fun write(text: String) = env.draft.edit("@prop:$i") { p ->
         val list = p.infobox.ifEmpty { listOf(InfoField(blank() ?: return@edit p, "")) }
         p.copy(infobox = list.mapIndexed { k, f -> if (k == i) f.withRaw(text, title) else f })

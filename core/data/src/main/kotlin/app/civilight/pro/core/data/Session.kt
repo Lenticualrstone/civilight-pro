@@ -126,6 +126,9 @@ class SessionStore internal constructor(filesDir: File, private val scope: Corou
         true
     }
 
+    /** 최근에 연 것을 모두 잊는다(찾기의 「지우기」). */
+    fun clearRecent(projectId: String) = change { recents.remove(projectId) != null }
+
     /** 바뀌었으면 맨 뒤에 넣고 true. */
     private fun <T> LinkedHashMap<String, T>.keep(key: String, value: T?): Boolean {
         if (this[key] == value) return false

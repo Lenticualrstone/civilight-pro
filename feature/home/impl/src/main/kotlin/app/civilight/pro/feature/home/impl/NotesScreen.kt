@@ -96,6 +96,8 @@ internal fun NoteShelf() {
     val waiting = remember(inbox) { inbox.mapTo(HashSet()) { it.id } }
     val locked = rememberReadOnly(store)
     val out = rememberNoteOut(lines)
+    // 사이드바를 접었으면 끌어 놓을 줄이 없다. 메뉴의 「보내기」로.
+    val shut = LocalShell.current.shut
     val split = Cv.frame.wide && pane != null && lines.any { it.page != null }
     // 고른 것이 없으면 맨 위 메모를 연다. 관계도는 넓은 자리가 있어야 해서 늘 화면 전체로 연다.
     val picked = selected?.takeIf { id -> lines.any { it.id == id && it.page != null } }
@@ -153,7 +155,7 @@ internal fun NoteShelf() {
                     itemsIndexed(lines, { _, l -> l.id }, { _, _ -> "note" }) { i, l ->
                         val desc = if (l.id in waiting) "연결이 끝나면 저장" else out.desc(l, copy)
                         // 펼친 화면에서 프로젝트에 들어와 있으면 끌어서 사이드바로 보낼 수 있다.
-                        Paged { NoteRow(l, desc, l.id == open, rowLine(i, at), dated = !split, hand = out.hand.takeIf { split && here != null && l.page != null }, menu = { menu(l) }) { open(l) } }
+                        Paged { NoteRow(l, desc, l.id == open, rowLine(i, at), dated = !split, hand = out.hand.takeIf { split && here != null && !shut && l.page != null }, menu = { menu(l) }) { open(l) } }
                     }
                     if (split) item("new", "new") { Paged { Box(Modifier.padding(top = 8.dp)) { QuietButton("새 ${copy.memo}", { blank() }, icon = Ic.Plus, edge = EdgeAlign.Start) } } }
                 }
@@ -202,7 +204,7 @@ private fun NoteRow(l: NoteLine, desc: String, selected: Boolean, line: Boolean,
     Box(Modifier.fillMaxWidth()) {
         CvRow(
             l.title, if (hand == null) Modifier else Modifier.giveRow(hand, l.id, l.title, l.desc) { up = true },
-            onClick = onOpen, desc = desc, selected = selected, line = line, minHeight = 64.dp, onLongClick = if (hand == null) ({ up = true }) else null, longLabel = "메뉴",
+            onClick = onOpen, desc = desc, selected = selected, line = line, onLongClick = if (hand == null) ({ up = true }) else null, longLabel = "메뉴",
             lead = if (l.page == null) ({ Icon(Ic.Board, "관계도", Modifier.size(iconSize()), tint = Cv.colors.sub) }) else null,
             end = if (!l.pinned && !dated) null else ({
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

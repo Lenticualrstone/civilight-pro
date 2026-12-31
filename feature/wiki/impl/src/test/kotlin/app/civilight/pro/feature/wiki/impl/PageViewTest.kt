@@ -5,6 +5,7 @@ import app.civilight.pro.core.data.BacklinkPage
 import app.civilight.pro.core.model.CanvasDoc
 import app.civilight.pro.core.model.CanvasEdge
 import app.civilight.pro.core.model.CanvasNode
+import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.MapSidecar
 import app.civilight.pro.core.model.NodeInfo
 import app.civilight.pro.core.model.NodeMap
@@ -86,5 +87,14 @@ class PageViewTest {
     @Test fun `많이 쓴 관계 이름이 먼저, 흔한 이름은 뒤에 한 번씩`() {
         val a = page("a").copy(relations = listOf(app.civilight.pro.core.model.Relation("b", "라이벌"), app.civilight.pro.core.model.Relation("c", "라이벌"), app.civilight.pro.core.model.Relation("d", "동료")))
         assertEquals(listOf("라이벌", "동료", "스승", "가족", "친구"), tieNames(listOf(a)))
+    }
+
+    @Test fun `사이드 보기는 빈 글만 빼고 본문을 모두 보인다`() {
+        val p = WikiPage("p", Category.Character, "하늬", blocks = listOf(
+            PageBlock("a", PageBlock.Section, text = "소개"), PageBlock("b", PageBlock.Paragraph), PageBlock("c", PageBlock.Paragraph, text = "북항의 **견습**[^1][^2]. [[page:a|등]]"),
+            PageBlock("d", PageBlock.Image, image = "x.webp"), PageBlock("e", PageBlock.Quote, text = "불은 꺼지지 않는다."),
+        ))
+        assertEquals(listOf("a", "c", "d", "e"), peekBlocks(p).map { it.id })
+        assertEquals("각주 번호만 빠지고 서식과 링크는 남는다", "북항의 **견습**. [[page:a|등]]", peekBlocks(p)[1].text)
     }
 }

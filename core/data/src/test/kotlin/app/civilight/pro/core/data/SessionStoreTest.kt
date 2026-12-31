@@ -61,9 +61,14 @@ class SessionStoreTest {
         val s = open()
         repeat(20) { s.touchRecent("prj_a", "page", "pg_$it") }
         assertEquals((19 downTo 8).map { "pg_$it" }, s.recent("prj_a").map { it.id })
+        s.touchRecent("prj_b", "page", "pg_b")
+        s.clearRecent("prj_b"); s.clearRecent("prj_없음")
+        assertEquals(emptyList(), s.recent("prj_b"), "지운 뒤에는 비어 있다")
+        assertEquals(12, s.recent("prj_a").size, "다른 프로젝트의 것은 그대로")
         repeat(500) { s.setScroll("ch_$it", ScrollMark("b")) }
         s.save()
         val t = open()
+        assertEquals(emptyList(), t.recent("prj_b"))
         assertNull(t.scroll("ch_0")); assertEquals(ScrollMark("b"), t.scroll("ch_499"))
     }
 

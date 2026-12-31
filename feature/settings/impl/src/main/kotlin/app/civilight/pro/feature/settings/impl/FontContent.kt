@@ -91,6 +91,6 @@ private val Bubble = RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomE
 /** 여럿 가운데 하나를 고르는 줄. 고름은 오른쪽 끝의 표시로만 — 줄의 크기와 자리는 그대로. */
 @Composable
 internal fun ChoiceRow(name: String, desc: String?, on: Boolean, line: Boolean, lead: (@Composable () -> Unit)? = null, more: (@Composable () -> Unit)? = null, onClick: () -> Unit) = CvRow(
-    name, Modifier.semantics { selected = on }, onClick = onClick, lead = lead, desc = desc, line = line, minHeight = 64.dp, role = Role.RadioButton,
+    name, Modifier.semantics { selected = on }, onClick = onClick, lead = lead, desc = desc, line = line, role = Role.RadioButton,
     end = { more?.invoke(); RowCheck(on) },
 )

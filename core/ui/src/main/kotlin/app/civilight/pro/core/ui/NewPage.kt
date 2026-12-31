@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,9 @@ import app.civilight.pro.core.designsystem.PrimaryButton
 import app.civilight.pro.core.model.Category
 import app.civilight.pro.core.model.EventTime
 import app.civilight.pro.core.model.WikiPage
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** 새 페이지 시트가 만든 것. [kind]가 null이면 장. */
 class NewPage(val projectId: String, val id: String, val kind: String?) {
@@ -99,9 +103,41 @@ internal class NewPageDraft(private val given: String, kind: String) {
     fun make(store: ProjectStore, kind: String): NewPage? {
         if (!ready(kind) || made || store.readOnly) return null
         made = true
-        if (kind == NewChapter) return NewPage(store.projectId, store.createChapter(name.trim()).id, null)
+        if (kind == NewChapter) return NewPage(store.projectId, store.createChapter(name.trim()).id.also(Opening::mark), null)
         val time = if (kind == Category.Event) EventTime(parseEventYear(year), approx, "") else null
-        return NewPage(store.projectId, store.createPage(kind, name.trim(), belongs.takeIf { b -> affiliationAllowed(kind) && belongOptions(store.pages.value, kind).any { it.id == b } }, note.trim(), time).id, kind)
+        return NewPage(store.projectId, store.createPage(kind, name.trim(), belongs.takeIf { b -> affiliationAllowed(kind) && belongOptions(store.pages.value, kind).any { it.id == b } }, note.trim(), time).id.also(Opening::mark), kind)
+    }
+}
+
+/**
+ * 새 장: 이름을 묻지 않고 바로 만든다. 번호는 저절로 붙고, 이름은 장의 제목에서 고친다. 잘못 만들었으면 알림의 「되돌리기」.
+ * [onMade] = 만든 장을 연다(그 화면이 커서를 받는다). [onGone] = 되돌려 없어진 장의 화면에 있으면 나온다.
+ */
+@Composable
+fun rememberNewChapter(store: ProjectStore, onMade: (String) -> Unit, onGone: (String) -> Unit): () -> Unit {
+    val notice = LocalNotice.current
+    val session = LocalAppContainer.current.session
+    val web by rememberUpdatedState(webEditing())
+    val made by rememberUpdatedState(onMade)
+    val gone by rememberUpdatedState(onGone)
+    return remember(store) {
+        var last: TimeMark? = null
+        lambda@{
+            if (store.readOnly) { notice.show(if (web) "웹에서 편집 중 · 연결을 끊은 뒤 가능" else "읽기 전용 · 바꾸지 않음"); return@lambda }
+            // 잇달아 두 번 눌러도 하나만.
+            if (last?.let { it.elapsedNow() < 600.milliseconds } == true) return@lambda
+            last = TimeSource.Monotonic.markNow()
+            val c = store.createChapter("")
+            Opening.mark(c.id)
+            made(c.id)
+            notice.show("새 장 추가됨", "되돌리기") {
+                val blank = store.blocks(c.id).value.isEmpty()
+                // 아직 보내지 않은 글은 휴지통에 담기지 않는다. 장을 남겨 그 글을 지킨다.
+                if (!session.draft(c.id)?.text.isNullOrBlank()) notice.show("되돌리지 않음 · 새 장에 쓰던 글이 있음")
+                else if (store.deleteChapter(c.id) == null) notice.show("되돌리지 못함 · 읽기 전용이거나 웹에서 편집 중")
+                else { gone(c.id); if (!blank) notice.show("새 장 되돌림 · 쓴 글은 휴지통에") }
+            }
+        }
     }
 }
 

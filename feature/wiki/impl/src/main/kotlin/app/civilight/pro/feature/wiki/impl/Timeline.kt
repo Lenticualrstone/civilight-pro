@@ -82,7 +82,7 @@ internal fun Timeline(
         val c = seatChanges(next, page.id, time)
         if (c.isEmpty()) return true
         if (!c.apply(store::page, store::updatePage)) { notice.show("옮기지 못함 · 읽기 전용"); return false }
-        notice.show(movedNotice(page, time), "되돌리기") { if (!c.revert(store::page, store::updatePage)) notice.show("되돌리지 못함 · 읽기 전용") }
+        notice.show(movedNotice(page, time, copy.timeUnknown), "되돌리기") { if (!c.revert(store::page, store::updatePage)) notice.show("되돌리지 못함 · 읽기 전용") }
         return true
     }
 
@@ -181,7 +181,7 @@ private fun LazyItemScope.EventRow(
                     style = Cv.type.plain, color = c.sub,
                 )
             },
-            desc = desc.ifEmpty { null }, end = favoriteMark(p), selected = selected, line = line && !lifted, minHeight = 64.dp, bleed = false,
+            desc = desc.ifEmpty { null }, end = favoriteMark(p), selected = selected, line = line && !lifted, bleed = false,
         )
         CvMenu(menu, { menu = false }, actions.items(p, listOfNotNull(
             onYear?.let { MenuItem("연도 변경", Ic.Clock, onClick = it) },

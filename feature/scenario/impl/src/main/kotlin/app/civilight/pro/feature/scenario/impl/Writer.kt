@@ -1,7 +1,10 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import app.civilight.pro.core.data.BlockMove
 import app.civilight.pro.core.data.Draft
@@ -22,6 +25,8 @@ internal class Writer(
     private val store: ProjectStore, private val session: SessionStore, val chapterId: String,
     /** 되돌릴 것이 없는 알림(하지 못한 까닭). */
     private val tell: (String) -> Unit = {},
+    /** 이미 되돌렸거나 더 볼 것 없는 알림을 걷는다(그 글일 때만). */
+    private val hush: (String) -> Unit = {},
     /** 한 일의 알림과 되돌리는 길. */
     private val undoable: (text: String, undo: () -> Unit) -> Unit,
 ) {
@@ -33,6 +38,8 @@ internal class Writer(
     /** 보낼 때 맨 아래를 보고 있었는가. */
     var trailing = true
     var atEnd: () -> Boolean = { true }
+    /** 위를 읽으며 맨 아래로 보냈다: 읽던 자리는 두고 알리기만 한다. */
+    var below: (String) -> Unit = {}
     /** 블록 id → 테두리 빛을 켠 횟수. */
     val lights = mutableStateMapOf<String, Int>()
     /** 대사가 아니게 된 블록의 화자. 자료층이 지워도 다시 대사로 바꿀 때 돌려준다. */
@@ -46,8 +53,40 @@ internal class Writer(
     fun indexOf(id: String): Int = blocks().indexOfFirst { it.id == id }
     fun live(id: String): Boolean = store.page(id)?.let { !it.archived && it.kind == Category.Character } == true
 
+    // ── 되돌리기 ──
+    private val history = History()
+    /** 고치는 동안에는 쉰다 — 그때의 되돌리기는 막대의 「취소」다. */
+    val canUndo: Boolean get() = history.canUndo && pen.editing == null && coming == 0
+    /** 휴지통에서 돌아오는 중인 블록 수. 다 돌아온 뒤에야 그 앞의 일을 되돌릴 수 있다. */
+    private var coming by mutableIntStateOf(0)
+
+    /** 마지막에 한 일을 되돌린다. 그 일을 알리던 알림이 떠 있으면 함께 걷는다. */
+    fun undo() {
+        if (!canUndo || store.readOnly) return
+        history.undo()?.text?.let(hush)
+    }
+
+    /** 한 일을 적어 둔다. [text]가 있으면 알리고, 그 알림에서도 되돌릴 수 있다. */
+    private fun did(text: String? = null, back: () -> Unit) {
+        val step = history.add(text, back)
+        if (text != null) undoable(text) { history.undo(step) }
+    }
+
+    /** 휴지통으로 간 블록([id])을 [restore]로 되돌린다. 돌려준 것은 되돌리기의 처음(true)과 끝(false)에 불린다. */
+    fun deleted(id: String, restore: () -> Unit): (Boolean) -> Unit {
+        val step = history.add(back = restore)
+        // 알림에서 되돌렸으면 적어 둔 것도 함께 지운다.
+        return { on -> if (on) { coming++; history.drop(step); show(id) } else { coming--; if (block(id) == null) sent = null } }
+    }
+
+    /** 되돌아온 블록을 한 번 따라가 보인다. */
+    private fun show(id: String) { sent = Sent(id, light = true); trailing = true }
+
     /** 되돌리지 못했으면 되돌린 것처럼 두지 않고 까닭을 말한다. */
     private fun back(done: Boolean) { if (!done) tell("되돌리지 못함 · $LOCKED") }
+    /** 못 했으면 따라가 보일 것도 없다. */
+    private fun shown(done: Boolean) { if (!done) sent = null; back(done) }
+    private fun stale() = tell("되돌리지 못함 · 그 뒤에 바뀐 블록")
 
     fun light(id: String) { lights[id] = (lights[id] ?: 0) + 1 }
 
@@ -118,6 +157,20 @@ internal class Writer(
         pen.sent()
         sent = Sent(b.id, light = false)
         remember()
+        if (after == null && !trailing) below("${b.type.label()} 추가됨")
+        did { unsend(b, after) }
+    }
+
+    /** 보낸 것을 도로 거둔다. 입력란이 비어 있으면 글을 거기 돌려놓고, 쓰던 글이 있으면 그 글을 지키고 거둔 것은 휴지통으로. */
+    private fun unsend(b: Block, after: String?) {
+        val now = block(b.id)
+        if (now == null || now.text != b.text) return stale()
+        if (pen.input.text.isBlank()) {
+            if (!store.takeBlock(chapterId, b.id)) return back(false)
+            pen.retake(now, after?.takeIf { block(it) != null })
+            remember()
+        } else if (store.deleteBlock(chapterId, b.id) == null) back(false)
+        else tell("보낸 ${b.type.label()} 휴지통으로 이동됨 · 쓰던 글 유지")
     }
 
     // ── 편집 ──
@@ -128,8 +181,10 @@ internal class Writer(
     /** 편집 중인 블록의 위에 있던 블록들. 그 블록이 지워지면 고친 글을 이 자리에 살린다. */
     private var above: List<String> = emptyList()
 
-    fun begin(b: Block) {
-        if (store.readOnly || pen.editing?.id == b.id) return
+    /** [at] = 누른 글자. null이면 커서는 글 끝. */
+    fun begin(b: Block, at: Int? = null) {
+        if (store.readOnly) return
+        if (pen.editing?.id == b.id) { if (at != null) block(b.id)?.let { pen.aim(at, it.text) }; return }
         leaveEdit()
         // 앞에서 고치던 글을 저장하지 못했으면 그 글을 놓지 않는다.
         if (pen.editing != null) return
@@ -137,7 +192,7 @@ internal class Writer(
         origin = now
         base = now
         above = aboveOf(now.id)
-        pen.begin(now)
+        pen.begin(now, at)
         remember()
     }
 
@@ -234,9 +289,14 @@ internal class Writer(
     /** 「편집 완료」. */
     fun finish() {
         if (pen.editing == null || !saveEdit()) return
+        val from = origin
+        val next = base
         close()
         remember()
+        if (from != null && next != null && changed(from, next)) did { unsave(from, next) }
     }
+
+    private fun changed(from: Block, next: Block) = from.text != next.text || from.speaker != next.speaker
 
     /** 완료를 누르지 않고 떠날 때: 고친 글로 저장하고, 되돌릴 길을 남긴다. */
     fun leaveEdit() {
@@ -248,15 +308,23 @@ internal class Writer(
         if (!saved || pen.editing == null || from == null || next == null) { remember(); return }
         close()
         remember()
-        if (from.text != next.text || from.speaker != next.speaker) undoable("고친 ${from.type.label()} 저장됨") { unsave(from, next) }
+        if (changed(from, next)) "고친 ${from.type.label()} 저장됨".let { told = it; did(it) { unsave(from, next) } }
     }
+
+    /** 고친 글을 알리는 중인 글. */
+    private var told: String? = null
+
+    /** 다음 글을 치기 시작했다: 줄을 옮겨 가며 고칠 때마다 알림이 남아 가리지 않게. 되돌리는 길은 위 막대에 남아 있다. */
+    fun typed() { told?.let(hush); told = null }
 
     /** 고친 글([next])을 고치기 전([from])으로. 그 뒤에 또 고쳤으면 나중 글을 덮지 않고, 그 사이 바꾼 종류나 화자는 그대로 둔다. */
     private fun unsave(from: Block, next: Block) {
         val now = block(from.id)
-        if (now == null || now.text != next.text) tell("되돌리지 못함 · 그 뒤에 바뀐 블록")
-        else back(store.updateBlock(chapterId, now.copy(text = from.text, speaker = if (now.speaker == next.speaker) from.speaker else now.speaker)))
+        if (now == null || now.text != next.text) stale()
+        else revert(now.copy(text = from.text, speaker = if (now.speaker == next.speaker) from.speaker else now.speaker))
     }
+
+    private fun revert(b: Block) { show(b.id); shown(store.updateBlock(chapterId, b)) }
 
     /** 고치기 전의 글로. 내가 넣어 둔 것만 걷고 다른 곳에서 바뀐 것은 그대로 둔다. 되돌려 적지 못하면 편집을 끝내지 않는다. */
     fun cancel() {
@@ -267,8 +335,15 @@ internal class Writer(
             val back = now.copy(text = if (now.text == was.text) from.text else now.text, speaker = if (now.speaker == was.speaker) from.speaker else now.speaker)
             if (back != now && !store.updateBlock(chapterId, back)) { tell("취소하지 못함 · $LOCKED"); return }
         }
+        val lost = pen.input
+        val voice = pen.speaker
         close()
         remember()
+        // 고친 글이 말없이 사라지지 않게. 고친 것이 없으면 알리지 않는다.
+        if (now != null && from != null && (!sameText(lost.text, from.text) || from.type == BlockType.Dialogue && voice != from.speaker)) undoable("고친 글 버림") {
+            block(from.id)?.let(::begin)
+            if (pen.editing?.id == from.id) { pen.regain(lost, voice); remember() }
+        }
     }
 
     /** 읽기 전용이 되었다. 껍데기가 바로 앞에서 고친 글을 저장했으면 편집을 끝낸다. 저장하지 못한 글이면 풀릴 때까지 쥐고 있는다. */
@@ -281,12 +356,22 @@ internal class Writer(
         val now = block(b.id) ?: return
         now.speaker?.let { spoke[now.id] = it }
         val speaker = if (type == BlockType.Dialogue) voiceFor(now, blocks(), spoke[now.id], pen.speaker, ::live) else now.speaker
-        store.updateBlock(chapterId, now.copy(type = type, speaker = speaker))
+        if (now.type == type || !store.updateBlock(chapterId, now.copy(type = type, speaker = speaker))) return
+        did {
+            val here = block(now.id)
+            if (here == null || here.type != type) stale()
+            else revert(here.copy(type = now.type, speaker = if (here.speaker == speaker) now.speaker else here.speaker))
+        }
     }
 
     fun voice(b: Block, speaker: String) {
         if (pen.editing?.id == b.id) { pen.speak(speaker); return }
-        block(b.id)?.let { if (it.speaker != speaker) store.updateBlock(chapterId, it.copy(speaker = speaker)) }
+        val now = block(b.id) ?: return
+        if (now.speaker == speaker || !store.updateBlock(chapterId, now.copy(speaker = speaker))) return
+        did {
+            val here = block(now.id)
+            if (here == null || here.speaker != speaker) stale() else revert(here.copy(speaker = now.speaker))
+        }
     }
 
     /** 블록을 다른 장([to], 보일 이름 [name])의 맨 끝으로. 고치던 블록이면 고친 글을 먼저 저장하고, 저장하지 못하면 옮기지 않는다. */
@@ -305,7 +390,7 @@ internal class Writer(
         if (editing) close()
         if (pen.after == id) pen.insertAfter(above)
         remember()
-        undoable("${name.ro()} 이동됨") {
+        did("${name.ro()} 이동됨") {
             when (val b = store.moveBack(moved)) {
                 is BlockMove.Moved -> { sent = Sent(b.blockId, light = true); trailing = true }
                 BlockMove.Locked -> back(false)
@@ -319,8 +404,14 @@ internal class Writer(
     fun move(id: String, index: Int): Boolean {
         val from = indexOf(id)
         val to = index.coerceIn(0, blocks().lastIndex.coerceAtLeast(0))
+        val above = blocks().getOrNull(from - 1)?.id
         if (from < 0 || from == to || !store.moveBlock(chapterId, id, to)) return false
-        undoable("${block(id)?.type?.label() ?: "블록"} 옮김") { back(store.moveBlock(chapterId, id, from)) }
+        did("${block(id)?.type?.label() ?: "블록"} 옮김") {
+            // 그 사이 앞뒤가 바뀌었어도 위에 있던 블록을 보고 찾는다.
+            val rest = blocks().filter { it.id != id }
+            val at = if (above == null) 0 else rest.indexOfFirst { it.id == above }.let { if (it < 0) from else it + 1 }
+            if (block(id) == null) stale() else { show(id); shown(store.moveBlock(chapterId, id, at)) }
+        }
         return true
     }
 

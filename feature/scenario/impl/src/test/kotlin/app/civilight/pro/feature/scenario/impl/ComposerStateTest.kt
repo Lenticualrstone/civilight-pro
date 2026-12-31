@@ -101,6 +101,17 @@ class ComposerStateTest {
         assertEquals(listOf("새 장면", Scene), listOf(t.input.text, t.mode))
     }
 
+    @Test fun `따라가던 화자는 껐다 켜도 계속 따라간다`() {
+        val s = ComposerState().apply { suggest("하늬"); type("쓰던 글") }
+        val t = ComposerState().apply { restore(s.draft(), s.keptDraft(), find); suggest("무진") }
+        assertEquals("무진", t.speaker)
+        // 편집하던 채로 꺼졌어도, 편집을 마치면 새 글의 화자가 비지 않는다.
+        s.begin(a)
+        val u = ComposerState().apply { restore(s.draft(), s.keptDraft(), find); suggest("무진"); end() }
+        assertEquals("무진", u.speaker)
+        assertEquals("쓰던 글", u.input.text)
+    }
+
     @Test fun `편집하던 블록이 없어졌어도 글은 남는다`() {
         val s = ComposerState(); s.begin(a); s.type("고치던 대사")
         val t = ComposerState().apply { restore(s.draft(), s.keptDraft()) { null } }

@@ -886,6 +886,10 @@ class ProjectStore internal constructor(
         list.filterTo(ArrayList()) { it.id != block.id }.apply { add(index.coerceIn(0, size), block) }
     }
 
+    /** 막 넣은 블록을 도로 거둔다. 휴지통에 남기지 않으므로, 글은 부른 쪽이 쥐고 있을 때만. */
+    fun takeBlock(chapterId: String, blockId: String): Boolean =
+        hasBlock(chapterId, blockId) && writeBlocks(chapterId) { list -> list.filter { it.id != blockId } }
+
     /** 블록을 휴지통으로. 없는 블록이면 아무것도 바꾸지 않고 null. */
     fun deleteBlock(chapterId: String, blockId: String): String? {
         val c = chapter(chapterId) ?: return null

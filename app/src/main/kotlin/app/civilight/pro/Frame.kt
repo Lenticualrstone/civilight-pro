@@ -131,13 +131,15 @@ internal fun rememberSideDrawer(): SideDrawer {
  * 앱의 틀. 접은 화면은 종이 한 장, 넓은 화면은 옅은 회색 바닥 위에 사이드바와 흰 종이.
  * 종이는 어느 폭에서든 같은 자리의 같은 것이라, 접고 펴도 쓰던 글 · 스크롤 · 커서가 그대로다.
  *
- * [side] 사이드바(또는 사이드 보기). [drag] 종이를 옆으로 쓸어 서랍을 열 수 있는 화면인지. [float] 종이 맨 아래에 떠 있는 것(웹 연결 막대).
+ * [side] 사이드바(또는 사이드 보기). [shut] 넓은 화면에서 그 칸을 접었는지 — 종이가 화면을 다 쓴다. 종이는 같은 것이라 쓰던 글 · 커서 · 자리가 남는다.
+ * [drag] 종이를 옆으로 쓸어 서랍을 열 수 있는 화면인지. [float] 종이 맨 아래에 떠 있는 것(웹 연결 막대).
  */
 @Composable
 internal fun Frame(
     drawer: SideDrawer,
     light: PaperLight,
     drag: Boolean,
+    shut: Boolean,
     floatRoom: Dp,
     side: @Composable () -> Unit,
     float: @Composable BoxScope.() -> Unit,
@@ -163,7 +165,7 @@ internal fun Frame(
     val left = with(density) { bars.getLeft(density, dir).toDp() }
     val right = with(density) { bars.getRight(density, dir).toDp() }
 
-    val lead = left + EDGE + SIDE + EDGE
+    val lead = if (shut) left + EDGE else left + EDGE + SIDE + EDGE
     val head = top.coerceAtLeast(EDGE)
     val foot = bottom.coerceAtLeast(EDGE)
     val paperRect: DrawScope.() -> Rect = { Rect(lead.toPx(), head.toPx(), size.width - (right + EDGE).toPx(), size.height - foot.toPx()) }
@@ -182,7 +184,7 @@ internal fun Frame(
         },
     ) {
         // ── 사이드바(넓은 화면) ──
-        if (wide) Box(
+        if (wide && !shut) Box(
             Modifier.padding(start = left + EDGE, top = head, bottom = foot).width(SIDE).fillMaxHeight().padding(EDGE)
                 .semantics { isTraversalGroup = true; paneTitle = "사이드바" },
         ) { side() }

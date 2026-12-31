@@ -1,11 +1,13 @@
 package app.civilight.pro.feature.scenario.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,12 +83,13 @@ internal fun ChapterMenu(open: Boolean, onDismiss: () -> Unit, chapters: List<Ch
         }
     }
 
-/** 쓴 대사의 화자 바꾸기: 이 장의 화자들과 「다른 인물」. 블록을 덮지 않는다. */
+/** 쓴 대사의 화자 바꾸기: 이 장의 화자들과 「다른 인물」, 지금 화자의 페이지([onPage]). 블록을 덮지 않는다. */
 @Composable
-internal fun VoiceMenu(open: Boolean, onDismiss: () -> Unit, voices: List<String>, now: String?, cast: Cast, onPick: (String) -> Unit, onOther: () -> Unit) =
+internal fun VoiceMenu(open: Boolean, onDismiss: () -> Unit, voices: List<String>, now: String?, cast: Cast, onPick: (String) -> Unit, onPage: (() -> Unit)?, onOther: () -> Unit) =
     CvMenuPanel(open, onDismiss, MenuPlace.Block, "화자 변경") { close ->
         for (id in voices) PanelRow(cast.name(id), { close(); onPick(id) }, on = id == now, tall = true) { SpeakerFace(cast.of(id, 32.dp), 32.dp) }
         PanelRow("다른 인물", { close(); onOther() }, tall = true) { Face("", Cv.colors.plain, size = 32.dp) }
+        if (onPage != null) PanelRow("페이지 보기", { close(); onPage() }, tall = true) { Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { RowIcon(Ic.Book) } }
     }
 
 /** [on]이면 시트가 열리는 것과 동시에 검색란이 초점을 받는다 — 쓰던 중에 연 시트에서 키보드가 뜬 채로 이어지게. */
@@ -114,13 +117,13 @@ internal fun SpeakerSheet(
             if (list.isEmpty()) return
             item("~$title") { Text(title, Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() }, style = Cv.type.caption, color = Cv.colors.sub) }
             items(list, { it.id }) { p ->
-                CvRow(p.title.ifBlank { "이름 없음" }, onClick = { onPick(p) }, lead = { PageFace(p, store, tones, size = 40.dp, ring = p.id == now) }, desc = p.subtitle.ifBlank { null }, end = { RowCheck(p.id == now) }, selected = false, minHeight = 64.dp)
+                CvRow(p.title.ifBlank { "이름 없음" }, onClick = { onPick(p) }, lead = { PageFace(p, store, tones, size = 40.dp, ring = p.id == now) }, desc = p.subtitle.ifBlank { null }, end = { RowCheck(p.id == now) }, selected = false)
             }
         }
         group("이 장의 화자", mine)
         group(if (voices.isEmpty()) "인물" else "다른 인물", rest)
         if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) item("~없음") { Text("「$q」 없음", Modifier.padding(vertical = 20.dp), style = Cv.type.note, color = Cv.colors.sub) }
-        item("~새 인물") { QuietButton(if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) "「$q」 새 인물로 추가" else "새 인물", { onNew(if (mine.isEmpty() && rest.isEmpty()) q else "") }, icon = Ic.Plus, edge = EdgeAlign.Start) }
+        item("~새 인물") { QuietButton(if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) "「$q」 새 인물로 추가" else "새 인물", { onNew(q) }, icon = Ic.Plus, edge = EdgeAlign.Start) }
     }
 }
 

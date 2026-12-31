@@ -71,6 +71,16 @@ internal fun joinText(a: String, b: String): Pair<String, Int> {
 
 internal fun textBlock(text: String = "", type: String = PageBlock.Paragraph) = PageBlock(Ids.pageBlock(), type, text)
 
+/** 줄 머리의 기호. 노션 · 마크다운과 같다: `#` 섹션 제목, `##` 소제목, `>` 인용. */
+private val HeadMarks = listOf("# " to PageBlock.Section, "## " to PageBlock.Subsection, "> " to PageBlock.Quote)
+
+/** 방금 빈칸을 쳐서([old] → [now], 커서 [at]) 줄 머리의 기호가 완성되었으면 바꿀 종류와 남을 글. 붙여 넣은 글은 바꾸지 않는다. */
+internal fun headMark(old: String, now: String, at: Int): Pair<String, String>? {
+    val (mark, type) = HeadMarks.firstOrNull { now.startsWith(it.first) } ?: return null
+    if (at != mark.length || old != now.removeRange(at - 1, at)) return null
+    return type to now.substring(at)
+}
+
 /** 글을 쓰고 서로 바꿀 수 있는 블록인지(이미지 · 관계도 · 색상 · 링크는 바꾸면 내용을 잃는다). */
 internal val PageBlock.isText: Boolean get() = shownType in PageBlock.TextTypes
 
@@ -122,6 +132,32 @@ internal fun stepBlock(blocks: List<PageBlock>, id: String, by: Int): List<PageB
     val i = blocks.indexOfFirst { it.id == id }
     val to = i + by
     return if (i < 0 || to !in blocks.indices) null else blocks.moved(i, to)
+}
+
+/** 칸의 글이 밖에서 [old] → [new]로 바뀌었을 때 커서가 설 자리: 바뀐 데의 뒤에 있었으면 뒤의 글을, 앞에 있었으면 앞의 글을 따른다. */
+internal fun followCursor(old: String, new: String, at: Int): Int {
+    val most = minOf(old.length, new.length)
+    var p = 0
+    while (p < most && old[p] == new[p]) p++
+    var q = 0
+    while (q < most - p && old[old.length - 1 - q] == new[new.length - 1 - q]) q++
+    return when {
+        at >= old.length - q -> at + new.length - old.length
+        at <= p -> at
+        else -> new.length - q
+    }.coerceIn(0, new.length)
+}
+
+/**
+ * 되돌려서 커서가 있던 [id] 블록이 사라졌을 때 커서가 갈 자리: 그 위에서 가장 가까운 남은 글 블록, 없으면 첫 글 블록.
+ * 나눈 것을 되돌렸으면 나누었던 그 자리에 선다.
+ */
+internal fun afterUndo(was: List<PageBlock>, now: List<PageBlock>, id: String): Pair<String, Int>? {
+    if (now.any { it.id == id }) return null
+    val by = now.filter { it.isText }.associateBy { it.id }
+    val up = was.take(was.indexOfFirst { it.id == id }.coerceAtLeast(0)).lastOrNull { it.id in by }
+    if (up == null) return now.firstOrNull { it.isText }?.let { it.id to 0 }
+    return up.id to up.text.commonPrefixWith(by.getValue(up.id).text).length
 }
 
 /** 아직 아무것도 적지 않은 페이지(새 페이지의 안내와 버튼을 보일 때). */

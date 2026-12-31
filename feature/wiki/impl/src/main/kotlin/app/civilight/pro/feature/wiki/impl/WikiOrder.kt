@@ -72,3 +72,10 @@ internal fun timelineRows(ordered: List<WikiPage>, all: List<WikiPage>, unknown:
         TimeRow(e, yearText(e.time?.year, e.time?.approx == true, unknown), parent, parent != null && parent.id == top)
     }
 }
+
+/** 이 목록에 달린 태그와 그 수. 이름순. 한 페이지에 같은 태그가 두 번 있어도 하나로 센다. */
+internal fun tagCounts(items: List<WikiPage>, names: Comparator<String> = koreanCollator()): List<Pair<String, Int>> =
+    items.flatMap { p -> p.tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct() }.groupingBy { it }.eachCount().toList().sortedWith(compareBy(names) { it.first })
+
+/** [tag]가 달린 것만. null이면 모두. */
+internal fun withTag(items: List<WikiPage>, tag: String?): List<WikiPage> = if (tag == null) items else items.filter { p -> p.tags.any { it.trim() == tag } }

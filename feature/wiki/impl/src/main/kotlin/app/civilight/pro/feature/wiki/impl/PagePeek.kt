@@ -1,6 +1,7 @@
 package app.civilight.pro.feature.wiki.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -8,15 +9,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -36,11 +41,13 @@ import app.civilight.pro.core.designsystem.Cv
 import app.civilight.pro.core.designsystem.CvRow
 import app.civilight.pro.core.designsystem.Ic
 import app.civilight.pro.core.designsystem.IconBtn
+import app.civilight.pro.core.designsystem.LocalNotice
 import app.civilight.pro.core.designsystem.PropRow
 import app.civilight.pro.core.designsystem.RowIcon
 import app.civilight.pro.core.designsystem.RowShape
 import app.civilight.pro.core.designsystem.Section
 import app.civilight.pro.core.designsystem.bleed
+import app.civilight.pro.core.designsystem.lineAbove
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.format.WikiText
 import app.civilight.pro.core.model.Category
@@ -58,6 +65,7 @@ import app.civilight.pro.core.ui.chapterLabel
 import app.civilight.pro.core.ui.displayText
 import app.civilight.pro.core.ui.rememberProjectStore
 import app.civilight.pro.core.ui.rememberTones
+import app.civilight.pro.feature.mindmap.api.NodesKey
 import app.civilight.pro.feature.scenario.api.ChapterKey
 import app.civilight.pro.feature.wiki.api.PageKey
 
@@ -66,7 +74,7 @@ private const val PeekProps = 3
 private const val PeekRows = 6
 
 /**
- * 사이드 보기의 속: 원고를 떠나지 않고 훑는 간추린 페이지. 읽기만 한다.
+ * 사이드 보기의 속: 원고를 떠나지 않고 읽는 페이지. 속성은 셋까지, 본문은 전부. 고치지는 않는다.
  * 링크와 관계를 누르면 이 자리에서 그 페이지로 갈아탄다. 스크롤 · 닫기는 껍데기가 맡고, 이름을 누르면 전체 페이지가 열린다.
  */
 @Composable
@@ -91,18 +99,20 @@ fun PagePeek(key: PageKey) {
     val full = { nav.go(key) }
 
     val props = remember(page, byId) { peekProps(page, byId, copy.time) }
-    val intro = remember(page) { page.blocks.firstOrNull { it.shownType == PageBlock.Paragraph && it.text.isNotBlank() }?.text ?: page.subtitle.takeIf { it.isNotBlank() } }
+    val blocks = remember(page) { peekBlocks(page) }
+    val intro = page.subtitle.takeIf { it.isNotBlank() && blocks.isEmpty() }
     val relations = remember(page, pages) { peekRelations(page, pages, byId) }
 
     val medium = Cv.frame.medium
     val gap = if (Cv.frame.wide) 16.dp else 8.dp
     Column(Modifier.fillMaxWidth()) {
-        PeekHead(page, meta?.categories?.firstOrNull { it.id == page.kind }?.name.orEmpty(), store, tones, medium, full)
+        PeekHead(page, meta?.categories?.firstOrNull { it.id == page.kind }?.name.orEmpty(), store, tones, !Cv.frame.wide, full)
         val about: @Composable ColumnScope.() -> Unit = {
             if (props.isNotEmpty()) Column(Modifier.padding(top = gap)) {
                 props.take(PeekProps).forEachIndexed { i, f -> PropRow(f.label, line = i > 0) { LinkedText(f.text, byId, Cv.type.plain, 3, open) } }
             }
-            if (intro != null) LinkedText(intro, byId, Cv.type.direction, 8, open, Modifier.padding(top = if (props.isEmpty()) gap + 4.dp else gap))
+            if (blocks.isNotEmpty()) PeekBody(page, blocks, store, pages, tones, open, Modifier.padding(top = if (props.isEmpty()) gap + 4.dp else gap))
+            else if (intro != null) LinkedText(intro, byId, Cv.type.direction, 8, open, Modifier.padding(top = if (props.isEmpty()) gap + 4.dp else gap))
             else if (props.isEmpty() && relations.isEmpty()) Text("내용 없음", Modifier.padding(top = gap + 4.dp), style = Cv.type.note, color = Cv.colors.sub)
         }
         val around: @Composable ColumnScope.() -> Unit = {
@@ -114,10 +124,61 @@ fun PagePeek(key: PageKey) {
             More(relations.size, full)
             links?.let { PeekLinks(it, store, tones, Modifier.padding(top = top), open, full) }
         }
-        // 600–839의 시트는 폭이 남는다: 왼쪽에 속성과 소개, 오른쪽에 관계와 백링크.
+        // 600–839의 시트는 폭이 남는다: 왼쪽에 속성과 본문, 오른쪽에 관계와 백링크.
         if (medium && (relations.isNotEmpty() || links?.let { it.pages.isNotEmpty() || it.chapters.isNotEmpty() } == true))
             Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(32.dp)) { Column(Modifier.weight(1f), content = about); Column(Modifier.weight(1f), content = around) }
         else { about(); around() }
+    }
+}
+
+/** 본문 전체. 페이지와 같은 블록을 작은 글로 그린다. 링크는 이 자리에서 갈아타고, 가린 글은 눌러야 보인다. */
+@Composable
+private fun PeekBody(page: WikiPage, blocks: List<PageBlock>, store: ProjectStore, pages: List<WikiPage>, tones: Tones, onOpen: (String) -> Unit, modifier: Modifier) {
+    val nav = LocalNavigator.current
+    val uri = LocalUriHandler.current
+    val notice = LocalNotice.current
+    val scope = rememberCoroutineScope()
+    val ctx = rememberRichCtx(pages, emptyMap())
+    var large by remember { mutableStateOf<String?>(null) }
+    var color by remember { mutableStateOf<String?>(null) }
+    val go by rememberUpdatedState(onOpen)
+    // 읽기만 하므로 초안은 저장소에 아무것도 적지 않는다.
+    val env = remember(store, page.id) {
+        val ed = EditorState()
+        BlockEnv(store, PageDraft(page, scope) { false }, ed, note = false, small = true).apply {
+            onSpot = { field, s -> when (s) { is Spot.Page -> go(s.id); is Spot.Spoiler -> ed.reveal(field, s.no); is Spot.Note -> Unit } }
+            onEnlarge = { large = it }
+            onColor = { color = it }
+            onUrl = { if (runCatching { uri.openUri(it) }.isFailure) notice.show("링크를 열지 못함 · 주소 확인") }
+            onGraph = { nav.switchTo(NodesKey(store.projectId, focusPageId = page.id)) }
+        }
+    }
+    SideEffect { if (env.draft.page != page) env.draft.adopt(page) }
+    Column(modifier.fillMaxWidth()) {
+        blocks.forEachIndexed { i, b ->
+            key(b.id) {
+                val section = b.shownType == PageBlock.Section
+                Box(Modifier.padding(top = blockGap(blocks.getOrNull(i - 1), b, note = false, wide = false)).then(if (section && i > 0) Modifier.lineAbove(Cv.colors.edge).padding(top = 8.dp) else Modifier).fillMaxWidth()) {
+                    BlockBody(b, env, ctx, edit = false, hint = null, first = i == 0, tones)
+                }
+            }
+        }
+    }
+    ColorValueSheet(blocks.firstOrNull { it.id == color }) { color = null }
+    ImageViewer(large, store) { large = null }
+}
+
+/** 사이드 보기에 보일 블록: 빈 글 블록은 빼고, 각주의 번호는 뺀다(각주는 전체 페이지에서). */
+internal fun peekBlocks(p: WikiPage): List<PageBlock> = p.blocks.filterNot { it.isBare }.map { b ->
+    b.copy(text = withoutNotes(b.text), title = b.title?.let(::withoutNotes), source = b.source?.let(::withoutNotes))
+}
+
+private fun withoutNotes(raw: String): String {
+    val notes = WikiText.parse(raw).filterIsInstance<WikiText.Seg.Note>()
+    return if (notes.isEmpty()) raw else buildString {
+        var at = 0
+        for (n in notes) { append(raw, at, n.srcStart); at = n.srcEnd }
+        append(raw, at, raw.length)
     }
 }
 

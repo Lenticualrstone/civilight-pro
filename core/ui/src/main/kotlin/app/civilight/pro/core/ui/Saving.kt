@@ -51,6 +51,15 @@ fun SaveSlot(store: ProjectStore, modifier: Modifier = Modifier, prefix: String 
 }
 
 /**
+ * 장과 페이지의 위 막대: 저장은 말하지 않는다(실패하면 [SaveStrip]이 알린다).
+ * 웹에서만, 고친 것이 휴대폰에 닿지 않은 채 0.5초를 넘기면 「저장 중」 — 거기서는 창을 닫으면 잃을 수 있다.
+ */
+@Composable
+fun FlightSlot(store: ProjectStore) {
+    if (LocalInFlight.current && rememberSaveMark(store) == SaveMark.Saving) SaveLabel(SaveMark.Saving)
+}
+
+/**
  * 위 막대 바로 아래의 띠: 저장 실패. 모두 다시 저장될 때까지 남고, 「다시 저장」을 누르면 「저장 중」으로 바뀐다. 실패가 없으면 아무것도 없다.
  * 아래의 목록([list])을 주면 읽던 글은 제자리에 있고, 위로 넘기면 가려진 줄이 나온다.
  */

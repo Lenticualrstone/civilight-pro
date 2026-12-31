@@ -23,10 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -48,6 +51,9 @@ import app.civilight.pro.core.designsystem.bleed
 import app.civilight.pro.core.designsystem.page
 import app.civilight.pro.core.designsystem.tap
 import app.civilight.pro.core.model.BlockType
+import app.civilight.pro.core.ui.fromHand
+import app.civilight.pro.core.ui.isHeld
+import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.paperBottom
 
 /** 입력 막대의 높이(한 줄일 때). 옮기기 막대와 웹 연결 막대도 같은 자리에 같은 높이로 앉는다. */
@@ -62,14 +68,28 @@ internal class ComposerActs(
     val speak: (String) -> Unit,
     val voices: () -> Unit,
     val link: () -> Unit,
+    /** 빈 입력란에서의 Ctrl + Z: 되돌렸으면 true. 쓰던 글이 있으면 그 글의 되돌리기가 먼저다. */
+    val undo: () -> Boolean,
 )
+
+/** 입력란에 커서가 있을 때의 키. 막대의 버튼에 초점이 있으면 Enter는 그 버튼의 것이다. */
+private fun fieldKeys(e: KeyEvent, pen: ComposerState, acts: ComposerActs): Boolean {
+    val once = e.type == KeyEventType.KeyDown && !e.isHeld()
+    return when {
+        // 메모와 같이 Enter로 보내고 Shift + Enter로 줄을 바꾼다. 화면 자판의 줄바꿈은 그대로.
+        (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed || !e.isShiftPressed && e.fromHand()) -> { if (once) acts.send(); true }
+        e.isUndo && pen.untouched -> { if (once) acts.undo(); true }
+        e.isUndo && pen.input.text.isEmpty() && pen.editing == null -> { if (once) acts.undo(); true }
+        else -> false
+    }
+}
 
 /**
  * 입력 막대. 첫 줄은 모드와 옆 얼굴, 둘째 줄은 입력란과 보내기 — 모드가 바뀌어도 입력란의 자리와 크기는 같고 오른쪽 위 한 칸만 바뀐다.
  * 낮은 창에서는 같은 네 조각을 한 줄로 놓는다(입력란은 하나뿐이라 접고 펴도 키보드와 글이 이어진다).
  */
 @Composable
-internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs) {
+internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<String>, cast: Cast, look: LinkLook, focus: FocusRequester, acts: ComposerActs, onFocus: (Boolean) -> Unit = {}, more: @Composable () -> Unit = {}) {
     val short = Cv.frame.short
     val editing = pen.editing != null
     val lineHeight = Cv.type.input.lineHeight
@@ -81,7 +101,6 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
     Layout(
         modifier = Modifier.fillMaxWidth().paperBottom().page().onPreviewKeyEvent { e ->
             when {
-                (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed) -> { if (e.type == KeyEventType.KeyDown) acts.send(); true }
                 e.key == Key.Escape && pen.editing != null -> { if (e.type == KeyEventType.KeyDown) acts.cancel(); true }
                 else -> false
             }
@@ -94,13 +113,14 @@ internal fun Composer(pen: ComposerState, voices: List<String>, alive: Set<Strin
             } else Box(Modifier.bleed(10.dp, 0.dp).horizontalScroll(rememberScrollState())) {
                 Box(Modifier.padding(start = 10.dp)) { CvModes(Modes.map { it.label() }, Modes.indexOf(pen.mode), { pen.turn(Modes[it]) }) }
             }
-            when (pen.mode) {
+            // 고치는 동안에는 옆 얼굴 대신 더 보기가 앉는다. 화자는 그 안에서 바꾼다.
+            if (editing) Box { more() } else when (pen.mode) {
                 BlockType.Dialogue -> Faces(row, pen.speaker, slide, cast, acts, end = if (short) 0.dp else 6.dp)
                 BlockType.Direction -> Box(Modifier.bleed(0.dp, if (short) 0.dp else 13.dp)) { IconBtn(Ic.Clip, "페이지 링크 추가", acts.link, tint = Cv.colors.sub) }
                 BlockType.Scene -> Spacer(Modifier.height(48.dp))
             }
             val name = if (pen.mode == BlockType.Dialogue) pen.speaker?.let { "${cast.name(it)}의 대사" } ?: "대사" else pen.mode.label()
-            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus), maxLines = if (short) 2 else 5, transform = look)
+            CvField(pen.input, pen::onInput, name, Modifier.focusRequester(focus).onFocusChanged { onFocus(it.hasFocus) }.onPreviewKeyEvent { fieldKeys(it, pen, acts) }, maxLines = if (short) 2 else 5, transform = look)
             RoundAction(if (editing) Ic.Check else Ic.Send, if (editing) "편집 완료" else "보내기", acts.send, enabled = pen.input.text.isNotBlank())
         },
     ) { (head, side, field, send), c ->

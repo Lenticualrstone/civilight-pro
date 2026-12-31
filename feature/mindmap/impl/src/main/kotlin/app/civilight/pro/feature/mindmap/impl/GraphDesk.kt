@@ -47,6 +47,17 @@ internal class GraphDesk(private val shelf: Shelf) {
         return if (quiet(change)) mark(before) else null
     }
 
+    private var streak: Triple<Step, Any, Long>? = null
+
+    /** [edit]와 같되, 같은 [key]로 잇달아 고친 것은 한 걸음으로 묶는다(화살표로 조금씩 옮기기). */
+    fun nudge(key: Any, now: Long = System.currentTimeMillis(), change: (Board) -> Board): Step? {
+        val before = board()
+        if (!quiet(change)) return null
+        val last = streak?.takeIf { it.first === steps.lastOrNull() && it.second == key && now - it.third < STREAK && it.first.after == before }?.first
+        if (last != null) steps -= last
+        return mark(last?.before ?: before).also { s -> streak = s?.let { Triple(it, key, now) } }
+    }
+
     /** 되돌리기에 쌓지 않고 고친다(쓰는 중의 글 · 위키에 맞추기). 끝나면 [mark]로 한 걸음을 남긴다. */
     fun quiet(change: (Board) -> Board): Boolean {
         if (shelf.shut) return false
@@ -75,5 +86,5 @@ internal class GraphDesk(private val shelf: Shelf) {
     /** 위키에서 바뀐 관계를 선에 맞춘다. */
     fun follow() { quiet { it.synced() } }
 
-    private companion object { const val KEEP = 50 }
+    private companion object { const val KEEP = 50; const val STREAK = 1000L }
 }

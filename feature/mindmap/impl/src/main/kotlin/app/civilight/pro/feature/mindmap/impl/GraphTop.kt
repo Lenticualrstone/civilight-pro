@@ -43,6 +43,8 @@ import app.civilight.pro.core.ui.LocalInPane
 import app.civilight.pro.core.ui.LocalLinkDoor
 import app.civilight.pro.core.ui.PageBar
 import app.civilight.pro.core.ui.SaveSlot
+import app.civilight.pro.core.ui.isHeld
+import app.civilight.pro.core.ui.isUndo
 import app.civilight.pro.core.ui.rememberTrasher
 import app.civilight.pro.core.ui.ro
 import app.civilight.pro.feature.home.api.NotesKey
@@ -111,8 +113,10 @@ private fun MapNameSheet(open: Boolean, now: String, name: String, onDismiss: ()
 internal fun graphKey(g: Graph, e: KeyEvent, acts: CardActs): Boolean {
     if (e.type != KeyEventType.KeyDown || g.writing != null || g.kept.renaming) return false
     if ((e.isCtrlPressed || e.isMetaPressed)) {
-        if (e.key != Key.Z || !g.canEdit || !g.canUndo) return false
-        g.revert(); return true
+        if (!e.isUndo || !g.canEdit || !g.canUndo) return false
+        // 누르고 있어도 한 걸음만. 다시 실행이 없어 넘치게 되돌린 것은 돌아오지 않는다.
+        if (!e.isHeld()) g.revert()
+        return true
     }
     val (ux, uy) = when (e.key) { Key.DirectionLeft -> -1 to 0; Key.DirectionRight -> 1 to 0; Key.DirectionUp -> 0 to -1; Key.DirectionDown -> 0 to 1; else -> 0 to 0 }
     val now = g.state.node(g.kept.picked)

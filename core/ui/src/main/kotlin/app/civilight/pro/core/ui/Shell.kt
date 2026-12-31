@@ -41,7 +41,10 @@ interface Shell {
     /** 지금 들어와 있는 프로젝트(메모처럼 그 위에 띄운 화면이어도). 프로젝트 밖이면 null. */
     val project: String? get() = null
 
-    /** 접은 화면의 사이드바(서랍)를 연다. 넓은 화면에서는 아무 일도 없다. */
+    /** 넓은 화면에서 사이드바를 접어 두어, 옆에 사이드바도 사이드 보기도 없는지. 위 막대 맨 앞에 ≡가 선다. */
+    val shut: Boolean get() = false
+
+    /** 접은 화면에서는 서랍을 열고, 넓은 화면에서는 접어 둔 사이드바를 편다. */
     fun openSidebar()
 
     /** 프로젝트로 들어간다. */
@@ -73,6 +76,7 @@ fun Modifier.paperBottom(): Modifier = windowInsetsPadding(WindowInsets.ime.unio
 
 /**
  * 화면의 위 막대. 접은 화면은 [root]면 ≡, 아니면 ←. 넓은 화면은 경로([crumbs])만, 경로가 없고 [root]도 아니면 ← 와 제목.
+ * 넓은 화면에서 사이드바를 접었으면 맨 앞에 ≡가 하나 더 선다.
  * 목록 옆 칸([LocalInPane])에서는 제목도 버튼도 그리지 않고 오른쪽 아이콘만 남긴다.
  */
 @Composable
@@ -98,7 +102,7 @@ fun PageBar(
         title = title,
         modifier = modifier,
         crumbs = if (shell.wide) crumbs.ifEmpty { if (title.isEmpty()) emptyList() else listOf(Crumb(title)) } else emptyList(),
-        onMenu = if (root && !shell.wide) ({ shell.openSidebar() }) else null,
+        onMenu = if (if (shell.wide) shell.shut else root) ({ shell.openSidebar() }) else null,
         onBack = if (root) null else onBack ?: ({ nav.back() }),
         onTitle = onTitle,
         titleLabel = titleLabel,

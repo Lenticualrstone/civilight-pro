@@ -45,11 +45,14 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
 
     fun speak(id: String?) {
         speaker = id
-        chosen = true
+        if (editing == null) chosen = true
     }
 
     /** 사람이 고르기 전에는 이 장의 화자를 따라간다. */
-    fun suggest(id: String?) { if (!chosen && editing == null && id != null) speaker = id }
+    fun suggest(id: String?) {
+        if (chosen || id == null) return
+        if (editing == null) speaker = id else kept = kept?.copy(speaker = id)
+    }
 
     /** 없어진 인물이 화자로 남지 않게. 편집하는 블록의 원래 화자는 그대로 둔다(인물을 복원하면 돌아오도록). */
     fun forget(live: (String) -> Boolean) {
@@ -65,14 +68,18 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         input = TextFieldValue(t.substring(0, a) + token + t.substring(b), TextRange(a + token.length))
     }
 
-    fun begin(b: Block) {
+    /** [at] = 커서를 둘 자리(누른 글자). null이면 글 끝. */
+    fun begin(b: Block, at: Int? = null) {
         if (editing == null) kept = Kept(input, mode, speaker, after)
         after = null
         editing = b
         mode = b.type
         if (b.type == BlockType.Dialogue) speaker = b.speaker
-        input = TextFieldValue(b.text, TextRange(b.text.length))
+        input = TextFieldValue(b.text, TextRange((at ?: b.text.length).coerceIn(0, b.text.length)))
     }
+
+    /** 고치고 있는 줄을 또 눌렀다: 화면의 글과 쥔 글이 같을 때만 그 글자로. */
+    fun aim(at: Int, seen: String) { if (input.text == seen) input = input.copy(selection = TextRange(at.coerceIn(0, seen.length))) }
 
     /** 편집 중인 블록이 다른 곳에서 바뀌었다: 종류와 화자를 맞추고, 고치지 않은 글이면([text]) 글도 새것으로. 커서는 되도록 그 자리. */
     fun follow(b: Block, voice: String?, text: String?) {
@@ -92,12 +99,31 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         input = k.input; mode = k.mode; speaker = k.speaker; after = k.after
     }
 
+    /** 취소한 편집을 다시 열었다: 버렸던 글과 화자를 돌려준다. */
+    fun regain(text: TextFieldValue, voice: String?) {
+        input = text.copy(composition = null)
+        if (mode == BlockType.Dialogue) speaker = voice
+    }
+
     fun insertAfter(id: String?) { after = id }
 
     /** 보낸 뒤: 글을 비우고 끼울 자리를 걷는다(한 번 넣으면 끝). 모드와 화자는 그대로. */
     fun sent() {
         input = TextFieldValue("")
         after = null
+    }
+
+    /** 막 거두어 온 글. 손대지 않은 동안의 Ctrl + Z는 입력란에 넘기지 않는다 — 입력란은 이 글을 넣은 줄 몰라 더 옛 글로 덮는다. */
+    private var retaken: String? = null
+    val untouched: Boolean get() = editing == null && input.text.isNotEmpty() && input.text == retaken
+
+    /** 보냈던 것을 도로 입력란에. */
+    fun retake(b: Block, below: String?) {
+        input = TextFieldValue(b.text, TextRange(b.text.length))
+        retaken = b.text
+        mode = b.type
+        if (b.type == BlockType.Dialogue) speak(b.speaker)
+        after = below
     }
 
     /** 지워진 블록을 가리키지 않게. */
@@ -108,11 +134,12 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
     }
 
     // ── 앱을 껐다 켜도 남는 것 ──
+    // 화자는 사람이 고른 것만 적는다. 따라가던 화자를 적으면 되살린 뒤로 이 장의 화자를 따라가지 않는다.
 
-    fun draft(): Draft = Draft(input.text, mode, speaker, editing?.id, after, input.selection.end)
+    fun draft(): Draft = Draft(input.text, mode, speaker.takeIf { chosen || editing != null }, editing?.id, after, input.selection.end)
 
     /** 편집하는 동안 옆에 둔 새 글. */
-    fun keptDraft(): Draft? = kept?.let { Draft(it.input.text, it.mode, it.speaker, null, it.after, it.input.selection.end) }
+    fun keptDraft(): Draft? = kept?.let { Draft(it.input.text, it.mode, it.speaker.takeIf { _ -> chosen }, null, it.after, it.input.selection.end) }
 
     fun restore(now: Draft?, aside: Draft?, block: (String) -> Block?) {
         val edit = now?.editing?.let(block)
@@ -129,7 +156,7 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
     private fun load(d: Draft, block: (String) -> Block?) {
         input = TextFieldValue(d.text, TextRange(d.cursor.coerceIn(0, d.text.length)))
         d.type?.let { mode = it }
-        if (d.speaker != null) { speaker = d.speaker; chosen = true }
+        if (d.speaker != null) { speaker = d.speaker; if (editing == null) chosen = true }
         if (editing == null) after = d.after?.takeIf { block(it) != null }
     }
 }

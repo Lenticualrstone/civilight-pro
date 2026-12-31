@@ -25,7 +25,7 @@ internal interface Outside {
 
 /** 관계도에서 할 수 있는 일. 화면의 버튼 · 손가락 · 키보드 · 읽어 주기가 모두 여기를 부른다. */
 @Stable
-internal class Graph(internal val desk: GraphDesk, val state: GraphState, val kept: Kept, internal val scope: CoroutineScope, private val out: Outside) : Touches {
+internal class Graph(internal val desk: GraphDesk, val state: GraphState, val kept: Kept, internal val scope: CoroutineScope, internal val out: Outside) : Touches {
     val view get() = state.view
     val isNote get() = desk.isNote
     val canUndo get() = desk.canUndo
@@ -151,7 +151,7 @@ internal class Graph(internal val desk: GraphDesk, val state: GraphState, val ke
         uncover(id)
     }
     override fun cancelled() { if (fresh) card?.let(onPick); fresh = false }
-    fun nudge(id: String, dx: Float, dy: Float) { val n = state.node(id) ?: return; desk.edit { it.moved(mapOf(id to (n.toX + dx to n.toY + dy))) } }
+    fun nudge(id: String, dx: Float, dy: Float) { val n = state.node(id) ?: return; desk.nudge(id) { it.moved(mapOf(id to (n.toX + dx to n.toY + dy))) } }
 
     private var tidying: Job? = null
     fun tidy() {

@@ -45,6 +45,8 @@ class SettingsTextTest {
         assertFalse(s.webAddressSeen)
         assertTrue(s.sideChapters)
         assertFalse(s.sideWiki)
+        assertTrue(s.sideStars)
+        assertFalse(s.sideShut, "사이드바는 처음에 펼쳐져 있다")
 
         // 옮긴 뒤 사용자가 탐정 용어 · 옛 아이콘을 다시 골랐으면 다시 옮기지 않는다.
         val chosen = s.copy(terminology = Terminology.DetectiveFull, appIcon = "nib-flame-mono")
@@ -95,6 +97,6 @@ class SettingsTextTest {
     @Test
     fun newNamesAreStable() {
         val text = SettingsText.write(AppSettings.fresh().copy(scriptFont = ScriptFont.Serif, light = LightColor.Spectrum))
-        for (k in listOf("\"scriptFont\":\"serif\"", "\"light\":\"spectrum\"", "\"design\":6", "\"webAddressSeen\":false", "\"sideChapters\":true", "\"sideWiki\":false")) assertTrue(k in text, k)
+        for (k in listOf("\"scriptFont\":\"serif\"", "\"light\":\"spectrum\"", "\"design\":6", "\"webAddressSeen\":false", "\"sideChapters\":true", "\"sideWiki\":false", "\"sideStars\":true", "\"sideShut\":false")) assertTrue(k in text, k)
     }
 }

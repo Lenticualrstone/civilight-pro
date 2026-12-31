@@ -542,4 +542,140 @@ class WriterTest {
         app.undo.single().second()
         assertEquals("되돌리지 못함 · 있던 장이나 블록이 없음", app.told.single())
     }
+
+    // ── 되돌리기 버튼 ──
+
+    @Test fun `보낸 것을 되돌리면 글이 입력란으로 돌아오고 휴지통에는 남지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.pen.turn(BlockType.Direction); w.type("문이 열린다"); w.pen.insertAfter("b_1"); w.send()
+        assertEquals(listOf("밤", "문이 열린다", "불을 켜 줘.", "알아."), app.texts())
+        w.undo()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts())
+        assertEquals("문이 열린다", w.pen.input.text); assertEquals(BlockType.Direction, w.pen.mode); assertEquals("b_1", w.pen.after)
+        assertTrue(!w.canUndo); assertTrue(app.told.isEmpty())
+    }
+
+    @Test fun `쓰던 글이 있으면 보낸 것을 되돌려도 쓰던 글을 덮지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.type("첫 줄"); w.send(); w.type("쓰던 줄"); w.undo()
+        assertEquals("쓰던 줄", w.pen.input.text)
+        assertTrue("첫 줄" !in app.texts()); assertTrue(app.told.single().contains("휴지통"))
+    }
+
+    @Test fun `여러 일을 한 차례의 거꾸로 되돌린다`() {
+        val app = App(); val w = app.writer()
+        val first = w.block("b_1") to app.texts()
+        w.edit("b_2", "불을 꺼 줘."); w.finish()
+        w.voice(w.block("b_3")!!, "pg_a")
+        w.turn(w.block("b_2")!!, BlockType.Scene)
+        w.move("b_1", 2)
+        assertEquals(listOf("불을 꺼 줘.", "알아.", "밤"), app.texts())
+        w.undo(); assertEquals(listOf("밤", "불을 꺼 줘.", "알아."), app.texts())
+        w.undo(); assertEquals(BlockType.Dialogue to "pg_a", w.block("b_2")!!.let { it.type to it.speaker })
+        w.undo(); assertEquals("pg_b", w.block("b_3")!!.speaker)
+        w.undo(); assertEquals(first.second, app.texts())
+        assertTrue(!w.canUndo); assertTrue(app.told.isEmpty())
+    }
+
+    @Test fun `알림에서 되돌린 것은 버튼이 또 되돌리지 않고 그 거꾸로도 같다`() {
+        val app = App(); val w = app.writer()
+        w.move("b_1", 2); app.undo.single().second()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts()); assertTrue(!w.canUndo)
+        w.move("b_1", 1); w.undo(); app.undo.last().second()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts())
+    }
+
+    @Test fun `그 사이 다른 곳에서 바뀐 글은 되돌리기가 덮지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.edit("b_2", "불을 꺼 줘."); w.finish()
+        app.store.updateBlock("ch_a", w.block("b_2")!!.copy(text = "웹에서 고침"))
+        w.undo()
+        assertEquals("웹에서 고침", app.text("b_2")); assertEquals("되돌리지 못함 · 그 뒤에 바뀐 블록", app.told.single())
+    }
+
+    @Test fun `옮긴 뒤 앞에 줄이 늘어도 있던 블록의 아래로 돌아간다`() {
+        val app = App(); val w = app.writer()
+        w.move("b_2", 2)
+        app.store.addBlock("ch_a", BlockType.Scene, "웹의 줄", null, "b_1").let { app.store.moveBlock("ch_a", it.id, 0) }
+        w.undo()
+        assertEquals(listOf("웹의 줄", "밤", "불을 켜 줘.", "알아."), app.texts())
+    }
+
+    @Test fun `고치는 동안과 읽기 전용일 때는 되돌리지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.move("b_1", 2); w.begin(w.block("b_2")!!)
+        assertTrue(!w.canUndo); w.undo()
+        w.cancel(); app.web(true); w.undo()
+        assertEquals(listOf("불을 켜 줘.", "알아.", "밤"), app.texts())
+        app.web(false); w.undo()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts())
+    }
+
+    @Test fun `바뀐 것이 없는 편집은 되돌릴 일로 남지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.begin(w.block("b_2")!!); w.finish(); w.begin(w.block("b_2")!!); w.leaveEdit()
+        assertTrue(!w.canUndo); assertTrue(app.undo.isEmpty())
+    }
+
+    // ── 톡 눌러 고치기 ──
+
+    @Test fun `누른 글자에 커서가 서고 같은 줄을 또 누르면 커서만 옮긴다`() {
+        val app = App(); val w = app.writer()
+        w.begin(w.block("b_2")!!, 3)
+        assertEquals(TextRange(3), w.pen.input.selection)
+        w.begin(w.block("b_2")!!, 1); assertEquals(TextRange(1), w.pen.input.selection)
+        w.type("불을 꺼"); w.begin(w.block("b_2")!!, 0)
+        assertEquals("불을 꺼", w.pen.input.text); assertEquals(TextRange(4), w.pen.input.selection)
+    }
+
+    @Test fun `지운 블록이 휴지통에서 돌아오는 동안에는 그 앞의 일을 되돌리지 않는다`() {
+        val app = App(); val w = app.writer()
+        w.move("b_1", 2)
+        var asked = 0
+        val gone = w.deleted("b_1") { asked++ }
+        w.undo(); assertEquals(1, asked)
+        gone(true); assertTrue(!w.canUndo); w.undo()
+        assertEquals(listOf("불을 켜 줘.", "알아.", "밤"), app.texts())
+        gone(false); assertTrue(w.canUndo); w.undo()
+        assertEquals(listOf("밤", "불을 켜 줘.", "알아."), app.texts()); assertTrue(!w.canUndo)
+    }
+
+    @Test fun `알림에서 되돌린 삭제는 기록에서도 빠진다`() {
+        val app = App(); val w = app.writer()
+        var asked = 0
+        val gone = w.deleted("b_1") { asked++ }
+        gone(true); gone(false)
+        assertTrue(!w.canUndo); w.undo(); assertEquals(0, asked)
+    }
+
+    @Test fun `고친 글을 취소하면 알리고 되돌리면 고치던 글로 돌아간다`() {
+        val app = App(); val w = app.writer()
+        w.type("쓰던 새 글"); w.begin(w.block("b_2")!!); w.cancel()
+        assertTrue(app.undo.isEmpty())
+        w.edit("b_2", "불을 꺼 줘."); w.pen.speak("pg_b"); w.cancel()
+        assertEquals("불을 켜 줘.", app.text("b_2")); assertEquals("쓰던 새 글", w.pen.input.text)
+        assertEquals("고친 글 버림", app.undo.single().first)
+        app.undo.single().second()
+        assertEquals(listOf("b_2", "불을 꺼 줘.", "pg_b"), listOf(w.pen.editing?.id, w.pen.input.text, w.pen.speaker))
+        w.finish()
+        assertEquals("pg_b" to "불을 꺼 줘.", w.block("b_2")!!.let { it.speaker to it.text })
+        assertEquals("쓰던 새 글", w.pen.input.text)
+    }
+
+    @Test fun `위를 읽으며 맨 아래로 보냈을 때만 알린다`() {
+        val app = App(); val w = app.writer(); val said = ArrayList<String>()
+        w.below = { said += it }
+        w.pen.turn(BlockType.Dialogue)
+        w.type("하나"); w.send(); assertTrue(said.isEmpty())
+        w.atEnd = { false }
+        w.pen.insertAfter("b_1"); w.type("둘"); w.send(); assertTrue(said.isEmpty())
+        w.type("셋"); w.send(); assertEquals(listOf("대사 추가됨"), said)
+    }
+
+    @Test fun `거두어 온 글은 손대기 전까지만 그대로인 것으로 본다`() {
+        val app = App(); val w = app.writer()
+        w.type("첫 줄"); w.send(); assertTrue(!w.pen.untouched)
+        w.undo(); assertTrue(w.pen.untouched)
+        w.type("첫 줄에 더함"); assertTrue(!w.pen.untouched)
+    }
 }
