@@ -228,4 +228,31 @@ class GraphTest {
         d.g.write(TextFieldValue("아직 저장 안 된 글")); elsewhere(d) { it.without(id) }; d.g.endText()
         assertNull(text(d, id)); assertEquals(1, d.shelf.now.map.canvas.nodes.count { it.text == "아직 저장 안 된 글" })
     }
+
+    @Test fun `화살표로 잇달아 옮긴 것은 한 걸음으로 되돌아간다`() {
+        val d = Desk(); val was = d.shelf.now
+        repeat(5) { d.g.nudge("n0", 16f, 0f); d.rest(4) }
+        d.g.nudge("n1", 0f, 16f); d.rest(4)
+        d.g.revert(); d.rest(); assertTrue(d.g.canUndo)
+        d.g.revert(); d.rest(); assertFalse(d.g.canUndo)
+        assertEquals(was.map.canvas.nodes, d.shelf.now.map.canvas.nodes)
+    }
+
+    @Test fun `쉬었다 옮기거나 사이에 다른 일을 하면 따로 되돌아간다`() {
+        val shelf = Desk().shelf; val desk = GraphDesk(shelf)
+        fun go(at: Long) = desk.nudge("n0", at) { b -> b.moved(mapOf("n0" to (at.toFloat() to 0f))) }
+        val a = go(100); val b = go(200); assertTrue(b !== a)
+        go(5_000); desk.undo(); assertTrue(desk.canUndo); desk.undo(); assertFalse(desk.canUndo)
+        go(6_000); desk.edit { it.moved(mapOf("n1" to (900f to 0f))) }; go(6_100)
+        repeat(3) { assertTrue(desk.canUndo); desk.undo() }
+        assertFalse(desk.canUndo)
+    }
+
+    @Test fun `여럿을 놓으면 알림에서 한 번에 물린다`() {
+        val d = Desk(); val was = d.shelf.now.map.canvas.nodes
+        d.g.put(List(3) { Item.Text("글$it") }); d.rest()
+        assertEquals(was.size + 3, d.shelf.now.map.canvas.nodes.size)
+        assertEquals("카드 3개 추가됨", d.told.last())
+        d.undo(); assertEquals(was, d.shelf.now.map.canvas.nodes)
+    }
 }

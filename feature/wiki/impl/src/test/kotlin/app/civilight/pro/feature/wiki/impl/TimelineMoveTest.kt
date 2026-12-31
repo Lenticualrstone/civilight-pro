@@ -106,10 +106,10 @@ class TimelineMoveTest {
     @Test fun `대신 보일 글은 지우지 않고 알린다`() {
         val p = event("가", 312, text = "제국력 312년 봄")
         assertEquals("제국력 312년 봄", p.time.at(320)?.text)
-        assertEquals("연도 변경됨 · 대신 보일 글은 그대로", movedNotice(p, p.time.at(320)))
-        assertEquals("순서 변경됨", movedNotice(p, p.time.at(312)))
-        assertEquals("연도 변경됨", movedNotice(five[0], five[0].time.at(null)))
-        assertEquals("때 변경됨", movedNotice(p, p.time?.copy(approx = true)))
+        assertEquals("312년 → 320년 변경됨 · 대신 보일 글은 그대로", movedNotice(p, p.time.at(320), "때 모름"))
+        assertEquals("순서 변경됨", movedNotice(p, p.time.at(312), "때 모름"))
+        assertEquals("${yearText(five[0].time?.year, false, "")} → 때 모름 변경됨", movedNotice(five[0], five[0].time.at(null), "때 모름"))
+        assertEquals("때 변경됨", movedNotice(p, p.time?.copy(approx = true), "때 모름"))
     }
 
     @Test fun `상위 사건을 옮겨도 하위 사건은 제 해와 자리에 남는다`() {

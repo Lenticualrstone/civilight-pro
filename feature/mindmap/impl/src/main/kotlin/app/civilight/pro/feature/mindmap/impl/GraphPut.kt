@@ -21,7 +21,9 @@ internal fun Graph.put(items: List<Item>, all: Boolean = false) {
 private fun spread(n: Int, taken: List<CardBox>, x: Float, y: Float): List<Pair<Float, Float>> { val full = taken.toMutableList(); return List(n) { freeSpot(full, x, y, 88f, CARD_H / 2).also { (px, py) -> full += CardBox(px, py, 88f, CARD_H / 2) } } }
 private fun Graph.place(items: List<Item>, spots: List<Pair<Float, Float>>, all: Boolean) {
     val ids = items.map { Ids.node() }
-    desk.edit { b -> items.foldIndexed(b) { i, acc, it -> acc.put(it, spots[i].first, spots[i].second, ids[i]) } } ?: return
+    val step = desk.edit { b -> items.foldIndexed(b) { i, acc, it -> acc.put(it, spots[i].first, spots[i].second, ids[i]) } } ?: return
+    // 여럿을 잘못 놓으면 한 장씩 빼야 하므로 한 번에 물릴 길을 준다.
+    if (items.size > 1) out.tell("카드 ${items.size}개 추가됨", "되돌리기") { revert(step) }
     scope.launch {
         awaitSync()
         if (all) view.fit() else {

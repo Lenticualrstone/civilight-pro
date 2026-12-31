@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -267,7 +268,7 @@ fun Modifier.reorderHandle(
             speed.addPosition(c.uptimeMillis, grip.gone)
             r.drag(d.y, out = grip.pulled && out?.follow(now, grip.gone) == true)
         }
-        if (hold) holdAndDrag(start, end, cancel, move)
+        if (hold) holdAndDrag({ held?.invoke() }, start, end, cancel, move)
         else detectDragGestures({ start(it, false) }, end, cancel, move)
     }.then(
         if (onStep == null && onHold == null) Modifier else Modifier.semantics {
@@ -302,12 +303,13 @@ internal class Grip {
 }
 
 /**
- * 꾹 눌러(마우스는 [PICK] 움직이면 바로) 잡고 끌기. 잡은 뒤부터는 이 손가락을 먼저 보는 차례(Initial)에서 혼자 쓴다 —
+ * 꾹 눌러(마우스는 [PICK] 움직이면 바로) 잡고 끌기. 마우스에는 꾹 누르기가 없으므로 오른쪽 단추가 [menu]를 연다. 잡은 뒤부터는 이 손가락을 먼저 보는 차례(Initial)에서 혼자 쓴다 —
  * 안쪽의 「누르기」가 손을 뗄 때 함께 눌려, 메뉴를 열거나 옮긴 줄이 그대로 열려 버리는 일을 막는다.
  */
-private suspend fun PointerInputScope.holdAndDrag(start: (Offset, Boolean) -> Unit, end: () -> Unit, cancel: () -> Unit, move: (PointerInputChange, Offset) -> Unit) = awaitEachGesture {
+private suspend fun PointerInputScope.holdAndDrag(menu: () -> Unit, start: (Offset, Boolean) -> Unit, end: () -> Unit, cancel: () -> Unit, move: (PointerInputChange, Offset) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     val mouse = down.type == PointerType.Mouse
+    if (mouse && currentEvent.buttons.isSecondaryPressed) { menu(); carryOn(down.id, {}, {}) { c, _ -> c.consume() }; return@awaitEachGesture }
     val held = (if (!mouse) awaitLongPressOrCancellation(down.id) else if (currentEvent.buttons.isPrimaryPressed) awaitPick(down) else null) ?: return@awaitEachGesture
     start(held.position, mouse)
     carryOn(held.id, end, cancel, move)

@@ -88,11 +88,12 @@ internal class Choice(val card: CardInfo, val item: Item, val on: String?) { val
 internal fun AddSheet(open: Boolean, onDismiss: () -> Unit, title: String, all: List<Choice>, store: ProjectStore, tones: Tones, newPage: String, onNewPage: (() -> Unit)?, onText: () -> Unit, onAdd: (List<Item>) -> Unit) {
     val picked = remember { mutableStateListOf<String>() }
     var find by remember { mutableStateOf("") }
-    LaunchedEffect(open) { if (open) { picked.clear(); find = "" } }
+    // 고르다 닫혀도(던지기 · 뒤로) 고른 것은 남는다. 추가한 뒤에만 비운다.
+    LaunchedEffect(open) { if (open) find = "" }
     val rest = all.filter { it.on == null }
     val chosen = rest.filter { it.key in picked }
     CvSheet(open, onDismiss, title, scroll = false, footer = if (rest.isEmpty()) null else ({
-        PrimaryButton(if (chosen.size > 1) "${chosen.size}개 추가" else "추가", { onAdd(chosen.map { it.item }) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty(), alternatives = listOf("추가", "00개 추가"))
+        PrimaryButton(if (chosen.size > 1) "${chosen.size}개 추가" else "추가", { onAdd(chosen.map { it.item }); picked.clear() }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty(), alternatives = listOf("추가", "00개 추가"))
     })) {
         val q = find.trim()
         val shown = SearchText.pick(rest, q, { it.card.title }, { it.card.desc })

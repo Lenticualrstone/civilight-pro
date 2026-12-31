@@ -99,8 +99,10 @@ internal fun List<EventChange>.revert(page: (String) -> WikiPage?, write: (WikiP
 }
 
 /** 옮긴 뒤의 알림. 끝말이 「변경됨」이어야 되돌린 뒤에 「연도 되돌림」으로 이어진다. */
-internal fun movedNotice(p: WikiPage, time: EventTime?): String {
-    val what = if (p.year != time?.year) "연도 변경됨" else if (p.time != time) "때 변경됨" else "순서 변경됨"
+internal fun movedNotice(p: WikiPage, time: EventTime?, unknown: String): String {
+    fun EventTime?.said() = yearText(this?.year, this?.approx == true, unknown)
+    // 끌어서 정한 연도는 어림값이다. 옛 연도를 함께 보여 다시 적을 수 있게.
+    val what = if (p.year != time?.year) "${p.time.said()} → ${time.said()} 변경됨" else if (p.time != time) "때 변경됨" else "순서 변경됨"
     return if (p.year != time?.year && time?.text?.isNotBlank() == true) "$what · 대신 보일 글은 그대로" else what
 }
 
