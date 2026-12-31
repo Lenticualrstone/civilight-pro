@@ -165,26 +165,51 @@ object WikiText {
     }
 
     /**
-     * 선택 범위에 서식을 켜거나 끈다. 이미 그 서식 안이면 그 짝의 기호를 지워 풀고, 아니면 앞뒤에 기호를 붙인다.
+     * 선택 범위에만 서식을 켜거나 끈다. 고른 글이 모두 그 서식이면 끄고, 하나라도 아니면 모두 켠다.
+     * 걸쳐 있던 짝은 고른 데의 밖에서 다시 여닫으므로 고르지 않은 글의 서식은 그대로다. 링크 · 각주는 한 덩어리로 본다.
+     * 글에 짝 잃은 기호가 있어 그대로 되지 않으면 손대지 않는다.
      * 돌려주는 것: 새 글과 새 선택 범위(원문 위치).
      */
     fun toggleMark(text: String, start: Int, end: Int, mark: Mark): Triple<String, Int, Int> {
         val a = minOf(start, end).coerceIn(0, text.length)
         val b = maxOf(start, end).coerceIn(0, text.length)
-        if (hasMark(text, a, b, mark)) {
-            // a를 품은 짝을 찾아 지운다.
-            val segs = parse(text)
-            val hidden = segs.filterIsInstance<Seg.Hidden>().filter { it.mark == mark }
-            val opener = hidden.lastOrNull { it.srcEnd <= a } ?: return Triple(text, a, b)
-            val closer = hidden.firstOrNull { it.srcStart >= maxOf(b, opener.srcEnd) } ?: return Triple(text, a, b)
-            val t = mark.token.length
-            val next = text.removeRange(closer.srcStart, closer.srcEnd).removeRange(opener.srcStart, opener.srcEnd)
-            return Triple(next, a - t, b - t)
+        val same = Triple(text, a, b)
+        if (a == b) return same
+        val on = !hasMark(text, a, b, mark)
+        val out = StringBuilder()
+        val want = ArrayList<Pair<Char, Set<Mark>>>()
+        var from = -1
+        var to = -1
+        // 마지막 글의 끝: 닫는 기호는 여기에, 그 뒤에 따라온 다른 서식의 기호보다 앞에 둔다.
+        var tail = 0
+        var open = false
+        fun put(s: Int, e: Int, marks: Set<Mark>, picked: Boolean) {
+            if (s >= e) return
+            val next = if (!picked) marks else if (on) marks + mark else marks - mark
+            if (open && mark !in next) { out.insert(tail, mark.token); open = false }
+            else if (!open && mark in next) { out.append(mark.token); open = true }
+            if (picked && from < 0) from = out.length
+            out.append(text, s, e)
+            tail = out.length
+            if (picked) to = tail
+            for (i in s until e) want += text[i] to next
         }
-        if (a == b) return Triple(text, a, b)
-        val tok = mark.token
-        val next = text.substring(0, a) + tok + text.substring(a, b) + tok + text.substring(b)
-        return Triple(next, a + tok.length, b + tok.length)
+        for (g in parse(text)) when {
+            g is Seg.Hidden -> if (g.mark != mark) out.append(text, g.srcStart, g.srcEnd)
+            g is Seg.Plain -> {
+                val x = a.coerceIn(g.srcStart, g.srcEnd)
+                val y = b.coerceIn(x, g.srcEnd)
+                put(g.srcStart, x, g.marks, false)
+                put(x, y, g.marks, true)
+                put(y, g.srcEnd, g.marks, false)
+            }
+            else -> put(g.srcStart, g.srcEnd, marksOf(g), g.srcEnd > a && g.srcStart < b)
+        }
+        if (open) out.insert(tail, mark.token)
+        if (from < 0) return same
+        val next = out.toString()
+        val got = parse(next).filter { it !is Seg.Hidden }.flatMap { g -> val m = marksOf(g); next.substring(g.srcStart, g.srcEnd).map { it to m } }
+        return if (got == want) Triple(next, from, to) else same
     }
 
     // ── 편집 다듬기 ─────────────────────────────────────

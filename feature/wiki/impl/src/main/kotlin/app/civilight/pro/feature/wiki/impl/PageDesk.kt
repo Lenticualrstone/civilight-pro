@@ -130,6 +130,18 @@ internal class PageDesk(val store: ProjectStore, val id: String, val note: Boole
 
     fun step(id: String, by: Int) { page?.blocks?.let { stepBlock(it, id, by) }?.let { next -> draft.blocks { next } } }
 
+    /** 마지막 일을 되돌린다. 커서가 있던 블록이 함께 사라지면 이웃으로 옮겨 키보드가 내려가지 않는다. */
+    fun undo() {
+        val at = ed.block
+        val was = page?.blocks.orEmpty()
+        draft.undo()
+        if (at != null) afterUndo(was, page?.blocks.orEmpty(), at)?.let { (id, spot) ->
+            // 커서를 먼저 옮긴다: 쓰던 칸이 먼저 사라지면 키보드가 내려갔다 올라온다.
+            page?.blocks?.firstOrNull { it.id == id }?.let { ed.fields[id]?.land?.invoke(it.text, spot) }
+            ed.focus(id, spot)
+        }
+    }
+
     /** 옮긴 차례를 적는다. */
     fun order(ids: List<String>) {
         val now = page?.blocks ?: return

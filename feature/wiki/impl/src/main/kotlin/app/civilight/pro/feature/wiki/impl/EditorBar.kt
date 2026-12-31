@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,6 +148,9 @@ internal fun AskCard(ed: EditorState, pages: List<WikiPage>, categories: List<Ca
     // 사라지는 동안에는 마지막에 보이던 목록 그대로 옅어진다.
     var last by remember { mutableStateOf<Offer?>(null) }
     if (open && ask != null) last = Offer(ask, found, typed.takeIf { lacks })
+    // Enter는 첫 후보. 이름을 한 글자도 적지 않았으면 줄바꿈 그대로다.
+    SideEffect { ed.choose = { val first = found.firstOrNull(); if (open && ask != null && typed.isNotEmpty() && first != null && ed.asking?.let { it.start == ask.start && it.end == ask.end && it.query == ask.query } == true) { onPick(ask, first); true } else false } }
+    DisposableEffect(ed) { onDispose { ed.choose = { false } } }
     val presence = rememberCvPresence(open)
     if (!presence.present) { ed.askAt = Rect.Zero; return }
     val (shown, list, name) = last ?: return

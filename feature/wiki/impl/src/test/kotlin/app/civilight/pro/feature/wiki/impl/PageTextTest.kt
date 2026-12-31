@@ -150,6 +150,27 @@ class PageTextTest {
         assertNull(joinUp(listOf(img, b("2")), "2"))
     }
 
+    @Test fun `되돌리면 커서는 바뀐 글을 따라간다`() {
+        // 가운데 친 글을 되돌림: 친 자리로.
+        assertEquals(3, followCursor("abcXYZ def", "abc def", 6))
+        // 지운 글을 되돌림: 되살아난 글의 뒤로.
+        assertEquals(6, followCursor("abc def", "abcXYZ def", 3))
+        // 다른 데가 바뀌면 보던 글자에 그대로.
+        assertEquals(1, followCursor("abc def", "abc deXf", 1))
+        assertEquals(8, followCursor("abc def", "Xabc def", 7))
+        assertEquals(0, followCursor("abc", "", 3))
+    }
+
+    @Test fun `나눈 것을 되돌려 블록이 사라지면 나눈 자리에 커서`() {
+        val was = listOf(b("1", "가"), b("2", "나다"), b("n", "라"))
+        assertEquals("2" to 2, afterUndo(was, listOf(b("1", "가"), b("2", "나다라")), "n"))
+        // 바로 위도 함께 사라졌으면 그 위로, 위가 없으면 첫 글로.
+        assertEquals("1" to 1, afterUndo(was, listOf(b("1", "가")), "n"))
+        assertEquals("2" to 0, afterUndo(was, listOf(b("2", "나다")), "1"))
+        assertNull(afterUndo(was, was, "n"))
+        assertNull(afterUndo(was, emptyList(), "n"))
+    }
+
     @Test fun `출처나 콜아웃 이름이 있으면 합치지 않는다`() =
         assertNull(joinUp(listOf(b("1", "가"), PageBlock("2", PageBlock.Quote, "나", source = "1장")), "2"))
 

@@ -72,6 +72,40 @@ class WikiTextTest {
     }
 
     @Test
+    fun toggleMarkTouchesOnlyThePicked() {
+        fun turn(t: String, picked: String, m: Mark = Mark.Bold): String {
+            val i = t.indexOf(picked)
+            val (r, a, b) = WikiText.toggleMark(t, i, i + picked.length, m)
+            // 다시 누를 수 있게 고른 글이 그대로 골라져 있다.
+            val plain = { x: String -> WikiText.parse(x).filterIsInstance<Seg.Plain>().joinToString("") { it.text } }
+            assertEquals(plain(picked), plain(r.substring(a, b)))
+            return r
+        }
+        // 굵은 낱말이 섞인 글을 통째로 굵게.
+        assertEquals("**가 나 다**", turn("가 **나** 다", "가 **나** 다"))
+        // 굵은 글의 가운데만 풀기 · 앞만 풀기.
+        assertEquals("**가**나**다**", turn("**가나다**", "나"))
+        assertEquals("가**나다**", turn("**가나다**", "가"))
+        // 반만 걸친 것은 넓어진다.
+        val (wide, _, _) = WikiText.toggleMark("가**나다**라", 0, 4, Mark.Bold)
+        assertEquals("**가나다**라", wide)
+        // 다른 서식과 겹쳐도 저마다 남는다.
+        for (m in Mark.entries) for (n in Mark.entries) if (m != n) {
+            val t = "가${n.token}나다${n.token}라"
+            val i = t.indexOf("다")
+            val (r, a, b) = WikiText.toggleMark(t, i, t.length, m)
+            assertTrue(WikiText.hasMark(r, a, b, m), "$m $n $r")
+            assertTrue(WikiText.hasMark(r, r.indexOf("나"), r.indexOf("다") + 1, n), "$m $n $r")
+            assertFalse(WikiText.hasMark(r, r.indexOf("라"), r.indexOf("라") + 1, n), "$m $n $r")
+            assertEquals(t, WikiText.toggleMark(r, a, b, m).first)
+        }
+        // 링크는 한 덩어리.
+        assertEquals("**가 [[북항]]** 나", turn("가 [[북항]] 나", "가 [[북항]]"))
+        // 짝 잃은 별 하나가 있어 기울임이 엉키면 그대로 둔다.
+        assertEquals("2*3 가나", WikiText.toggleMark("2*3 가나", 4, 6, Mark.Italic).first)
+    }
+
+    @Test
     fun linkToken() {
         assertEquals("[[page:pg_a]]", WikiText.linkToken("pg_a"))
         assertEquals("[[page:pg_a|등불]]", WikiText.linkToken("pg_a", "등불"))

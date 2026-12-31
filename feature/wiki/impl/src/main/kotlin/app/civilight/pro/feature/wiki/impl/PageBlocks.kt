@@ -113,7 +113,8 @@ private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
             val b = blocks.firstOrNull { it.id == id }
             if (b != null && b.shownType != PageBlock.Paragraph && b.text == was.text.drop(at)) { put(was, at); return true }
         }
-        val cut = joinUp(blocks, id) ?: return blocks.firstOrNull()?.id == id && toText()
+        if (toText()) return true
+        val cut = joinUp(blocks, id) ?: return false
         // 커서를 먼저 옮긴다: 쓰던 칸이 먼저 사라지면 키보드가 내려갔다 올라온다.
         cut.blocks.firstOrNull { it.id == cut.focus }?.let { env.ed.fields[cut.focus]?.land?.invoke(it.text, cut.at) }
         env.draft.blocks { cut.blocks }
@@ -121,11 +122,21 @@ private class TextActs(val id: String, val env: BlockEnv) : FieldActs {
         return true
     }
 
-    /** 첫 블록이 빈 제목 · 인용이면 지우기는 텍스트로 되돌린다. */
+    /** 제목 · 인용 · 콜아웃의 맨 앞에서 지우기는 먼저 텍스트로 되돌린다. 한 번 더 지우면 앞 블록과 합친다. 콜아웃의 이름은 글 앞에 남는다. */
     private fun toText(): Boolean {
-        val b = blocks.first()
-        if (b.shownType == PageBlock.Paragraph || !b.isBare) return false
-        env.draft.block(id) { it.copy(type = PageBlock.Paragraph, kind = null) }
+        val b = blocks.firstOrNull { it.id == id } ?: return false
+        if (b.shownType == PageBlock.Paragraph || !b.isText) return false
+        val next = turned(b, PageBlock.Paragraph)
+        put(next, if (b.shownType == PageBlock.Callout) next.text.length - b.text.length else 0)
+        return true
+    }
+
+    override fun pull(): Boolean {
+        val next = blocks.getOrNull(blocks.indexOfFirst { it.id == id } + 1) ?: return false
+        val cut = joinUp(blocks, next.id)?.takeIf { it.focus == id } ?: return false
+        env.draft.blocks { cut.blocks }
+        env.draft.follow()
+        env.ed.focus(id, cut.at)
         return true
     }
 
@@ -152,7 +163,7 @@ private class LineActs(val id: String, val field: String, val env: BlockEnv, val
 
     /** 빈 출처에서 지우기: 칸을 접고 본문의 끝으로. */
     override fun join(): Boolean {
-        if (field == id) return false
+        if (field == id || field.endsWith(":title")) return false
         env.ed.opened = null
         env.ed.focus(id)
         return true

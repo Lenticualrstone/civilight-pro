@@ -131,6 +131,7 @@ internal fun rememberEditorCalls(desk: PageDesk, openPage: (String) -> Unit): Ed
     }
     remember(desk) {
         desk.end = { focus.clearFocus(); keyboard?.hide() }
+        desk.ed.seal = desk.draft::seal
         desk.env.onSpot = { field, s ->
             when (s) {
                 is Spot.Page -> calls.open(s.id)
@@ -184,7 +185,7 @@ internal fun PageBarActions(desk: PageDesk, p: WikiPage, readOnly: Boolean, edit
     fun lock() { calls.leave(); desk.draft.flag { it.copy(locked = !it.locked) } }
     if (!readOnly) Box {
         if (p.locked) IconBtn(Ic.Lock, "페이지 잠금 해제", { lock() })
-        else IconBtn(Ic.Undo, "되돌리기", { desk.draft.undo() }, enabled = desk.draft.canUndo)
+        else IconBtn(Ic.Undo, "되돌리기", { desk.undo() }, enabled = desk.draft.canUndo)
         key(p.id) { CvTip(if (p.locked) "페이지 잠금" else "잠금 해제") }
     }
     IconBtn(Ic.Search, "페이지와 장 찾기", onFind)
