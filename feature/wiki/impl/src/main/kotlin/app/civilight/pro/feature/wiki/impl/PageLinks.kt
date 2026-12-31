@@ -99,10 +99,12 @@ internal fun TieSheet(now: TieEdit?, p: WikiPage, names: List<String>, onDismiss
     val focus = remember { FocusRequester() }
     val a = p.title.ifBlank { "이름 없음" }
     val b = e?.other?.title?.ifBlank { "이름 없음" }.orEmpty()
-    fun done() { if (e != null) onDone(e.other, label.trim(), way) }
+    // 관계도에서 이름 없이 이은 것도 방향을 고칠 수 있게, 고칠 때는 빈 이름을 받는다.
+    val ready = label.isNotBlank() || e?.old != null
+    fun done() { if (e != null && ready) onDone(e.other, label.trim(), way) }
     CvSheet(
         now != null, onDismiss, if (e?.old == null) "${a.gwaWa()} ${b}의 관계" else "관계 편집", onBack = onBack.takeIf { e?.old == null },
-        footer = { PrimaryButton(if (e?.old == null) "연결" else "저장", { done() }, Modifier.fillMaxWidth()) },
+        footer = { PrimaryButton(if (e?.old == null) "연결" else "저장", { done() }, Modifier.fillMaxWidth(), enabled = ready) },
     ) {
         if (e?.old == null) focus.whenOpen(now != null)
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {

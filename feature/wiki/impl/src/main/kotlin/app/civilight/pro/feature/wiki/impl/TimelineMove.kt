@@ -98,11 +98,11 @@ internal fun List<EventChange>.revert(page: (String) -> WikiPage?, write: (WikiP
     write(p.copy(time = if (p.time == c.now.time) c.was.time else p.time, order = if (p.order == c.now.order) c.was.order else p.order))
 }
 
-/** 옮긴 뒤의 알림. 끝말이 「변경됨」이어야 되돌린 뒤에 「연도 되돌림」으로 이어진다. */
+/** 옮긴 뒤의 알림. 연도는 끝말 「변경됨」의 뒤에 둔다. 앞에 두면 되돌린 뒤의 알림이 「312년 → 320년 되돌림」이 되어 뜻이 뒤집힌다. */
 internal fun movedNotice(p: WikiPage, time: EventTime?, unknown: String): String {
     fun EventTime?.said() = yearText(this?.year, this?.approx == true, unknown)
     // 끌어서 정한 연도는 어림값이다. 옛 연도를 함께 보여 다시 적을 수 있게.
-    val what = if (p.year != time?.year) "${p.time.said()} → ${time.said()} 변경됨" else if (p.time != time) "때 변경됨" else "순서 변경됨"
+    val what = if (p.year != time?.year) "연도 변경됨 · ${p.time.said()} → ${time.said()}" else if (p.time != time) "때 변경됨" else "순서 변경됨"
     return if (p.year != time?.year && time?.text?.isNotBlank() == true) "$what · 대신 보일 글은 그대로" else what
 }
 

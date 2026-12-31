@@ -36,6 +36,8 @@ class MotionTest {
         assertEquals("자동 정렬 되돌림", undone("자동 정렬됨"))
         assertEquals("고친 대사 되돌림", undone("고친 대사 저장됨"))
         assertEquals("순서 되돌림", undone("순서 변경됨"))
+        assertEquals("되돌림", undone("연도 변경됨 · 312년 → 320년"))
+        assertEquals("되돌림", undone("연도 변경됨 · 312년 → 때 모름 · 대신 보일 글은 그대로"))
         assertEquals("블록 3개 되돌림", undone("블록 3개 삭제됨"))
         assertEquals("「등대지기」 되돌림", undone("「등대지기」 뺌"))
         assertEquals("되돌림", undone("삭제됨"))
