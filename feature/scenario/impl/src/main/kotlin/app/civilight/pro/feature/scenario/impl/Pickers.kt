@@ -123,7 +123,7 @@ internal fun SpeakerSheet(
         group("이 장의 화자", mine)
         group(if (voices.isEmpty()) "인물" else "다른 인물", rest)
         if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) item("~없음") { Text("「$q」 없음", Modifier.padding(vertical = 20.dp), style = Cv.type.note, color = Cv.colors.sub) }
-        item("~새 인물") { QuietButton(if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) "「$q」 새 인물로 추가" else "새 인물", { onNew(if (mine.isEmpty() && rest.isEmpty()) q else "") }, icon = Ic.Plus, edge = EdgeAlign.Start) }
+        item("~새 인물") { QuietButton(if (q.isNotEmpty() && mine.isEmpty() && rest.isEmpty()) "「$q」 새 인물로 추가" else "새 인물", { onNew(q) }, icon = Ic.Plus, edge = EdgeAlign.Start) }
     }
 }
 

@@ -1,5 +1,6 @@
 package app.civilight.pro.feature.scenario.impl
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -176,6 +178,7 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     OnFlush { writer.saveEdit(); writer.remember(); look() }
     DisposableEffect(writer) { onDispose { writer.leaveEdit() } }
     writer.atEnd = { follow.seesEnd }
+    writer.below = { text -> notice.show(text, "보기") { scope.launch { follow.toEnd() } } }
 
     // ── 고르는 중인 것 ──
     val ui = remember { ChapterUi() }
@@ -198,7 +201,10 @@ private fun Chapter(key: ChapterKey, store: ProjectStore, chapter: Chapter, live
     // 막 만든 장이거나 쓰던 중에 넘어왔으면 입력란에 커서를 두고 키보드를 잇는다.
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    fun typing() = ime.getBottom(density) > 0
+    val config = LocalConfiguration.current
+    val keys by rememberUpdatedState(config.keyboard == Configuration.KEYBOARD_QWERTY && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO)
+    // 물리 키보드로 쓰면 화면 자판이 없으므로 입력란의 커서를 본다.
+    fun typing() = ime.getBottom(density) > 0 || keys && ui.inField
     LaunchedEffect(Unit) { if (Opening.take(cid) && !readOnly) write() }
     // 시트가 뜨면 뒤의 입력란은 초점을 놓는다 — 시트를 보며 친 글이 뒤의 대사로 들어가지 않게.
     // 쓰던 중이었고 시트에 검색란이 있으면 키보드를 띄운 채 초점만 그리로 옮기고, 없거나 낮은 창이면 키보드를 내린다. 닫히면 쓰던 자리로.

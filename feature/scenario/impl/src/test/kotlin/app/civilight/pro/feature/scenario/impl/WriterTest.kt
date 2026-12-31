@@ -648,6 +648,30 @@ class WriterTest {
         assertTrue(!w.canUndo); w.undo(); assertEquals(0, asked)
     }
 
+    @Test fun `고친 글을 취소하면 알리고 되돌리면 고치던 글로 돌아간다`() {
+        val app = App(); val w = app.writer()
+        w.type("쓰던 새 글"); w.begin(w.block("b_2")!!); w.cancel()
+        assertTrue(app.undo.isEmpty())
+        w.edit("b_2", "불을 꺼 줘."); w.pen.speak("pg_b"); w.cancel()
+        assertEquals("불을 켜 줘.", app.text("b_2")); assertEquals("쓰던 새 글", w.pen.input.text)
+        assertEquals("고친 글 버림", app.undo.single().first)
+        app.undo.single().second()
+        assertEquals(listOf("b_2", "불을 꺼 줘.", "pg_b"), listOf(w.pen.editing?.id, w.pen.input.text, w.pen.speaker))
+        w.finish()
+        assertEquals("pg_b" to "불을 꺼 줘.", w.block("b_2")!!.let { it.speaker to it.text })
+        assertEquals("쓰던 새 글", w.pen.input.text)
+    }
+
+    @Test fun `위를 읽으며 맨 아래로 보냈을 때만 알린다`() {
+        val app = App(); val w = app.writer(); val said = ArrayList<String>()
+        w.below = { said += it }
+        w.pen.turn(BlockType.Dialogue)
+        w.type("하나"); w.send(); assertTrue(said.isEmpty())
+        w.atEnd = { false }
+        w.pen.insertAfter("b_1"); w.type("둘"); w.send(); assertTrue(said.isEmpty())
+        w.type("셋"); w.send(); assertEquals(listOf("대사 추가됨"), said)
+    }
+
     @Test fun `거두어 온 글은 손대기 전까지만 그대로인 것으로 본다`() {
         val app = App(); val w = app.writer()
         w.type("첫 줄"); w.send(); assertTrue(!w.pen.untouched)

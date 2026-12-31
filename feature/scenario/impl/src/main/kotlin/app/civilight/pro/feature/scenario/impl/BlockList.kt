@@ -124,10 +124,11 @@ internal fun BlockListPane(
     val now = lines
     val begin by rememberUpdatedState(onBegin)
     val acts = remember(edit) {
-        BlockActs(edit, { ui.menu = it }, { ui.voice = it }, tap = { id, at ->
+        fun aim(id: String) { val i = writer.indexOf(id); if (i >= 0) ui.moving = ui.moving?.copy(to = i) }
+        BlockActs(edit, { if (ui.moving != null) aim(it) else ui.menu = it }, { if (ui.moving != null) aim(it) else ui.voice = it }, tap = { id, at ->
             when {
-                // 자리를 고르는 중의 누름은 고르기의 것이다.
-                ui.moving != null -> Unit
+                // 자리를 고르는 중에 누른 블록이 갈 자리다. 제 블록을 누르면 제자리로.
+                ui.moving != null -> aim(id)
                 pen.after != null && pen.editing == null -> pen.insertAfter(null)
                 else -> writer.block(id)?.let { begin(it, at) }
             }

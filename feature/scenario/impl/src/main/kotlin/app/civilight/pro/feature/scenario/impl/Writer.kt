@@ -38,6 +38,8 @@ internal class Writer(
     /** 보낼 때 맨 아래를 보고 있었는가. */
     var trailing = true
     var atEnd: () -> Boolean = { true }
+    /** 위를 읽으며 맨 아래로 보냈다: 읽던 자리는 두고 알리기만 한다. */
+    var below: (String) -> Unit = {}
     /** 블록 id → 테두리 빛을 켠 횟수. */
     val lights = mutableStateMapOf<String, Int>()
     /** 대사가 아니게 된 블록의 화자. 자료층이 지워도 다시 대사로 바꿀 때 돌려준다. */
@@ -155,6 +157,7 @@ internal class Writer(
         pen.sent()
         sent = Sent(b.id, light = false)
         remember()
+        if (after == null && !trailing) below("${b.type.label()} 추가됨")
         did { unsend(b, after) }
     }
 
@@ -332,8 +335,15 @@ internal class Writer(
             val back = now.copy(text = if (now.text == was.text) from.text else now.text, speaker = if (now.speaker == was.speaker) from.speaker else now.speaker)
             if (back != now && !store.updateBlock(chapterId, back)) { tell("취소하지 못함 · $LOCKED"); return }
         }
+        val lost = pen.input
+        val voice = pen.speaker
         close()
         remember()
+        // 고친 글이 말없이 사라지지 않게. 고친 것이 없으면 알리지 않는다.
+        if (now != null && from != null && (!sameText(lost.text, from.text) || from.type == BlockType.Dialogue && voice != from.speaker)) undoable("고친 글 버림") {
+            block(from.id)?.let(::begin)
+            if (pen.editing?.id == from.id) { pen.regain(lost, voice); remember() }
+        }
     }
 
     /** 읽기 전용이 되었다. 껍데기가 바로 앞에서 고친 글을 저장했으면 편집을 끝낸다. 저장하지 못한 글이면 풀릴 때까지 쥐고 있는다. */

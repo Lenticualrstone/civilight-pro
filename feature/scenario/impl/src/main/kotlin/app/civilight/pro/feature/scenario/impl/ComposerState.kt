@@ -45,11 +45,14 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
 
     fun speak(id: String?) {
         speaker = id
-        chosen = true
+        if (editing == null) chosen = true
     }
 
     /** 사람이 고르기 전에는 이 장의 화자를 따라간다. */
-    fun suggest(id: String?) { if (!chosen && editing == null && id != null) speaker = id }
+    fun suggest(id: String?) {
+        if (chosen || id == null) return
+        if (editing == null) speaker = id else kept = kept?.copy(speaker = id)
+    }
 
     /** 없어진 인물이 화자로 남지 않게. 편집하는 블록의 원래 화자는 그대로 둔다(인물을 복원하면 돌아오도록). */
     fun forget(live: (String) -> Boolean) {
@@ -96,6 +99,12 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
         input = k.input; mode = k.mode; speaker = k.speaker; after = k.after
     }
 
+    /** 취소한 편집을 다시 열었다: 버렸던 글과 화자를 돌려준다. */
+    fun regain(text: TextFieldValue, voice: String?) {
+        input = text.copy(composition = null)
+        if (mode == BlockType.Dialogue) speaker = voice
+    }
+
     fun insertAfter(id: String?) { after = id }
 
     /** 보낸 뒤: 글을 비우고 끼울 자리를 걷는다(한 번 넣으면 끝). 모드와 화자는 그대로. */
@@ -125,11 +134,12 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
     }
 
     // ── 앱을 껐다 켜도 남는 것 ──
+    // 화자는 사람이 고른 것만 적는다. 따라가던 화자를 적으면 되살린 뒤로 이 장의 화자를 따라가지 않는다.
 
-    fun draft(): Draft = Draft(input.text, mode, speaker, editing?.id, after, input.selection.end)
+    fun draft(): Draft = Draft(input.text, mode, speaker.takeIf { chosen || editing != null }, editing?.id, after, input.selection.end)
 
     /** 편집하는 동안 옆에 둔 새 글. */
-    fun keptDraft(): Draft? = kept?.let { Draft(it.input.text, it.mode, it.speaker, null, it.after, it.input.selection.end) }
+    fun keptDraft(): Draft? = kept?.let { Draft(it.input.text, it.mode, it.speaker.takeIf { _ -> chosen }, null, it.after, it.input.selection.end) }
 
     fun restore(now: Draft?, aside: Draft?, block: (String) -> Block?) {
         val edit = now?.editing?.let(block)
@@ -146,7 +156,7 @@ internal class ComposerState(mode: BlockType = BlockType.Dialogue) {
     private fun load(d: Draft, block: (String) -> Block?) {
         input = TextFieldValue(d.text, TextRange(d.cursor.coerceIn(0, d.text.length)))
         d.type?.let { mode = it }
-        if (d.speaker != null) { speaker = d.speaker; chosen = true }
+        if (d.speaker != null) { speaker = d.speaker; if (editing == null) chosen = true }
         if (editing == null) after = d.after?.takeIf { block(it) != null }
     }
 }

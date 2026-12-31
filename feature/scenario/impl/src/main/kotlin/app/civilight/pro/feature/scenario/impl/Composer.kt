@@ -78,7 +78,7 @@ private fun fieldKeys(e: KeyEvent, pen: ComposerState, acts: ComposerActs): Bool
     return when {
         // 메모와 같이 Enter로 보내고 Shift + Enter로 줄을 바꾼다. 화면 자판의 줄바꿈은 그대로.
         (e.key == Key.Enter || e.key == Key.NumPadEnter) && (e.isCtrlPressed || e.isMetaPressed || !e.isShiftPressed && e.fromHand()) -> { if (once) acts.send(); true }
-        e.isUndo && pen.untouched -> true
+        e.isUndo && pen.untouched -> { if (once) acts.undo(); true }
         e.isUndo && pen.input.text.isEmpty() && pen.editing == null -> { if (once) acts.undo(); true }
         else -> false
     }
